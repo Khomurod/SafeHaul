@@ -1853,8 +1853,9 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   Leftover numbers in team records are not read.
 - **Call statistics in Super Admin** (the Dashboard's Activity section, Maintenance's
   stats rebuild, the triggers that counted calls): removed from the code. Their four
-  server functions stay deployed until the next promotion deletes them (retirement
-  `call-stats`); stored `stats_daily` documents stay, unread. Call logging in the
+  server functions stay deployed until the first promotion that carries the removal
+  deletes them (retirement `call-stats`); until then Production's screens still read
+  `stats_daily`. The stored documents stay; this code reads none. Call logging in the
   dossier is unchanged.
 - **`Khomurod/SafeHaul-for-Gemini-Antigravity`** — archived; never develop or
   deploy from it. Deploy jobs are guarded by repository name.
