@@ -1849,6 +1849,8 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   or reads it; Groq's key is `SAFEHAUL_AI_GROQ_APIKEY`. The secret still exists in
   Secret Manager, unused, until the owner deletes it.
 - **Smart Segments** — triggers go at the next promotion; data stays unread.
+- **Daily goals per recruiter** (dials and contacts) in Settings → Team: removed.
+  Leftover numbers in team records are not read.
 - **`Khomurod/SafeHaul-for-Gemini-Antigravity`** — archived; never develop or
   deploy from it. Deploy jobs are guarded by repository name.
 

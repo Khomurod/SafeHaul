@@ -31,7 +31,10 @@ test.describe('Company Settings → Team', () => {
     await expect(former).not.toHaveAccessibleName(/no longer exists/);
     await expect(table.getByText(/points to an account that no longer exists/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Copy personal link for Artificial Admin' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Daily goals for Artificial Admin' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove Former Recruiter from the team' })).toBeVisible();
+    // The daily goals are retired: no goals line, no goals button.
+    await expect(table.getByText(/goal/i)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /goal/i })).toHaveCount(0);
   });
 
   test('opens Add person with a labelled, required form, and restores focus on Escape', async ({ page }) => {
@@ -128,15 +131,15 @@ test.describe('Company Settings → Team', () => {
     }));
     expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewport);
     await expect(page.getByRole('button', { name: 'Add person' })).toBeVisible();
-    // The problem is a line of the former recruiter's card, after the goals and
-    // before the actions.
+    // The problem is a line of the former recruiter's card, after the role and
+    // status and before the actions.
     const card = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^Former Recruiter/ }) });
-    const [goals, problem, remove] = await Promise.all([
-      card.getByText(/^Goals:/).boundingBox(),
+    const [status, problem, remove] = await Promise.all([
+      card.getByText('No sign-in account', { exact: true }).boundingBox(),
       card.getByText(/no longer exists/).boundingBox(),
       card.getByRole('button', { name: 'Remove Former Recruiter from the team' }).boundingBox(),
     ]);
-    expect(problem.y).toBeGreaterThan(goals.y + goals.height - 1);
+    expect(problem.y).toBeGreaterThan(status.y + status.height - 1);
     expect(remove.y).toBeGreaterThan(problem.y + problem.height - 1);
   });
 

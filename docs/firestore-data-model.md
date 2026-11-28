@@ -107,7 +107,7 @@ Used by Cloud Functions with Admin SDK:
 | `applications/{applicationId}` | see below | Core applicant record |
 | `leads/{leadId}` | team read/write with `companyId` immutability + ATS status enums | CRM leads |
 | `referral_links/{code}` | read: team · create: team, as `createdBy`, `code` = id, `active` true, listed fields only · update: creator or admin, only `active` → false and `deactivatedAt` · delete: none | Driver referral links: `{ companyId, code, referrerName, referrerPhone?, createdBy, createdByName, active, createdAt, deactivatedAt? }`. A lead or application that came through one carries `referral: { code, referrerName }` |
-| `team/{userId}` | read: team · write: admin | Company roster metadata |
+| `team/{userId}` | read: team · write: admin | The member's `role`, read by the server's access check ([`companyAccess.js`](../functions/shared/companyAccess.js)). Older records may still carry two retired numbers, `callGoal` and `contactGoal`, that nothing reads |
 | `integrations/{integrationId}` | read/update: admin · create/delete: super | Encrypted SMS provider config |
 
 ### Server-only company subcollections (no rules)

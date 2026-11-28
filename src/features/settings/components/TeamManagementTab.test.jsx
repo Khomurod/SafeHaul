@@ -1,20 +1,16 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Artificial names, emails, ids and links only.
 const fs = vi.hoisted(() => ({
-    goals: {},
-    setDoc: vi.fn(),
     unsubscribe: vi.fn(),
     where: vi.fn((...a) => ({ __where: a })),
     collection: vi.fn((_db, ...segs) => segs.join('/')),
     doc: vi.fn((_db, ...segs) => segs.join('/')),
-    /** The goals collection, answered from `fs.goals`; any other collection is empty. */
-    getDocs: vi.fn(async (path) => (path === 'companies/company-1/team'
-        ? { docs: Object.entries(fs.goals).map(([id, g]) => ({ id, data: () => g })) }
-        : { docs: [] })),
+    /** The page reads no Firestore document or collection: the roster comes from `listCompanyTeam`. */
+    getDocs: vi.fn(async () => ({ docs: [] })),
     /** Captured onSnapshot callbacks so tests can push a later membership change. */
     snapshotHandlers: [],
 }));
@@ -32,7 +28,6 @@ vi.mock('firebase/firestore', () => ({
     getDocs: (...a) => fs.getDocs(...a),
     query: (...a) => ({ __query: a }),
     where: (...a) => fs.where(...a),
-    setDoc: (...a) => fs.setDoc(...a),
     onSnapshot: (_q, cb, onError) => {
         fs.snapshotHandlers.push({ cb, onError });
         cb({ docs: [] });
@@ -56,7 +51,7 @@ function renderTab({ isCompanyAdmin = true, profile = company, currentUserId = '
 }
 
 /** Waits for a member's own row control, which exists only once the roster has loaded. */
-const findRow = async (name) => (await screen.findByRole('button', { name: `Daily goals for ${name}` })).closest('tr');
+const findRow = async (name) => (await screen.findByRole('button', { name: `Copy personal link for ${name}` })).closest('tr');
 
 async function renderLoaded(opts) {
     const utils = renderTab(opts);
@@ -93,9 +88,7 @@ const respondWith = (members, invalidMemberships = []) => {
 };
 
 beforeEach(() => {
-    fs.goals = { u1: { callGoal: 200, contactGoal: 80 } };
     fs.snapshotHandlers = [];
-    fs.setDoc.mockReset().mockResolvedValue();
     fs.unsubscribe.mockReset();
     fs.where.mockClear();
     fs.collection.mockClear();
@@ -147,51 +140,48 @@ describe('TeamManagementTab — the page', () => {
         expect(within(await findRow('Artificial One')).getByText('Recruiter')).toBeInTheDocument();
     });
 
-    it('shows stored goals, and the defaults where none are stored', async () => {
+    it('shows no daily goals: each row has its role, its status and two actions', async () => {
         await renderLoaded();
-        expect(await findRow('Artificial One')).toHaveTextContent('Goals: 200 dials, 80 contacts');
-        expect(await findRow('Artificial Two')).toHaveTextContent('Goals: 150 dials, 50 contacts');
+        const row = await findRow('Artificial One');
+        expect(within(row).getByText('Recruiter')).toBeInTheDocument();
+        expect(within(row).getByText('Active')).toBeInTheDocument();
+        expect(within(row).getAllByRole('button')).toHaveLength(2);
+        expect(within(row).getByRole('button', { name: 'Copy personal link for Artificial One' })).toBeInTheDocument();
+        expect(within(row).getByRole('button', { name: 'Remove Artificial One from the team' })).toBeInTheDocument();
+        expect(screen.getByTestId('team-management')).not.toHaveTextContent(/goal|dials|contacts/i);
+        expect(screen.queryByRole('button', { name: /goal/i })).toBeNull();
     });
 
-    it('keeps a goal saved as zero', async () => {
-        fs.goals = { u1: { callGoal: 0, contactGoal: 0 } };
+    it('reads no team records: the roster comes from listCompanyTeam alone, on every load', async () => {
         await renderLoaded();
-        expect(await findRow('Artificial One')).toHaveTextContent('Goals: 0 dials, 0 contacts');
-    });
-
-    it("reads every member's goals in one request, once per load", async () => {
-        await renderLoaded();
-        expect(fs.getDocs).toHaveBeenCalledTimes(1);
-        expect(fs.getDocs).toHaveBeenCalledWith('companies/company-1/team');
-        const memberDocs = fs.doc.mock.results.map((r) => r.value).filter((path) => path.startsWith('companies/company-1/team/'));
-        expect(memberDocs).toEqual([]);
+        expect(fs.getDocs).not.toHaveBeenCalled();
+        expect(fs.doc).not.toHaveBeenCalled();
+        expect(fs.collection.mock.calls.map(([, ...segs]) => segs.join('/'))).toEqual(['memberships']);
 
         respondWith([member({ id: 'u3', name: 'Artificial Three', email: 'three@example.test' })]);
         fs.snapshotHandlers[0].cb({ docs: [] });
         await findRow('Artificial Three');
-        expect(fs.getDocs).toHaveBeenCalledTimes(2);
+        expect(fn.listTeamFn).toHaveBeenCalledTimes(2);
+        expect(fs.getDocs).not.toHaveBeenCalled();
+        expect(fs.doc).not.toHaveBeenCalled();
     });
 
-    it('starts reading the goals before the roster answers', async () => {
-        let answerRoster;
-        fn.listTeamFn.mockImplementation(() => new Promise((resolve) => { answerRoster = resolve; }));
+    it('keeps the newest roster when an older answer arrives after it', async () => {
+        const answers = [];
+        fn.listTeamFn.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
         renderTab();
-        await waitFor(() => expect(fs.getDocs).toHaveBeenCalledWith('companies/company-1/team'));
-        expect(fn.listTeamFn).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(fn.listTeamFn).toHaveBeenCalledTimes(1));
+        // A membership change starts a second load before the first has answered.
+        fs.snapshotHandlers[0].cb({ docs: [] });
+        expect(fn.listTeamFn).toHaveBeenCalledTimes(2);
 
-        answerRoster({ data: { companyId: 'company-1', members: [member()], invalidMemberships: [], repairedCount: 0 } });
-        expect(await findRow('Artificial One')).toHaveTextContent('Goals: 200 dials, 80 contacts');
-    });
-
-    it('shows the defaults, and no error, when the goals cannot be read', async () => {
-        fs.getDocs.mockImplementation(async () => { throw new Error('permission-denied'); });
-        const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        await renderLoaded();
-        expect(await findRow('Artificial One')).toHaveTextContent('Goals: 150 dials, 50 contacts');
-        expect(await findRow('Artificial Two')).toHaveTextContent('Goals: 150 dials, 50 contacts');
-        expect(screen.queryByRole('alert')).toBeNull();
-        expect(consoleWarn).toHaveBeenCalledWith('Error fetching goals:', expect.any(Error));
-        consoleWarn.mockRestore();
+        answers[1]({ data: { companyId: 'company-1', members: [member({ id: 'u3', name: 'Artificial Three', email: 'three@example.test' })], invalidMemberships: [], repairedCount: 0 } });
+        await findRow('Artificial Three');
+        await act(async () => {
+            answers[0]({ data: { companyId: 'company-1', members: [member()], invalidMemberships: [], repairedCount: 0 } });
+        });
+        expect(screen.queryByText('Artificial One')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Copy personal link for Artificial Three' })).toBeInTheDocument();
     });
 
     it('marks the signed-in admin and offers no Remove on their own row', async () => {
@@ -297,7 +287,7 @@ describe('TeamManagementTab — never invents an Unknown member', () => {
         renderTab();
         const row = await findRow('Artificial One');
         expect(within(row).getByText('Duplicate membership')).toBeInTheDocument();
-        expect(screen.getAllByRole('button', { name: /^Daily goals for/ })).toHaveLength(1);
+        expect(screen.getAllByRole('button', { name: /^Copy personal link for/ })).toHaveLength(1);
     });
 
     it('reports membership records that have no user attached, singular and plural', async () => {
@@ -354,37 +344,6 @@ describe('TeamManagementTab — row actions', () => {
         expect(fn.showSuccess).not.toHaveBeenCalled();
     });
 
-    it('saves daily goals with the exact path, numeric payload and merge, and shows them', async () => {
-        await renderLoaded();
-        fireEvent.click(screen.getByRole('button', { name: 'Daily goals for Artificial One' }));
-        const dialog = screen.getByRole('dialog', { name: 'Daily goals · Artificial One' });
-        expect(within(dialog).getByRole('spinbutton', { name: /Dials/ })).toHaveValue(200);
-        fireEvent.change(within(dialog).getByRole('spinbutton', { name: /Dials/ }), { target: { value: '250' } });
-        fireEvent.change(within(dialog).getByRole('spinbutton', { name: /Contacts/ }), { target: { value: '80' } });
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(fs.setDoc).toHaveBeenCalledWith(
-            'companies/company-1/team/u1',
-            { callGoal: 250, contactGoal: 80, updatedAt: expect.any(Date) },
-            { merge: true },
-        );
-        expect(await findRow('Artificial One')).toHaveTextContent('Goals: 250 dials, 80 contacts');
-    });
-
-    it('keeps the goals dialog open with the exact message when saving fails', async () => {
-        fs.setDoc.mockRejectedValue(new Error('offline'));
-        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-        await renderLoaded();
-        fireEvent.click(screen.getByRole('button', { name: 'Daily goals for Artificial One' }));
-        const dialog = screen.getByRole('dialog', { name: 'Daily goals · Artificial One' });
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-        expect(await within(dialog).findByText('Error saving goal')).toBeInTheDocument();
-        expect(screen.getByRole('dialog', { name: 'Daily goals · Artificial One' })).toBeInTheDocument();
-        consoleError.mockRestore();
-    });
-
     it('confirms before removing with the exact question, and Cancel removes nobody', async () => {
         await renderLoaded();
         fireEvent.click(screen.getByRole('button', { name: 'Remove Artificial One from the team' }));
@@ -410,7 +369,7 @@ describe('TeamManagementTab — row actions', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Remove Artificial One from the team' }));
         fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove team member' })).getByRole('button', { name: 'Remove' }));
 
-        await waitFor(() => expect(screen.queryByRole('button', { name: 'Daily goals for Artificial One' })).toBeNull());
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Copy personal link for Artificial One' })).toBeNull());
         expect(fn.listTeamFn).toHaveBeenCalledTimes(2);
     });
 
@@ -472,7 +431,7 @@ describe('TeamManagementTab — accessibility', () => {
         expect(within(row).getByRole('rowheader', { name: /^Artificial One/ })).toHaveTextContent(/^AOArtificial One/);
     });
 
-    it('squeezes to fit its box down to 606px and scrolls with the name pinned below that', async () => {
+    it('squeezes to fit its box down to 582px and scrolls with the name pinned below that', async () => {
         const original = Element.prototype.getBoundingClientRect;
         const minWidthAt = async (width) => {
             Element.prototype.getBoundingClientRect = () => ({ width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0 });
@@ -484,7 +443,8 @@ describe('TeamManagementTab — accessibility', () => {
         try {
             // A 1280px laptop leaves the table 616px: it fits, Actions in view.
             expect(await minWidthAt(616)).toBe('none');
-            expect(await minWidthAt(600)).toBe('standard');
+            expect(await minWidthAt(582)).toBe('none');
+            expect(await minWidthAt(581)).toBe('standard');
         } finally {
             Element.prototype.getBoundingClientRect = original;
         }
@@ -498,7 +458,7 @@ describe('TeamManagementTab — accessibility', () => {
         expect(headers).toEqual(['Initials', 'Team member', 'Role and status', 'Actions']);
     });
 
-    it('puts a problem sentence on a line of its own under the member, and after the goals on a phone card', async () => {
+    it('puts a problem sentence on a line of its own under the member, and after the role and status on a phone card', async () => {
         respondWith([member({ id: 'ghost', name: 'Gone Gray', email: 'gone@example.test', status: 'auth_missing' })]);
         const { unmount } = renderTab();
         let row = await findRow('Gone Gray');
@@ -524,7 +484,7 @@ describe('TeamManagementTab — accessibility', () => {
         expect(within(row).getByRole('rowheader')).not.toHaveTextContent(sentence);
         const roleCell = within(row).getAllByRole('cell').find((cell) => cell.getAttribute('data-mobile-role') === 'line');
         expect(roleCell).not.toHaveTextContent(sentence);
-        // A line of the card itself (the card draws it after the goals, before the actions).
+        // A line of the card itself (the card draws it after the role and status, before the actions).
         expect(row.lastElementChild).toHaveClass('ds-data-table__detail');
         expect(row.lastElementChild).toHaveTextContent(sentence);
         expect(row.nextElementSibling).toBeNull();
