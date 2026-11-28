@@ -1,8 +1,8 @@
 /**
  * The team the candidate lists offer in their Assigned to filter: the company's
  * team by name, each with the uid the filter matches `assignedTo` against. The
- * `companies/{id}/team` documents the hook used to read hold the recruiters'
- * call goals, not their names, and exist only for those who have goals.
+ * `companies/{id}/team` records the hook used to read hold no names (at most a
+ * member's role), and exist only for some members.
  *
  * All names, emails and ids below are artificial.
  */
@@ -38,8 +38,8 @@ vi.mock('firebase/firestore', () => {
         doc: record('doc'),
         getDoc: async () => ({ exists: () => false }),
         getDocs: async (q) => (q.path === 'companies/co-1/team'
-            // A goals document, as Manage Team writes it.
-            ? { docs: [{ id: 'uid-ben', data: () => ({ callGoal: 40, contactGoal: 10 }) }] }
+            // A team record: one member's role, no name.
+            ? { docs: [{ id: 'uid-ben', data: () => ({ role: 'recruiter' }) }] }
             : { docs: [] }),
         getCountFromServer: async () => ({ data: () => ({ count: 0 }) }),
     };

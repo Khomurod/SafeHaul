@@ -191,7 +191,7 @@ describeFirestore('firestore.rules security regressions', () => {
     await assertFails(setDoc(doc(teamOf('company-a'), 'companies', 'company-a', 'team', 'user-1'), { role: 'company_admin' }));
     await assertSucceeds(setDoc(doc(teamOf('company-a', 'company_admin'), 'companies', 'company-a', 'team', 'user-1'), { role: 'recruiter' }));
     await assertFails(getDoc(doc(teamOf('company-b'), 'companies', 'company-a', 'team', 'user-1')));
-    // Settings → Team lists every member's goals in one read.
+    // The company's own admin may list every team record in one read; another company's may not.
     await assertSucceeds(getDocs(collection(teamOf('company-a', 'company_admin'), 'companies', 'company-a', 'team')));
     await assertFails(getDocs(collection(teamOf('company-b', 'company_admin'), 'companies', 'company-a', 'team')));
   });
