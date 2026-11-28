@@ -96,7 +96,7 @@ Used by Cloud Functions with Admin SDK:
 | `campaign_drafts/{id}` | read/write: team; no client writes `launchClaim`, nor changes `launchedAt`/`sessionId` once launched | Campaign wizard persistence; `launchClaim` (a launch running), `launchedAt` and `sessionId` are written by `initBulkSession` |
 | `segments/{id}` | read: team · write: admin | Smart segments |
 | `segments/{id}/members/{id}` | read: team · write: admin | Segment membership |
-| `stats_daily/{dateId}` | read: team | Aggregated daily stats (server-written) |
+| `stats_daily/{dateId}` | read: team | Old daily call counts; no screen reads them and the app's code no longer writes them (the still-deployed triggers do until they are deleted) |
 | `internal_stats/{docId}` | read: team · write: **denied** | Dashboard KPI rollups (server-only writes) |
 | `notifications/{id}` | read: team · create: admin · update: team · delete: admin | The bell; who sees it and who has read it below |
 | `feature_alerts/{id}` | read/write: team or super | Scheduled deactivation warning analytics |

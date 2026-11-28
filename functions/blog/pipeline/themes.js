@@ -23,8 +23,7 @@
  *
  * `Intl.DateTimeFormat` with `timeZone: 'America/Chicago'` asks the platform's
  * own timezone database what the local wall-clock date and hour are at a given
- * instant, which is correct across both transitions by construction. The repo
- * already uses this approach in `functions/statsAggregator.js`.
+ * instant, which is correct across both transitions by construction.
  */
 
 const TIMEZONE = 'America/Chicago';

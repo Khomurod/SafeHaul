@@ -31,7 +31,7 @@ import { plainErrorMessage } from '@shared/utils/plainErrorMessage';
  *    now use `text-ds-sm`.
  *  - The provider selector was two colour-only buttons (blue/orange ring, no
  *    programmatic selected state). It is now a `role="group"` of `Button`s with
- *    `aria-pressed`, matching the approved AnalyticsView date-range pattern.
+ *    `aria-pressed`, the approved pressed-state pattern for one choice of a few.
  *  - The "credentials saved" indicator was a colour-only "✓ Saved" span; it is
  *    now a `Badge` (icon + text) and the fields keep their blank/placeholder
  *    contract.

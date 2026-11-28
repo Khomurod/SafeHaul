@@ -13,7 +13,7 @@ import { keptAnswer } from '@shared/utils/keptAnswer';
 import { FLAT_DETAIL_KEYS } from './companyDetailKeys';
 
 // Every company, as the Super Admin console's screens read it (the console's
-// names and membership picker, Features, Activity, Create): one read shared by
+// names and membership picker, Features, Create): one read shared by
 // them, kept two minutes for this sign-in (`keptAnswer`). A failed read is not
 // kept; a company write made through this service, or `forgetCompanies`, makes
 // the next caller read again.

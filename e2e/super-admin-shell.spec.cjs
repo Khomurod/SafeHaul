@@ -7,8 +7,8 @@
 // unreachable under `VITE_E2E_TEST_MODE=1` (the app forces the placeholder
 // Firebase project so E2E can never touch real data), so what is reachable and
 // asserted here is the shell itself: the landmarks, the named navigation and its
-// `aria-current` state, view switching and the screen in the address (merged
-// screens' old addresses included), the labelled global search, keyboard
+// `aria-current` state, view switching and the screen in the address (old
+// addresses included), the labelled global search, keyboard
 // operation, axe, and overflow at three widths. The employer backfill's
 // confirmation, which replaced `window.confirm`, is exercised where its button
 // lives now, on the Maintenance page.
@@ -75,7 +75,7 @@ test.describe('Super Admin shell', () => {
     await expect(nav.getByRole('button', { name: 'Companies' })).toHaveAttribute('aria-current', 'page');
   });
 
-  test('opens the Dashboard from the old Analytics address, replacing it', async ({ page }) => {
+  test('opens the Dashboard from the old analytics address, replacing it', async ({ page }) => {
     await openShell(page);
     const nav = page.getByRole('navigation', { name: 'Super Admin sections' });
     await nav.getByRole('button', { name: 'Companies' }).click();
@@ -84,14 +84,16 @@ test.describe('Super Admin shell', () => {
     await page.goto('/super-admin/analytics?e2eAuth=super_admin');
     await expect(page).toHaveURL(/\/super-admin\?e2eAuth=super_admin$/);
     await expect(page.getByRole('heading', { name: 'Dashboard', level: 2 })).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole('heading', { name: 'Activity', level: 3 })).toBeVisible();
+    // The platform totals, and no call figures below them.
+    await expect(page.getByText('Total Leads', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Activity' })).toHaveCount(0);
     await expect(nav.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
 
     await page.goBack();
     await expect(page).toHaveURL(/\/super-admin\/companies\?e2eAuth=super_admin$/);
   });
 
-  test('opens Maintenance from the old Stats Backfill address, replacing it', async ({ page }) => {
+  test('opens Maintenance from the old stats-backfill address, replacing it', async ({ page }) => {
     await openShell(page);
     await page.goto('/super-admin/stats-backfill?e2eAuth=super_admin');
 

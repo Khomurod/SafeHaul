@@ -167,13 +167,6 @@ export const DS_EXCEPTIONS = {
             + 'alignment with the PDF. Same constraint already recorded for the signature button in this '
             + 'file.',
     },
-    'src/features/super-admin/views/AnalyticsView.jsx': {
-        'raw-table': 'roadmap §5 — one sr-only <table>, the text equivalent of the chart above it, '
-            + 'which has no appearance. The two performance tables are DataTables. It carries '
-            + 'ds-native-table all the same: the guard has no hidden-table exemption, because deciding '
-            + 'whether a class list is hidden at every breakpoint is not decidable (sr-only xl:not-sr-only '
-            + 'is hidden on a phone and visible on a desktop, and that pattern is already in this repo).',
-    },
     'src/lib/signature.js': {
         'raw-hex-colour': 'roadmap §5 — signature ink, rasterised into a legal record. The canvas this '
             + 'colour strokes is converted to a PNG (read back by getSignatureDataUrl() and submitted with '

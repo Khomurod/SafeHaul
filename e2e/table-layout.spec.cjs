@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 const { measureTables } = require('../scripts/table-layout/measureTables.cjs');
 const { freezeClock, settle } = require('./visual/settle.cjs');
 const {
-    AI_TELEMETRY, API_KEYS, BACKFILL_PREVIEW, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, TEAM_ROSTER, WEBSITE_LEADS, serveCallables,
+    AI_TELEMETRY, API_KEYS, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, TEAM_ROSTER, WEBSITE_LEADS, serveCallables,
 } = require('./helpers/callables.cjs');
 const { uploadLeadFile } = require('./helpers/leadImport.cjs');
 
@@ -36,10 +36,9 @@ const { uploadLeadFile } = require('./helpers/leadImport.cjs');
  * Not covered, because no fixture renders the table without Firestore: a
  * company's alert interactions (read from its `feature_alerts`) and the
  * dossier's own tables. The import-leads preview is covered: the screen picks
- * a made-up file, as a person would; so is the stats backfill preview, from a
- * dry run answered by `callables`, a finished campaign's results (its report),
- * from the `e2eCampaign=mock` seed, and a company's applications dialog and the
- * Unified Driver Database, from the `e2eCompanies=mock` seed.
+ * a made-up file, as a person would; so are a finished campaign's results (its
+ * report), from the `e2eCampaign=mock` seed, and a company's applications dialog
+ * and the Unified Driver Database, from the `e2eCompanies=mock` seed.
  */
 
 // Two services as `getAiModelVersions` returns them (shape:
@@ -170,28 +169,6 @@ const SCREENS = [
         row: 'Marisol Quintero-Abernathy',
     },
     {
-        name: 'super admin activity companies',
-        url: '/super-admin?e2eAuth=super_admin&e2eAnalytics=mock',
-        open: (page) => page.getByRole('tab', { name: 'Company Performance' }).click(),
-        row: 'Northern Plains Refrigerated Transport Cooperative',
-        table: 'Company performance for the selected period',
-    },
-    {
-        name: 'super admin activity recruiters',
-        url: '/super-admin?e2eAuth=super_admin&e2eAnalytics=mock',
-        open: (page) => page.getByRole('tab', { name: 'Recruiter Stats' }).click(),
-        row: 'Alexandra Montgomery-Okonkwo',
-        table: 'Recruiter performance for the selected period',
-    },
-    {
-        name: 'super admin stats backfill preview',
-        url: '/super-admin/maintenance?e2eAuth=super_admin',
-        callables: { backfillCompanyStats: BACKFILL_PREVIEW },
-        open: runBackfillDryRun,
-        row: '2026-10-14',
-        table: 'Backfill preview by day',
-    },
-    {
         name: 'campaign results',
         url: '/company/campaigns?e2eAuth=company_admin&e2eCampaign=mock',
         open: openFinishedCampaign,
@@ -227,12 +204,6 @@ async function openFinishedCampaign(page) {
 async function openCompanyApplications(page) {
     await page.getByRole('button', { name: 'View applications for Artificial Freight Lines' }).focus();
     await page.keyboard.press('Enter');
-}
-
-/** Asks for a dry run of one made-up company, as an operator would. */
-async function runBackfillDryRun(page) {
-    await page.getByLabel('Company ID').fill('e2e-company-artificial');
-    await page.getByRole('button', { name: 'Dry-Run (Preview)' }).click();
 }
 
 const WIDTHS = [

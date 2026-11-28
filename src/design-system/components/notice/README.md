@@ -477,12 +477,12 @@ technology reads it as one.
 
 ## The audit was wrong about one site, and reading the file caught it
 
-`StatsBackfillPanel:207` was listed as a notice. It is a **results panel**: the
-heading and sentence are followed by a nested summary card and a preview table.
-The test the plan already stated — *a toned card becomes a `Notice` unless the
-card carries other structure* — disqualifies it, and the enumeration could not
-see that because a title and a sentence at the top look identical either way.
-17 → 16.
+One site, on a screen since removed, was listed as a notice. It was a **results
+panel**: the heading and sentence were followed by a nested summary card and a
+preview table. The test the plan already stated — *a toned card becomes a
+`Notice` unless the card carries other structure* — disqualifies it, and the
+enumeration could not see that because a title and a sentence at the top look
+identical either way. 17 → 16.
 
 ## Two glyph decisions
 
@@ -499,10 +499,9 @@ see that because a title and a sentence at the top look identical either way.
 ## The tile count rises a third time
 
 Four more of the 18 non-notices are tinted icon tiles — `PersonalProfileTab:119`
-(whose mark is `LinkIcon`, in a named region), `LoginScreen:338`, and
-`AnalyticsView:276` and `:302`, the last two holding a **number** rather than a
-glyph. That takes the roadmap's Tinted icon tile row from at least 21 to **at
-least 25**.
+(whose mark is `LinkIcon`, in a named region), `LoginScreen:338`, and two on a
+screen since removed, those two holding a **number** rather than a glyph. That
+takes the roadmap's Tinted icon tile row from at least 21 to **at least 25**.
 
 The rest: two modal header bands, two full-panel states that belong to
 `PageState`, three labelled data blocks, one section label, three chips, one
@@ -511,7 +510,7 @@ action panel, one inline toast, one form container.
 ## Two recorded claims disproved, both the same defect
 
 6c's audit named four glyph substitutions that would be wrong. **Two of them
-were not real.** `StatsBackfillPanel`'s `CheckCircle → AlertTriangle` and
+were not real.** A `CheckCircle → AlertTriangle` on a screen since removed and
 `PersonalProfileTab`'s `Loader2 → Info` both came from a scan that returned a
 CONTROL'S icon as the block's leading mark — a button's icon in the first case,
 a copy button's loading spinner 28 lines away in the second. The other two,

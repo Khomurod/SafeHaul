@@ -142,18 +142,14 @@ test.describe('Super Admin views', () => {
     // One of these callables reached would be a confirmation that did not hold.
     const callables = [];
     page.on('request', (request) => {
-      if (/backfillEmployerFields|backfillCompanyStats|backfillAllStats|backfillPublicProfiles/.test(request.url())) {
+      if (/backfillEmployerFields|backfillPublicProfiles/.test(request.url())) {
         callables.push(request.url());
       }
     });
 
     await openMaintenance(page);
-    await expect(page.getByRole('heading', { name: 'Performance Stats Backfill', level: 3 })).toBeVisible();
 
     await expectConfirmationDismissed(page, page.getByRole('button', { name: /Backfill Employers/ }), 'Run employer field backfill?');
-    await expectConfirmationDismissed(page, page.getByRole('button', { name: /Run All Companies/ }), 'Run the backfill for every company?');
-    await page.getByLabel(/Company ID/).fill('e2e-artificial-company');
-    await expectConfirmationDismissed(page, page.getByRole('button', { name: /Run Actual Backfill/ }), 'Run the backfill for this company?');
     await expectConfirmationDismissed(page, page.getByRole('button', { name: 'Sync Public Profiles' }), 'Rewrite every public profile?');
 
     expect(callables, 'a maintenance callable ran without a confirmation').toEqual([]);
@@ -169,21 +165,25 @@ test.describe('Super Admin views', () => {
     await expect(nav.getByRole('button', { name: 'Releases' })).toHaveAttribute('aria-current', 'page');
   });
 
-  test("the Dashboard's Activity tab strip is keyboard operable", async ({ page }) => {
+  test('the Dashboard shows the four platform totals and no call figures', async ({ page }) => {
     await openShell(page);
-    await expect(page.getByRole('heading', { name: 'Activity', level: 3 })).toBeVisible({ timeout: 20_000 });
+    const main = page.getByRole('main');
+    // Offline every count fails (see the header); either settled sentence will do.
+    await expect(main.getByText(/^(Platform totals loaded\.|\d+ of \d+ platform totals failed to load: .+\.)$/))
+      .toBeAttached({ timeout: 30_000 });
+    for (const label of ['Total Companies', 'Total Users', 'Total Applications', 'Total Leads']) {
+      await expect(main.getByText(label, { exact: true })).toBeVisible();
+    }
+    await expect(main.getByRole('heading', { level: 3 })).toHaveCount(0);
+    await expect(main.getByRole('tablist')).toHaveCount(0);
+    await expect(main.getByText(/\bcalls?\b|recruiter/i)).toHaveCount(0);
+  });
 
-    const tablist = page.getByRole('tablist', { name: 'Activity views' });
-    // Offline, Firestore points at a closed port (see the header): the SDK goes
-    // offline and the companies list comes back empty from its cache, so the
-    // period settles with no calls and the strip renders — the same settled
-    // state every other view here is asserted in. Wait for it: a single
-    // `isVisible()` sample lands during "Loading activity…" and skips.
-    await expect(tablist).toBeVisible({ timeout: 30_000 });
-
-    await page.getByRole('tab', { name: 'Activity Overview' }).focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Company Performance' })).toHaveAttribute('aria-selected', 'true');
+  test('Maintenance offers no call statistics rebuild', async ({ page }) => {
+    await openMaintenance(page);
+    const main = page.getByRole('main');
+    await expect(main.getByText(/\bstat(s|istics)?\b|\bcalls?\b/i)).toHaveCount(0);
+    await expect(main.getByLabel(/Company ID/)).toHaveCount(0);
   });
 
   // ---- The final three views of the Super Admin row ----

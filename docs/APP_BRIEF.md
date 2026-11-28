@@ -653,7 +653,7 @@ plan (`planType`) as one line; there is no Plan section.
 **Super admin operations.** Dashboard, companies (features, SMS), features
 overview, users, unified driver DB, environment vault, AI providers, blog,
 website leads, health, releases, Maintenance (writes ask first). The console reads
-every company once and shares it for two minutes (names, Features, Activity, Create);
+every company once and shares it for two minutes (names, Features, Create);
 a feature switch, a company created or edited, or a refresh after a change reads it
 again. View applications lists a company's applications 20 at a time with a server
 count and Load more; its filter looks at the rows loaded.
@@ -1458,14 +1458,10 @@ the daily count**; refusing is a recorded outcome.
   application's and lead's `dqExpiresNext` (the earliest valid-until date among records
   not removed) and writes it only when it changes; `syncDqFiles` corrects it when the
   tab opens, and Data cleanup → DQ valid-until dates writes it on older records.
-- **Stats** — only calls in `activity_logs` roll up into `stats_daily`, which only Super
-  Admin → Analytics reads (Maintenance rebuilds it with the trigger's own counting,
-  `functions/shared/callStats.js`, counting the legacy `activities` log too, which the
-  rules keep readable and closed to writes; a rebuild overwrites each day that has a call
-  and leaves other days as they were; the company dashboard shows no call statistics); application and
-  lead writes roll up dashboard counters into server-write-only `internal_stats`, which
-  the daily job recounts. The dashboard shows them only when recounted within 36 hours
-  and none is below zero; otherwise it counts the records itself.
+- **Dashboard counters** — application and lead writes roll up dashboard counters into
+  server-write-only `internal_stats`, which the daily job recounts. The dashboard shows
+  them only when recounted within 36 hours and none is below zero; otherwise it counts
+  the records itself.
 - **Hire date** — the same trigger stamps `hiredAt` (the time of the write, from the
   event) when an application's status enters `Hired`/`Approved` by any path, so a hire just
   before midnight keeps its month; never on a save while hired; leaving keeps
@@ -1851,6 +1847,11 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
 - **Smart Segments** — triggers go at the next promotion; data stays unread.
 - **Daily goals per recruiter** (dials and contacts) in Settings → Team: removed.
   Leftover numbers in team records are not read.
+- **Call statistics in Super Admin** (the Dashboard's Activity section, Maintenance's
+  stats rebuild, the triggers that counted calls): removed from the code. Their four
+  server functions stay deployed until they are deleted after the next release (a
+  pending step); stored `stats_daily` documents stay, unread. Call logging in the
+  dossier is unchanged.
 - **`Khomurod/SafeHaul-for-Gemini-Antigravity`** — archived; never develop or
   deploy from it. Deploy jobs are guarded by repository name.
 
@@ -2040,8 +2041,8 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   weekly grouped PRs (root, `functions/`, Actions; majors apart) with a
   **seven-day cooldown**; security fixes are not delayed.
 - **One-time backfill callables are still exported** (`backfillPublicProfiles`,
-  stats backfills): Super Admin maintenance tools, not dead code; check before
-  removing one. Data cleanup's SMTP copies and search fields items replaced
+  `backfillEmployerFields`): Super Admin maintenance tools, not dead code; check
+  before removing one. Data cleanup's SMTP copies and search fields items replaced
   `migrateEmailSettings` and `backfillApplicationSearchFields`, retired with
   `reconcileCompanyDashboardStats` (the daily recount does its work).
 - **Maintenance → Data cleanup** (`dataCleanup`) removes leftovers item by item:

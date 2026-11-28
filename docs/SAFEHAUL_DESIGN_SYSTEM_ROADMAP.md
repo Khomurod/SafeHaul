@@ -252,9 +252,10 @@ The reverse directions are prohibited — including any `@shared` import inside
 
 **Tables**
 - **Every table is `DataTable`**, editable matrices and per-row controls
-  included. One native `<table>` remains (§5: the Analytics chart's `sr-only`
-  text equivalent); it carries `ds-native-table`, the `--ds-table-*` roles and
-  nothing more, and `test-lint-rules.mjs` O6c refuses a third file.
+  included. No native `<table>` remains in feature code; one that §5 approved
+  would carry `ds-native-table`, the `--ds-table-*` roles and nothing more, and
+  `test-lint-rules.mjs` O6c refuses a `raw-table` exception in any file but
+  `DataTable`'s own.
 - **Tables on phones follow one rule.** Rows that are *compared* keep the table:
   a labelled, focusable horizontal-scroll region, a sticky header, the first
   column pinned (`DataTable` by default — `pinFirstColumn={false}` opts out, and
@@ -349,7 +350,6 @@ tolerated for one of them cites this section.
 
 | Exception | Where | Why it is allowed | Retires when |
 |---|---|---|---|
-| One native table | `AnalyticsView` (only the chart's `sr-only` text equivalent) | Every other table is `DataTable`. It carries `ds-native-table` (`components/data-table/nativeTable.css`: the `--ds-table-*` roles and nothing more) because `ds/native-table` has no hidden-table exemption; O6c in `test-lint-rules.mjs` refuses a `raw-table` exception in any third file | — |
 | The generated 49 CFR §391.23 document | `VOEDocument.jsx`, shown by `VOEPreviewModal`: the frozen `voe-*` print values (`VOE_PRINT` in `tailwind.config.js`: Tailwind 3.4's palette, type sizes, radii, shadow and watermark layer as literals), sub-12px type, three glyphs opened through `glyphComponent` | Immutable legal content that must render the same next year: a `--ds-*` role is themeable by design, and a palette change must never restyle a signed, exported regulatory artefact. Its class list is the rasteriser's capture surface. (Not because tokens would fail to resolve — `html2canvas` reads computed style and `collectPrintStyles` inlines the app's stylesheets.) Its shades still meet AA, and the `voe-print-export` axe scan includes it. `VOEPreviewModal.export.test.jsx` enforces the boundary both ways | Export parity is re-proved — a real captured PDF and a real printed page, not a unit test. Treat any exported document as immutable content |
 | White paper | `printDocument.js` (`PRINT_DOCUMENT_STYLES`); `guestUploadImage.js` (`shrinkPhoto`) | Paper, not a surface role: print's `background: #ffffff`, a string for when `collectPrintStyles` cannot read a sheet; a shrunk photo on white, as a JPEG has no transparency | — |
 | Signature ink | `SignatureSheet.jsx`, `SignaturePad.jsx`, `lib/signature.js` (×2, which must agree) | The canvas is rasterised to a PNG stored in a signed document; re-theming must never retint a signature already given | Never |
@@ -396,7 +396,6 @@ are fully approved, §7 is permanent.
 
 | Decision | Blocked on | Decided by |
 |---|---|---|
-| `[!]` Replacement wording for the customer named in operator copy: `StatsBackfillPanel`'s All-Companies help text reads "Only run after verifying Ray Star LLC results.", preserved verbatim | The repository establishes no generic replacement | Owner (product/copy) |
 | `[ ]` A semantic scrim role, retiring the audience preview's `bg-black/20` (§5) | Naming a new role is a design-system decision, not a mechanical swap | Design-system decision |
 | `[ ]` Whether `Notice` may carry positioning and elevation, so `QueueStatusIndicator`'s fixed floating banner (`fixed bottom-4 right-4 z-ds-toast`, `shadow-ds-lg`, its local `QueueNotice`) can be absorbed | `Notice`'s `className` contract is margin and width only, so this is a component change, not a migration | Design-system decision |
 | `[ ]` `rem` instead of `px` for the `--ds-*` contract | Zoom scales both (WCAG 2.2 SC 1.4.4 is met), but `px` ignores a user's default font-size preference; it would be its own campaign with its own visual review | Recorded, not scheduled |
@@ -495,11 +494,10 @@ read them.
 
 - No rule replaces the old hand-composed notice and avatar-disc checks: a
   tinted block or a hand-drawn initials disc passes lint.
-- `e2e/table-layout.spec.cjs` measures real records on 15 of its 18 screens (on
-  the AI Providers tab, the model versions table only); on the 3 marked `empty`
-  the fixtures show none, so only headers and the empty state are measured.
+- `e2e/table-layout.spec.cjs` measures real records on each of its 17 screens
+  (on the AI Providers tab, the model versions table only).
   Tables no fixture renders are not measured at all (campaign results and
-  report, stats backfill preview, the SMS line wallet and number matrix); some
+  report, the SMS line wallet and number matrix); some
   screens have no baseline at all, e.g. the campaign editor and the schema
   editors' edit mode.
 - `index.html` is pinned by tests (`pageShell.test.js`), not a rule.
@@ -524,7 +522,7 @@ it does:
 | Empty / error / loading state | `patterns/page-state` |
 | Stacking layers | `tokens/foundation.css` → `--ds-z-*`; `tests/stackingLayers.test.js` |
 | Icons | `icons/` (`Icon` + glyph tokens); one recorded exception, `VOEDocument.jsx` (§5) |
-| Table | `components/data-table` (`ds-native-table` only for the one hidden table, §5); 44px header, `reserveSelection`, `mobileStatus`, `getRowDetail`, `2xl`/`3xl`, `cellPadding` |
+| Table | `components/data-table` (`ds-native-table` only for a native table §5 approves, none now); 44px header, `reserveSelection`, `mobileStatus`, `getRowDetail`, `2xl`/`3xl`, `cellPadding` |
 | Pressed state; toned button; compact icon-button step | `components/button` → `pressed`, `tone`, `IconButton size="xs"` (pressed also `components/chip`) |
 | Navigation and external links; tab strip; tab strip of links (`TabNav`, views with their own address: the Leads tabs; a segmented tray measures its row to the fraction of a pixel, `rowContentWidth`, since a whole-pixel width under browser zoom made the Leads tabs flip layouts until React threw; **Needs review**: no 1440/412 or visual-contract review yet); single-select toggle group; file picker | `components/link`, `components/tabs`, `components/segmented`, `components/file-input` |
 | Interactive pill / chip; person or organisation disc; selectable record card (also the rows of one card, `frame="row"`: the settings menu) | `components/chip` (`Chip` + `ChipGroup`), `components/avatar`, `components/selectable-card` |
