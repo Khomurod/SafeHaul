@@ -9,6 +9,7 @@ import {
     touchDistance,
     touchMidpoint,
 } from '@features/signing/utils/envelopePdfZoom';
+import { fieldCentreAfterZoom } from '@features/signing/utils/fieldViewport';
 
 /**
  * Pinch-to-zoom + pan for the document-first signing room.
@@ -100,17 +101,28 @@ export function usePdfZoomGestures({ minZoom = SIGNER_ZOOM_MIN, maxZoom = SIGNER
     const zoomOut = useCallback(() => zoomBy(-SIGNER_ZOOM_STEP), [zoomBy]);
 
     /**
-     * Programmatic zoom centered on a specific element (used when focusing a
-     * field that is too small to read/type into at the current zoom).
+     * Programmatic zoom on a specific element (used when focusing a field that
+     * is too small to read/type into at the current zoom). The element grows
+     * around its centre and lands wholly on screen (`fieldCentreAfterZoom`):
+     * a field near an edge moves in rather than running off it.
      */
     const zoomToElement = useCallback((el, targetZoom) => {
         if (!scrollerEl || !el) return;
         const sRect = scrollerEl.getBoundingClientRect();
         const rect = el.getBoundingClientRect();
-        const midX = rect.left + rect.width / 2 - sRect.left;
-        const midY = rect.top + rect.height / 2 - sRect.top;
-        commitZoom(targetZoom, midX, midY);
-    }, [scrollerEl, commitZoom]);
+        const left = rect.left - sRect.left;
+        const top = rect.top - sRect.top;
+        const end = fieldCentreAfterZoom({
+            left,
+            top,
+            width: rect.width,
+            height: rect.height,
+            scale: clampSignerZoom(targetZoom, minZoom, maxZoom) / zoomRef.current,
+            viewWidth: scrollerEl.clientWidth,
+            viewHeight: scrollerEl.clientHeight,
+        });
+        commitZoom(targetZoom, left + rect.width / 2, top + rect.height / 2, { endMidX: end.x, endMidY: end.y });
+    }, [scrollerEl, commitZoom, minZoom, maxZoom]);
 
     // Touch listeners. React attaches passive touch handlers, so we must wire
     // these natively with { passive: false } to be allowed to preventDefault

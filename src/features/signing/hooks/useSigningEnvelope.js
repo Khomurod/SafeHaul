@@ -24,6 +24,18 @@ import { getE2EQueryParam, isE2ETestMode } from '@lib/runtime/e2eMode';
 import { LINK_PROBLEM, linkProblemFromError } from '@shared/components/public-link';
 import { fetchPublicCompanyName } from '@shared/services/publicCompanyName';
 
+/**
+ * The E2E fixture the link asks for (`?e2eSign=`), in E2E test mode only:
+ * `mock`, a blank page with fields 10% apart and filled in, or `document`, a
+ * real one-page agreement with closely spaced empty fields
+ * (`e2eSigningDocument.js`). Neither reaches a server, to load or to submit.
+ */
+export function e2eSigningFixture() {
+    if (!isE2ETestMode) return '';
+    const fixture = getE2EQueryParam('e2eSign', '');
+    return fixture === 'mock' || fixture === 'document' ? fixture : '';
+}
+
 /** Minimal data-URL PDF used by the E2E mock shell (no network fetch). */
 export const E2E_MOCK_PDF_URL =
     'data:application/pdf;base64,' +
@@ -176,6 +188,20 @@ export function useSigningEnvelope({ companyId, requestId, accessToken }) {
                 const mock = buildE2EMockEnvelope();
                 setRequest(mock.request);
                 setFieldValues(mock.fieldValues);
+                setLoading(false);
+                return;
+            }
+
+            // `!PROD` keeps the fixture, and its import, out of a production build
+            // (`isE2ETestMode`). It goes through the same field set-up as a real
+            // request, the draft on this device included.
+            if (!import.meta.env.PROD && e2eSigningFixture() === 'document') {
+                const { buildE2EDocumentEnvelope } = await import('@features/signing/hooks/e2eSigningDocument');
+                if (!current) return;
+                const data = buildE2EDocumentEnvelope();
+                data.fields = data.fields.map(normalizeSignerField);
+                setRequest(data);
+                setFieldValues(initializeFieldValues(data.fields, companyId, requestId));
                 setLoading(false);
                 return;
             }

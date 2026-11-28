@@ -420,7 +420,7 @@ test.describe('Company signature in the signing room', () => {
     await expect(stamp.getByRole('img', { name: 'Company signature' })).toBeVisible({ timeout: 20_000 });
     await expect(stamp.locator('button, input, [tabindex]')).toHaveCount(0);
     // The printed name and the signature are left; the company signature is not counted.
-    await expect(page.getByRole('status').filter({ hasText: /remaining|left/ })).toContainText('2');
+    await expect(page.getByRole('status').filter({ hasText: /to fill/ })).toContainText('2');
 
     await page.locator('[data-signer-input="text1"]').fill('Pat Example');
     const sheet = page.getByRole('dialog', { name: /Draw your signature/i });

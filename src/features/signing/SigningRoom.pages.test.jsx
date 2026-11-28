@@ -238,3 +238,41 @@ describe('the pages the signing room paints', () => {
     await waitFor(() => expect(painted()).toEqual([1, 2, 3, 4, 5, 6]));
   });
 });
+
+// On a phone, a field too small to type into grows when it takes the focus:
+// to about 28px tall, but never wider than the screen less a margin each side.
+describe('the zoom when a small field takes the focus on a phone', () => {
+  beforeEach(() => { vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver); });
+
+  /** Gives the scroller a phone's size and the field a fit-width box (happy-dom lays nothing out). */
+  function measure(container, fieldId, { width, height }) {
+    const scroller = container.querySelector('[data-signing-scroller]');
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 390 });
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 730 });
+    const input = container.querySelector(`[data-signer-input="${fieldId}"]`);
+    input.getBoundingClientRect = () => ({ left: 120, top: 200, right: 120 + width, bottom: 200 + height, width, height });
+    return input;
+  }
+
+  it('stops where the field fills the screen less its margins', async () => {
+    const { container } = await openRoom();
+    const input = measure(container, 'field-1', { width: 158.9, height: 10.4 });
+    act(() => { input.focus(); });
+    // 28px tall would need 269%; 390 - 2 x 12 = 366px wide allows 230%.
+    expect((await screen.findAllByText('230%')).length).toBeGreaterThan(0);
+  });
+
+  it('makes a short, narrow field about 28px tall', async () => {
+    const { container } = await openRoom();
+    const input = measure(container, 'field-1', { width: 79, height: 10.4 });
+    act(() => { input.focus(); });
+    expect((await screen.findAllByText('269%')).length).toBeGreaterThan(0);
+  });
+
+  it('leaves a field that is already comfortable alone', async () => {
+    const { container } = await openRoom();
+    const input = measure(container, 'field-1', { width: 200, height: 30 });
+    act(() => { input.focus(); });
+    expect(screen.getAllByText('100%').length).toBeGreaterThan(0);
+  });
+});
