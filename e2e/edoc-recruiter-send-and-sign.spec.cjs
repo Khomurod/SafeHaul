@@ -33,10 +33,11 @@ async function openMockSigningRoom(page) {
 /**
  * Drives the signing room's pinch handler with real TouchEvents: two fingers
  * on the first page, spread apart by `factor`, then lifted. Fails loudly
- * rather than skipping if the page has no touch constructors.
+ * rather than skipping if the page has no touch constructors. Returns the
+ * point between the fingers, in client px.
  */
 async function pinchOut(page, factor) {
-  await page.evaluate((f) => {
+  return page.evaluate((f) => {
     const scroller = document.querySelector('[data-signing-scroller]');
     const pageEl = document.querySelector('[data-signing-page="1"]');
     if (!scroller || !pageEl) throw new Error('signing scroller or page 1 not found');
@@ -61,7 +62,38 @@ async function pinchOut(page, factor) {
       fire('touchmove', [finger(1, cx - d, cy), finger(2, cx + d, cy)]);
     }
     fire('touchend', []);
+    return { x: cx, y: cy };
   }, factor);
+}
+
+/** The share of page 1's width and height that lies left of and above a client point. */
+async function pageShareAt(page, point) {
+  const box = await page.locator('[data-signing-page="1"]').boundingBox();
+  return { x: (point.x - box.x) / box.width, y: (point.y - box.y) / box.height, box };
+}
+
+/**
+ * Zooming from `zoomStep` keeps the document point at `point` where it was: once
+ * the page has grown, the same share of it sits under the same client point.
+ */
+async function expectZoomKeeps(page, point, zoomStep) {
+  const before = await pageShareAt(page, point);
+  await zoomStep();
+  await expect(async () => {
+    const box = await page.locator('[data-signing-page="1"]').boundingBox();
+    expect(box.width).toBeGreaterThan(before.box.width * 1.2);
+    expect(Math.abs(box.x + before.x * box.width - point.x)).toBeLessThan(2);
+    expect(Math.abs(box.y + before.y * box.height - point.y)).toBeLessThan(2);
+  }).toPass({ timeout: 5_000 });
+}
+
+/** How far page 1 sits from the scroller's left edge, in px. */
+async function pageInset(page) {
+  const [pageBox, scrollerBox] = await Promise.all([
+    page.locator('[data-signing-page="1"]').boundingBox(),
+    page.locator('[data-signing-scroller]').boundingBox(),
+  ]);
+  return pageBox.x - scrollerBox.x;
 }
 
 test.describe('E-Doc recruiter send and public sign', () => {
@@ -200,6 +232,44 @@ test.describe('Document-first mobile signing', () => {
 
     const ratios = await overlayRatios(page, 'check1');
     expect(Math.abs(ratios.x - 0.10)).toBeLessThan(0.015);
+  });
+});
+
+// On a screen wider than the fit-width page, the page sits centred at 100% and
+// moves to the gutter once zooming makes it wider than the screen: the scroll
+// that keeps the zoom's anchor in place is worked out where the page now sits.
+test.describe('Zoom anchors on a screen wider than the page', () => {
+  test.describe.configure({ timeout: 60_000 });
+  test.use({ hasTouch: true });
+
+  test('the zoom buttons keep the middle of the view in place', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openMockSigningRoom(page);
+    expect(await pageInset(page), 'page centred at 100%').toBeGreaterThan(100);
+
+    const middle = await page.locator('[data-signing-scroller]').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + el.clientWidth / 2, y: r.top + el.clientHeight / 2 };
+    });
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+    // 100% → 150% (still narrower than the screen), then 150% → 200% (wider).
+    await expectZoomKeeps(page, middle, () => zoomIn.click());
+    await expectZoomKeeps(page, middle, () => zoomIn.click());
+    expect(await pageInset(page), 'page at the gutter at 200%').toBeLessThan(30);
+  });
+
+  test('a pinch keeps the point between the fingers in place', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openMockSigningRoom(page);
+    expect(await pageInset(page), 'page centred at 100%').toBeGreaterThan(60);
+
+    const fingers = await page.locator('[data-signing-scroller]').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 300) };
+    });
+    await expectZoomKeeps(page, fingers, async () => {
+      expect(await pinchOut(page, 2)).toEqual(fingers);
+    });
   });
 });
 

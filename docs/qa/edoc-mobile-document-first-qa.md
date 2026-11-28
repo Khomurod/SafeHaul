@@ -9,12 +9,12 @@ anchored to their authored coordinates; there is no extracted mobile form.
 
 | Vector | Where |
 |---|---|
-| Overlay anchoring math (percent geometry, zoom commit, midpoint compensation) | `src/features/signing/utils/envelopePdfZoom.test.js` |
+| Overlay anchoring math (percent geometry, zoom commit, midpoint compensation, a centred page that moves to the gutter as it zooms) | `src/features/signing/utils/envelopePdfZoom.test.js`, `src/features/signing/hooks/usePdfZoomGestures.test.jsx` |
 | Reading-order navigation / Enter-advance / completeness | `src/features/signing/utils/signerFieldFlow.test.js` |
 | Keyboard scroll-adjustment math (visualViewport band, sideways into view), the focus zoom target | `src/features/signing/utils/fieldViewport.test.js` |
 | Field look and size: text sized to the box, a label also fitted to its width (an ellipsis at the smallest size), 16px while typing in a box at least 28px tall, label as placeholder, US date display (fixed dates too), drawn checkbox, a focus ring on buttons and checkboxes for the keyboard only, touch margins split between neighbours | `src/features/signing/utils/signerFieldStyle.test.js`, `src/features/signing/components/signing-room/SignerField.test.jsx` |
 | Component behavior: zoom re-render, Enter focus chain, signature stamping, render gate on slow pages, the focus zoom on a phone | `src/features/signing/SigningRoom.test.jsx`, `src/features/signing/SigningRoom.pages.test.jsx` |
-| E2E: anchors at 320px (iPhone SE) and 884px (Z Fold) widths, corner fields, tap-after-zoom accuracy, orientation persistence, synthesized pinch (chromium), submit | `e2e/edoc-recruiter-send-and-sign.spec.cjs` |
+| E2E: anchors at 320px (iPhone SE) and 884px (Z Fold) widths, corner fields, tap-after-zoom accuracy, orientation persistence, synthesized pinch (chromium), the zoom's anchor kept on a screen wider than the page (buttons at 1440px, pinch at 1024px), submit | `e2e/edoc-recruiter-send-and-sign.spec.cjs` |
 | E2E over a real one-page agreement with closely spaced fields (`?e2eSign=document`), a line most of the page wide and a narrow box with a long label: a real touch on every field at 375/390/412px reaches that field and leaves no focus ring (Tab brings one), no text cut off at fit-width, a tapped field (the wide line too) types at 16px unclipped and wholly on screen while no field moves, fill and submit | `e2e/edoc-signer-fields-phone.spec.cjs` |
 
 Run them: `npx vitest run src/features/signing/` and

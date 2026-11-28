@@ -161,6 +161,70 @@ describe('signer zoom (document-first signing room)', () => {
     expect(next.scrollTop).toBe(80);
   });
 
+  it('computeZoomScrollOffsets follows a centred page stack that moves when it outgrows the view', () => {
+    // An 800px stack centred in a 1000px view (offset 100) grows to 1200px and
+    // moves to the 20px gutter. The document point under midX 500 is 400 stack
+    // px → 600 at 1.5x, which lands under 500 when the scroller sits at
+    // 600 + 20 − 500 = 120 (not 600 + 100 − 500 = 200, the old offset).
+    const next = computeZoomScrollOffsets({
+      scrollLeft: 0,
+      scrollTop: 40,
+      startMidX: 500,
+      startMidY: 300,
+      oldZoom: 1,
+      newZoom: 1.5,
+      contentOffsetX: 100,
+      contentOffsetY: 32,
+      newContentOffsetX: 20,
+      newContentOffsetY: 32,
+    });
+    expect(next.scrollLeft).toBe(120);
+    // (40 + 300 − 32) × 1.5 + 32 − 300 = 194
+    expect(next.scrollTop).toBe(194);
+  });
+
+  it('computeZoomScrollOffsets lands a moved stack on the end point (pinch drift, element destination)', () => {
+    const anchor = {
+      scrollLeft: 0,
+      scrollTop: 0,
+      startMidX: 300,
+      startMidY: 238,
+      endMidX: 340,
+      endMidY: 250,
+      oldZoom: 1,
+      newZoom: 2,
+      contentOffsetX: 100,
+      contentOffsetY: 32,
+      newContentOffsetX: 20,
+      newContentOffsetY: 32,
+    };
+    const next = computeZoomScrollOffsets(anchor);
+    expect(next.scrollLeft).toBeGreaterThan(0); // clear of the clamp
+    expect(next.scrollTop).toBeGreaterThan(0);
+    // The stack point under the start ends under the end point, in the new layout.
+    const stackX = (anchor.scrollLeft + anchor.startMidX - anchor.contentOffsetX) * 2;
+    const stackY = (anchor.scrollTop + anchor.startMidY - anchor.contentOffsetY) * 2;
+    expect(anchor.newContentOffsetX + stackX - next.scrollLeft).toBe(anchor.endMidX);
+    expect(anchor.newContentOffsetY + stackY - next.scrollTop).toBe(anchor.endMidY);
+  });
+
+  it('computeZoomScrollOffsets gives exactly the one-offset result when the stack does not move', () => {
+    const anchor = {
+      scrollLeft: 37.5,
+      scrollTop: 911,
+      startMidX: 187,
+      startMidY: 333.3,
+      endMidX: 201,
+      endMidY: 290,
+      oldZoom: 1.5,
+      newZoom: 2.5,
+      contentOffsetX: 8,
+      contentOffsetY: 16,
+    };
+    expect(computeZoomScrollOffsets({ ...anchor, newContentOffsetX: 8, newContentOffsetY: 16 }))
+      .toEqual(computeZoomScrollOffsets(anchor));
+  });
+
   it('computeZoomScrollOffsets never returns negative scroll positions', () => {
     const next = computeZoomScrollOffsets({
       scrollLeft: 0,

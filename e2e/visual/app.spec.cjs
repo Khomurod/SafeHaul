@@ -366,6 +366,9 @@ const SCREENS = [
         url: '/sign/e2e-company/e2e-document?token=e2e-token&e2eSign=document',
         open: async (page) => {
             await page.getByRole('button', { name: /I Agree - Proceed to Sign/i }).click();
+            // The page's canvas first: until the document loads, no page (and
+            // so no "Rendering page 1") is shown at all.
+            await expect(page.locator('[data-signing-page="1"] canvas')).toBeVisible({ timeout: 30_000 });
             await expect(page.getByText(/Rendering page 1/)).toHaveCount(0, { timeout: 30_000 });
         },
         ready: (page) => [
