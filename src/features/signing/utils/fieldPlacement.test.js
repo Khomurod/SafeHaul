@@ -135,3 +135,53 @@ describe('placeNewField', () => {
         expect(onPage(spot)).toBe(true);
     });
 });
+
+describe('placeNewField — beside the fields in the way', () => {
+    // A strip of the page on screen: inset, it is x 2..98 and y 47..53.
+    const strip = { left: 0, top: 45, right: 100, bottom: 55 };
+    const place = (width, height, region, others) => ({ ...placeNewField({ width, height, region, others }), width, height });
+
+    it('finds a clear spot on screen before it tries the rest of the page', () => {
+        // The centre (x 35), left edge (x 2) and right edge (x 68) columns are all
+        // blocked, and the page below the strip is free.
+        const others = [box(0, 46, 6, 8), box(40, 46, 4, 8), box(90, 46, 4, 8)];
+        const spot = place(30, 5, strip, others);
+        expect(spot.x).toBeCloseTo(6 + PLACEMENT_GAP_PCT);
+        expect(spot.y).toBeCloseTo(47.5);
+        expect(inside(spot, strip)).toBe(true);
+        others.forEach((other) => expect(overlaps(spot, other)).toBe(false));
+    });
+
+    it.each([
+        ['what is on screen', strip],
+        ['the whole page', null],
+    ])('passes between fields the height of the page instead of overlapping the centre, in %s', (_, region) => {
+        const others = [box(0, 0, 5, 100), box(40, 0, 20, 100), box(95, 0, 5, 100)];
+        const spot = place(30, 5, region, others);
+        expect(spot.x).toBeCloseTo(5 + PLACEMENT_GAP_PCT);
+        expect(spot.y).toBeCloseTo(47.5);
+        others.forEach((other) => expect(overlaps(spot, other)).toBe(false));
+    });
+
+    it('keeps every placement the centre and edge columns already find', () => {
+        const at = (spot) => [spot.x, spot.y];
+        const inTurn = (sizes, region) => addInTurn(sizes, region).map(at);
+        const defaults = [[30, 5], [20, 5], [4, 3], [25, 5], [15, 4]];
+
+        expect(inTurn(defaults, { left: 0, top: 30, right: 100, bottom: 90 }))
+            .toEqual([[35, 57.5], [40, 63.5], [48, 69.5], [37.5, 73.5], [42.5, 79.5]]);
+        expect(inTurn([...defaults, ...defaults], { left: 0, top: 20, right: 100, bottom: 50 }))
+            .toEqual([[35, 32.5], [40, 38.5], [48, 44.5], [37.5, 26.5], [2, 33], [2, 38], [2, 27], [48, 22.5], [73, 32.5], [2, 44]]);
+        expect(inTurn([[90, 5], [90, 5], [90, 5], [90, 5]], { left: 0, top: 0, right: 100, bottom: 30 }))
+            .toEqual([[5, 12.5], [5, 18.5], [5, 6.5], [5, 24.5]]);
+        // The edge columns still come before the columns beside a field.
+        expect(at(place(20, 5, strip, [box(30, 40, 40, 20)]))).toEqual([2, 47.5]);
+        expect(at(place(20, 5, strip, [box(0, 40, 70, 20)]))).toEqual([78, 47.5]);
+        // Nothing on screen is free, so the rest of the page, as before.
+        expect(at(place(20, 5, { left: 0, top: 0, right: 100, bottom: 12 }, [box(0, 0, 100, 12)]))).toEqual([40, 13]);
+        expect(at(place(30, 5, { left: 0, top: 0, right: 100, bottom: 100 }, [box(30, 45, 40, 10)]))).toEqual([35, 56]);
+        expect(at(place(30, 8, { left: 95, top: 97, right: 100, bottom: 100 }, []))).toEqual([70, 92]);
+        expect(at(place(20, 4, null, []))).toEqual([40, 48]);
+        expect(at(place(25, 5, null, [box(0, 0, 100, 100)]))).toEqual([37.5, 47.5]);
+    });
+});

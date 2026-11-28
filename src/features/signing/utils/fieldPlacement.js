@@ -127,9 +127,10 @@ function freeSpotInColumn(x, startY, width, height, area, others) {
  *
  * It starts centred in the visible `region` (the whole page when that is
  * unknown) and steps down, then up, past any field already there; failing
- * that, it tries the left and right edges, and then the whole page. It never
- * leaves the page. If every spot is taken it keeps the centre, overlapping,
- * rather than refusing to add the field.
+ * that, it tries the left and right edges, then the columns beside each
+ * field, and only then the whole page the same way. It never leaves the page.
+ * If every spot is taken it keeps the centre, overlapping, rather than
+ * refusing to add the field.
  *
  * @param {{ width: number, height: number, region?: object|null, others?: object[] }} options
  *   `others` are the boxes to keep clear of on the same page: the fields
@@ -155,10 +156,17 @@ export function placeNewField({ width, height, region = null, others = [] }) {
 
     for (const area of areas) {
         const startY = placeSpan(centre.y, h, area.top, area.bottom);
+        const column = (x) => placeSpan(x, w, area.left, area.right);
         const columns = [
-            placeSpan(centre.x, w, area.left, area.right),
-            placeSpan(area.left, w, area.left, area.right),
-            placeSpan(area.right - w, w, area.left, area.right),
+            column(centre.x),
+            column(area.left),
+            column(area.right - w),
+            // Then the columns just clear of each field's sides, so a gap
+            // between fields on screen is found before the rest of the page.
+            ...neighbours.flatMap((other) => [
+                column(other.x + other.width + PLACEMENT_GAP_PCT),
+                column(other.x - w - PLACEMENT_GAP_PCT),
+            ]),
         ].filter((x, index, all) => all.indexOf(x) === index);
         for (const x of columns) {
             const spot = freeSpotInColumn(x, startY, w, h, area, neighbours);

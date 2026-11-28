@@ -121,12 +121,15 @@ export function computePinchZoom({ startZoom, startDistance, currentDistance, mi
  * Scroll offsets that keep the document point under the gesture midpoint
  * stationary when content is re-rendered from oldZoom to newZoom.
  *
- * The page stack sits inside a fixed gutter (contentOffsetX/Y) that does NOT
- * scale with zoom. The document point under the start midpoint is
+ * The page stack sits at an offset in the scrollable area (gutter, plus the
+ * centring margin while it is narrower than the view) that does NOT scale
+ * with zoom: contentOffsetX/Y before the zoom, newContentOffsetX/Y after it
+ * (the same unless given; a centred stack moves to the gutter once it grows
+ * wider than the view). The document point under the start midpoint is
  * (scroll + mid - offset) in page-stack px; after scaling by
- * f = newZoom / oldZoom it sits at f× that coordinate, and we want it under
- * the *end* midpoint (fingers may have panned while pinching). Offsets are
- * clamped at 0; the browser clamps the max side.
+ * f = newZoom / oldZoom it sits at f× that coordinate, plus the new offset,
+ * and we want it under the *end* midpoint (fingers may have panned while
+ * pinching). Offsets are clamped at 0; the browser clamps the max side.
  */
 export function computeZoomScrollOffsets({
   scrollLeft,
@@ -139,10 +142,12 @@ export function computeZoomScrollOffsets({
   newZoom,
   contentOffsetX = 0,
   contentOffsetY = 0,
+  newContentOffsetX = contentOffsetX,
+  newContentOffsetY = contentOffsetY,
 }) {
   const f = (Number(newZoom) || 1) / (Number(oldZoom) || 1);
   return {
-    scrollLeft: Math.max(0, (scrollLeft + startMidX - contentOffsetX) * f + contentOffsetX - endMidX),
-    scrollTop: Math.max(0, (scrollTop + startMidY - contentOffsetY) * f + contentOffsetY - endMidY),
+    scrollLeft: Math.max(0, (scrollLeft + startMidX - contentOffsetX) * f + newContentOffsetX - endMidX),
+    scrollTop: Math.max(0, (scrollTop + startMidY - contentOffsetY) * f + newContentOffsetY - endMidY),
   };
 }

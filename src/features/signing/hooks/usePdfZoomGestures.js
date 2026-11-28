@@ -40,14 +40,16 @@ export function usePdfZoomGestures({ minZoom = SIGNER_ZOOM_MIN, maxZoom = SIGNER
     // Live gesture bookkeeping (refs only — never re-render mid-gesture).
     const gestureRef = useRef(null);
     const rafRef = useRef(0);
-    // Scroll offsets to apply after React commits the new rendered width.
+    // The zoom's anchor, measured before the zoom; its scroll is applied
+    // after React commits the new rendered width.
     const pendingScrollRef = useRef(null);
 
     /**
      * The page stack's offset inside the scrollable area (gutter padding +
      * centering margin). It does not scale with zoom, so the commit math must
-     * exclude it. Requires the scroller to be position:relative so
-     * offsetLeft/Top resolve against it.
+     * exclude it; it can change with zoom (a centred stack moves to the gutter
+     * once it is wider than the view), so it is read before and after. Requires
+     * the scroller to be position:relative so offsetLeft/Top resolve against it.
      */
     const getContentOffsets = useCallback(() => {
         const content = contentRef.current;
@@ -63,7 +65,7 @@ export function usePdfZoomGestures({ minZoom = SIGNER_ZOOM_MIN, maxZoom = SIGNER
         const clamped = clampSignerZoom(nextZoom, minZoom, maxZoom);
         if (!el || clamped === zoomRef.current) return;
         const offsets = getContentOffsets();
-        pendingScrollRef.current = computeZoomScrollOffsets({
+        pendingScrollRef.current = {
             scrollLeft: scrollLeft ?? el.scrollLeft,
             scrollTop: scrollTop ?? el.scrollTop,
             startMidX: midX,
@@ -74,20 +76,27 @@ export function usePdfZoomGestures({ minZoom = SIGNER_ZOOM_MIN, maxZoom = SIGNER
             newZoom: clamped,
             contentOffsetX: offsets.x,
             contentOffsetY: offsets.y,
-        });
+        };
         setZoom(clamped);
     }, [scrollerEl, minZoom, maxZoom, getContentOffsets]);
 
-    // Apply the compensated scroll in the same frame the new width lays out.
-    // Page wrappers carry explicit width/height, so layout is correct here even
-    // while the PDF canvases are still re-rendering asynchronously.
+    // Apply the compensated scroll in the same frame the new width lays out,
+    // landing the anchor where the page stack now sits. Page wrappers carry
+    // explicit width/height, so layout is correct here even while the PDF
+    // canvases are still re-rendering asynchronously.
     useLayoutEffect(() => {
         if (!scrollerEl || !pendingScrollRef.current) return;
-        const { scrollLeft, scrollTop } = pendingScrollRef.current;
+        const anchor = pendingScrollRef.current;
         pendingScrollRef.current = null;
+        const offsets = getContentOffsets();
+        const { scrollLeft, scrollTop } = computeZoomScrollOffsets({
+            ...anchor,
+            newContentOffsetX: offsets.x,
+            newContentOffsetY: offsets.y,
+        });
         scrollerEl.scrollLeft = scrollLeft;
         scrollerEl.scrollTop = scrollTop;
-    }, [zoom, scrollerEl]);
+    }, [zoom, scrollerEl, getContentOffsets]);
 
     /** Button zoom: anchor on the center of the visible area. */
     const zoomBy = useCallback((delta) => {
