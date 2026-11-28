@@ -6,6 +6,8 @@ import {
   adjustPdfViewportWidth,
   clampPdfViewportWidth,
   fitPdfViewportWidth,
+  fitPdfViewportWidthToRoom,
+  stepPdfViewportWidth,
   zoomPercentLabel,
   DELTA_PIXEL,
   DELTA_LINE,
@@ -55,6 +57,38 @@ describe('envelopePdfZoom', () => {
   it('zoomPercentLabel rounds against default width', () => {
     expect(zoomPercentLabel(PDF_VIEWPORT_WIDTH_DEFAULT)).toBe(100);
     expect(zoomPercentLabel(350)).toBe(50);
+  });
+
+  it('fitPdfViewportWidthToRoom fits the page and its border to the room, never wider', () => {
+    // The room inside the canvas padding: 390 - 64 on a 390px phone.
+    expect(fitPdfViewportWidthToRoom(326)).toBe(322);
+    // A 320px phone: below the zoom floor rather than wider than the screen.
+    expect(fitPdfViewportWidthToRoom(256)).toBe(252);
+    expect(fitPdfViewportWidthToRoom(326.6)).toBe(322);
+    expect(fitPdfViewportWidthToRoom(5000)).toBe(PDF_VIEWPORT_WIDTH_MAX);
+    expect(fitPdfViewportWidthToRoom(4)).toBeNull();
+    expect(fitPdfViewportWidthToRoom(undefined)).toBeNull();
+  });
+
+  it('stepPdfViewportWidth is the clamp within the bounds', () => {
+    for (const width of [PDF_VIEWPORT_WIDTH_MIN, 350, 700, PDF_VIEWPORT_WIDTH_MAX]) {
+      expect(stepPdfViewportWidth(width, width - 48)).toBe(clampPdfViewportWidth(width - 48));
+      expect(stepPdfViewportWidth(width, width + 48)).toBe(clampPdfViewportWidth(width + 48));
+    }
+  });
+
+  it('never zooms out to a larger page from a compact fit below the floor', () => {
+    expect(stepPdfViewportWidth(252, 204)).toBe(252);
+    expect(stepPdfViewportWidth(252, 300)).toBe(PDF_VIEWPORT_WIDTH_MIN);
+    expect(adjustPdfViewportWidth(252, 100, DELTA_PIXEL)).toBe(252);
+    expect(adjustPdfViewportWidth(252, -100, DELTA_PIXEL)).toBe(PDF_VIEWPORT_WIDTH_MIN);
+  });
+
+  it('zoomPercentLabel states a compact fit below the floor as it is', () => {
+    expect(zoomPercentLabel(252)).toBe(36);
+    expect(zoomPercentLabel(PDF_VIEWPORT_WIDTH_MIN)).toBe(46);
+    expect(zoomPercentLabel(5000)).toBe(200);
+    expect(zoomPercentLabel(Number.NaN)).toBe(100);
   });
 });
 

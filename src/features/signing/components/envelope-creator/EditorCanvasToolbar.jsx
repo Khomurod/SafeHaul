@@ -4,6 +4,7 @@ import { Button, IconButton } from '@/design-system/components';
 import {
     PDF_VIEWPORT_WIDTH_DEFAULT,
     clampPdfViewportWidth,
+    stepPdfViewportWidth,
     zoomPercentLabel,
 } from '@features/signing/utils/envelopePdfZoom';
 
@@ -14,6 +15,8 @@ import {
  * `PDF_VIEWPORT_WIDTH_DEFAULT` reset and `zoomPercentLabel` are the existing
  * zoom contract, reused unchanged — and Ctrl/⌘+scroll still belongs to the
  * workbench, so this toolbar adds controls rather than replacing the gesture.
+ * Zoom out steps through `stepPdfViewportWidth`, so it never enlarges a page a
+ * compact fit left below the zoom floor on a narrow phone.
  *
  * Everything wraps: at 412 px the row becomes two or three lines instead of
  * overflowing the document.
@@ -82,7 +85,7 @@ export function EditorCanvasToolbar({
                     label="Zoom out"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setPdfViewportWidth((width) => clampPdfViewportWidth(width - 48))}
+                    onClick={() => setPdfViewportWidth((width) => stepPdfViewportWidth(width, width - 48))}
                 >
                     <Icon icon={ZoomOut} />
                 </IconButton>

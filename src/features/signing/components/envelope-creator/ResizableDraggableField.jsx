@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect, useId } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useId } from 'react';
 import Draggable from 'react-draggable';
 import { Icon, X, Scaling } from '@design-system/icons';
 import { IconButton } from '@/design-system/components';
@@ -34,7 +34,10 @@ import { CompanySignatureImage } from '@features/signing/components/CompanySigna
  * not at all. Where the box is too narrow for it, the box shows its glyph alone
  * instead of a cut word, and a box too small for the glyph shows its tone
  * alone; the full name stays in the field's accessible name and in Properties.
- * A label being typed is never hidden mid-word. The desktop chip is unchanged.
+ * A label being typed is never hidden mid-word. The label is measured again
+ * whenever its box or its type changes size (Inter arriving after the fallback
+ * font, `font-display: swap`) and when fonts finish loading. The desktop chip
+ * is unchanged.
  */
 
 /**
@@ -89,13 +92,38 @@ export const ResizableDraggableField = React.memo(({ field, pageNum, pageWidth, 
     const labelMeasureRef = useRef(null);
     const [labelCut, setLabelCut] = useState(false);
     const [labelEditing, setLabelEditing] = useState(false);
+    // "Being typed" is read again from the focus itself whenever the input may
+    // have come or gone or the layout changed: a focused input that unmounts
+    // never blurs, so the state could otherwise stay set for good.
     useLayoutEffect(() => {
-        if (!compact || labelEditing || !hasLabelInput) return;
+        const input = labelInputRef.current;
+        setLabelEditing(Boolean(input) && typeof document !== 'undefined' && document.activeElement === input);
+    }, [compact, hasLabelInput]);
+    const measureLabel = useCallback(() => {
         const input = labelInputRef.current;
         const measure = labelMeasureRef.current;
         if (!input || !measure) return;
         setLabelCut(measure.getBoundingClientRect().width > input.getBoundingClientRect().width);
-    }, [compact, labelEditing, hasLabelInput, field.label, size.width]);
+    }, []);
+    useLayoutEffect(() => {
+        if (!compact || labelEditing || !hasLabelInput) return;
+        measureLabel();
+    }, [compact, labelEditing, hasLabelInput, field.label, size.width, measureLabel]);
+    useEffect(() => {
+        if (!compact || labelEditing || !hasLabelInput) return undefined;
+        const input = labelInputRef.current;
+        const measure = labelMeasureRef.current;
+        if (!input || !measure) return undefined;
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measureLabel) : null;
+        observer?.observe(input);
+        observer?.observe(measure);
+        const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+        fonts?.addEventListener?.('loadingdone', measureLabel);
+        return () => {
+            observer?.disconnect();
+            fonts?.removeEventListener?.('loadingdone', measureLabel);
+        };
+    }, [compact, labelEditing, hasLabelInput, measureLabel]);
     const hideLabel = compact && labelCut && !labelEditing;
 
     const handleResizeStart = (e) => startCornerResize(e, sizeRef, setSize, (width, height) => {
@@ -220,8 +248,8 @@ export const ResizableDraggableField = React.memo(({ field, pageNum, pageWidth, 
                             value={field.label}
                             onChange={(e) => onLabelChange(field.id, e.target.value)}
                             onMouseDown={(e) => e.stopPropagation()}
-                            onFocus={compact ? () => setLabelEditing(true) : undefined}
-                            onBlur={compact ? () => setLabelEditing(false) : undefined}
+                            onFocus={() => setLabelEditing(true)}
+                            onBlur={() => setLabelEditing(false)}
                         />
                     )}
                     {compact && hasLabelInput && (

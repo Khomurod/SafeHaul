@@ -127,7 +127,6 @@ describe('compact editor layout', () => {
         await loadPdfFromSheet();
         fireEvent.click(screen.getByRole('button', { name: 'Open Add Field' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Add Text field' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Close Add Field' }));
 
         expect(screen.getByRole('button', { name: 'Open Fields, 1' })).toBeInTheDocument();
     });
@@ -218,5 +217,29 @@ describe('compact editor sheets', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Add Signature field' }));
         expect(latestWorkbench().fields).toHaveLength(1);
         expect(latestWorkbench().fields[0].page).toBe(2);
+    });
+
+    it('closes the Add Field sheet once a field type is picked, so the new field is in sight', async () => {
+        setup();
+        await loadPdfFromSheet(1);
+        const trigger = screen.getByRole('button', { name: 'Open Add Field' });
+        trigger.focus();
+        fireEvent.click(trigger);
+        fireEvent.click(await screen.findByRole('button', { name: 'Add Text field' }));
+
+        // The sheet covers nearly the whole canvas on a phone; the field is added once it has gone.
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add Field' })).not.toBeInTheDocument());
+        expect(latestWorkbench().fields.map((field) => field.type)).toEqual(['text']);
+        expect(screen.getByRole('button', { name: 'Open Add Field' })).toHaveFocus();
+
+        // The next field takes the sheet again, and is added once more.
+        fireEvent.click(screen.getByRole('button', { name: 'Open Add Field' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Add Checkbox field' }));
+        await waitFor(() => expect(latestWorkbench().fields).toHaveLength(2));
+        // Closing a sheet without picking adds nothing.
+        fireEvent.click(screen.getByRole('button', { name: 'Open Add Field' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Close Add Field' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(latestWorkbench().fields).toHaveLength(2);
     });
 });

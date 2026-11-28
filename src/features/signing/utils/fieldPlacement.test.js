@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     PLACEMENT_GAP_PCT,
+    mostVisiblePage,
     placeNewField,
     visiblePageRegion,
 } from './fieldPlacement';
@@ -28,6 +29,26 @@ function addInTurn(sizes, region) {
     }
     return placed;
 }
+
+describe('mostVisiblePage', () => {
+    const frame = { left: 0, top: 100, right: 400, bottom: 700 };
+    const pageAt = (page, top, height) => ({ page, box: { left: 0, top, right: 400, bottom: top + height } });
+
+    it('is the page with the most area on screen', () => {
+        // Page 1 shows 100px of itself, page 2 shows 500px.
+        expect(mostVisiblePage([pageAt(1, -800, 1000), pageAt(2, 200, 1000)], frame)).toBe(2);
+    });
+
+    it('is null when no page is on screen, and ignores pages that are not rendered', () => {
+        expect(mostVisiblePage([pageAt(1, 800, 400), { page: 2, box: null }], frame)).toBeNull();
+        expect(mostVisiblePage([], frame)).toBeNull();
+        expect(mostVisiblePage([pageAt(1, 0, 400)], null)).toBeNull();
+    });
+
+    it('keeps the earlier page on a tie', () => {
+        expect(mostVisiblePage([pageAt(1, 0, 400), pageAt(2, 400, 400)], frame)).toBe(1);
+    });
+});
 
 describe('visiblePageRegion', () => {
     const page = { left: 100, top: 200, right: 500, bottom: 700 }; // 400 x 500

@@ -118,6 +118,7 @@ export default function EnvelopeCreator({
         numPages,
         setNumPages,
         activePage,
+        setActivePage,
         pageRefs,
         pageDimensions,
         pdfViewportWidth,
@@ -129,7 +130,7 @@ export default function EnvelopeCreator({
         handleFitPage,
         handleFileChange,
         onPageLoadSuccess,
-        getVisiblePageRegion,
+        getPlacementTarget,
     } = useEnvelopeDocumentControls({
         hydrating,
         isCompact,
@@ -268,7 +269,9 @@ export default function EnvelopeCreator({
         activePage,
         selectedFieldId,
         isCompact,
-        getVisiblePageRegion,
+        getPlacementTarget,
+        setActivePage,
+        aiSuggestions,
     });
 
     /** Only reachable from a completed write. Also a safe history reset point. */

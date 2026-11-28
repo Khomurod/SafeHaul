@@ -28,8 +28,11 @@ import 'react-pdf/dist/Page/TextLayer.css';
  * `pageHeight={dims ? dims.height : 900}` fallback.
  *
  * `compact` is the compact editor's layout (phones and tablets): the page badge
- * sits in the gutter above its page instead of over the document's heading, and
- * a field box shows its label only when the whole label fits.
+ * sits in the gutter above its page instead of over the document's heading,
+ * Go to page stops short of a page by that gutter so its badge stays in view,
+ * the canvas keeps any scrollbar's room (so a page fitted on open still fits
+ * once the document scrolls), and a field box shows its label only when the
+ * whole label fits.
  */
 export function PdfFieldWorkbench({
     workbenchRef,
@@ -66,7 +69,9 @@ export function PdfFieldWorkbench({
     return (
         <div
             ref={workbenchRef}
-            className="relative flex flex-1 justify-center overflow-y-auto bg-ds-canvas p-ds-8 scroll-smooth"
+            className={`relative flex flex-1 justify-center overflow-y-auto bg-ds-canvas p-ds-8 scroll-smooth${
+                compact ? ' [scrollbar-gutter:stable]' : ''
+            }`}
             onClick={() => setSelectedFieldId(null)}
         >
             {file && (
@@ -96,7 +101,7 @@ export function PdfFieldWorkbench({
                                  */
                                 className={`relative isolate inline-block border-2 bg-ds-surface shadow-ds-lg ${
                                     activePage === pageNum ? 'border-ds-action-primary' : 'border-ds-border'
-                                }`}
+                                }${compact ? ' scroll-mt-ds-8' : ''}`}
                             >
                                 {/* FEAT-1: Page label badge. In the compact editor
                                     it sits in the gutter above the page (32px:

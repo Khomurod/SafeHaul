@@ -52,6 +52,28 @@ export function visiblePageRegion(pageBox, frameBox) {
     };
 }
 
+/**
+ * The page with the most of its area on screen, from `pages` given as
+ * `{ page, box }` (each page's content box, as for `visiblePageRegion`), or
+ * null when none of them is on screen. Ties go to the earlier page.
+ */
+export function mostVisiblePage(pages, frameBox) {
+    if (!frameBox) return null;
+    let best = null;
+    let bestArea = 0;
+    for (const { page, box } of pages || []) {
+        if (!box) continue;
+        const width = Math.min(box.right, frameBox.right) - Math.max(box.left, frameBox.left);
+        const height = Math.min(box.bottom, frameBox.bottom) - Math.max(box.top, frameBox.top);
+        const area = width > 0 && height > 0 ? width * height : 0;
+        if (area > bestArea) {
+            best = page;
+            bestArea = area;
+        }
+    }
+    return best;
+}
+
 /** Keep a span of `size` inside [from, to] where it fits, and on the page always. */
 function placeSpan(value, size, from, to) {
     if (to - from >= size) return clamp(value, from, to - size);
@@ -110,7 +132,8 @@ function freeSpotInColumn(x, startY, width, height, area, others) {
  * rather than refusing to add the field.
  *
  * @param {{ width: number, height: number, region?: object|null, others?: object[] }} options
- *   `others` are the fields already on the same page.
+ *   `others` are the boxes to keep clear of on the same page: the fields
+ *   already there, and the AI suggestions still awaiting review.
  * @returns {{ x: number, y: number }}
  */
 export function placeNewField({ width, height, region = null, others = [] }) {
