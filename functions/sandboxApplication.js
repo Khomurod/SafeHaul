@@ -19,7 +19,7 @@ const COPY_BATCH = 400;
  * second) and the DQ entries, the preserved PDF's among them. Not the history:
  * an `activity_logs` or `activities` document created under the company sets
  * off its triggers, so an old sandbox callback would notify the company's
- * staff.
+ * staff and test calls would count in its daily statistics.
  */
 const CARRIED_SUBCOLLECTIONS = Object.freeze(['submission', 'submission_attempts', 'dq_files']);
 const INACTIVE_STATUSES = ['inactive', 'suspended', 'disabled'];
