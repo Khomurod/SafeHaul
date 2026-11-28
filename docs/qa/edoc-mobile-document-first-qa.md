@@ -12,10 +12,10 @@ anchored to their authored coordinates; there is no extracted mobile form.
 | Overlay anchoring math (percent geometry, zoom commit, midpoint compensation) | `src/features/signing/utils/envelopePdfZoom.test.js` |
 | Reading-order navigation / Enter-advance / completeness | `src/features/signing/utils/signerFieldFlow.test.js` |
 | Keyboard scroll-adjustment math (visualViewport band, sideways into view), the focus zoom target | `src/features/signing/utils/fieldViewport.test.js` |
-| Field look and size: text sized to the box, 16px while typing, label as placeholder, US date display, drawn checkbox, touch margins split between neighbours | `src/features/signing/utils/signerFieldStyle.test.js`, `src/features/signing/components/signing-room/SignerField.test.jsx` |
+| Field look and size: text sized to the box, a label also fitted to its width (an ellipsis at the smallest size), 16px while typing in a box at least 28px tall, label as placeholder, US date display (fixed dates too), drawn checkbox, a focus ring on buttons and checkboxes for the keyboard only, touch margins split between neighbours | `src/features/signing/utils/signerFieldStyle.test.js`, `src/features/signing/components/signing-room/SignerField.test.jsx` |
 | Component behavior: zoom re-render, Enter focus chain, signature stamping, render gate on slow pages, the focus zoom on a phone | `src/features/signing/SigningRoom.test.jsx`, `src/features/signing/SigningRoom.pages.test.jsx` |
 | E2E: anchors at 320px (iPhone SE) and 884px (Z Fold) widths, corner fields, tap-after-zoom accuracy, orientation persistence, synthesized pinch (chromium), submit | `e2e/edoc-recruiter-send-and-sign.spec.cjs` |
-| E2E over a real one-page agreement with closely spaced fields (`?e2eSign=document`): a real touch on every field at 375/390/412px reaches that field, no text cut off at fit-width, a tapped field zooms to a typing size wholly on screen, fill and submit | `e2e/edoc-signer-fields-phone.spec.cjs` |
+| E2E over a real one-page agreement with closely spaced fields (`?e2eSign=document`), a line most of the page wide and a narrow box with a long label: a real touch on every field at 375/390/412px reaches that field and leaves no focus ring (Tab brings one), no text cut off at fit-width, a tapped field (the wide line too) types at 16px unclipped and wholly on screen while no field moves, fill and submit | `e2e/edoc-signer-fields-phone.spec.cjs` |
 
 Run them: `npx vitest run src/features/signing/` and
 `npx playwright test --project=chromium --project=mobile-chrome e2e/edoc-recruiter-send-and-sign.spec.cjs e2e/edoc-signer-fields-phone.spec.cjs`.
@@ -41,15 +41,18 @@ mid-range Android (Chrome), and one tablet or foldable. Use a **real envelope**
    ("Driver full legal name"), never "Type here..."; a date shows its label or
    its value as MM/DD/YYYY; a checkbox is a crisp square filling its box; Sign
    and Initial fit inside their boxes; a fixed company value and a filled field
-   read as dark text in a quiet dashed outline; the company's own signature
-   place, before the company signs, is a dotted outline saying "Company signs
-   here". No text is cut off and nothing pulses. The header chip reads "N to
-   fill", then "All done".
+   read as dark text in a quiet dashed outline (a fixed date as MM/DD/YYYY too);
+   the company's own signature place, before the company signs, is a dotted
+   outline saying "Company signs here". No text is cut off mid-word: a label
+   longer than its box shrinks to fit, and where even the smallest size is too
+   wide it ends in "…". Nothing pulses. The header chip reads "N to fill", then
+   "All done".
 3. Tap the middle of each field, and just beside a small one (a checkbox).
 4. PASS: each tap reaches the field under the finger — the text field takes
    the cursor, the checkbox toggles, Sign / Initial open the drawing sheet, a
    date opens the phone's date picker — never its neighbour, and never
-   nothing.
+   nothing. A tap leaves no focus ring on a checkbox, Sign or Initial (nor on
+   the ink once a signature is adopted); a keyboard's Tab shows one.
 
 ### 3. Pinch & pan stress
 1. Pinch to ~300% (zoom label shows the committed percent; capped at 400%).
@@ -68,7 +71,10 @@ mid-range Android (Chrome), and one tablet or foldable. Use a **real envelope**
    viewport-zoom (iOS `maximum-scale=1` and 16px input text both prevent it),
    and a small field first zooms to about 28 CSS px tall — but never wider
    than the screen less a small margin each side — with the **whole field on
-   screen**, its left edge and its text not cut off. Typed text is 16px.
+   screen**, its left edge and its text not cut off. Typed text is 16px. A
+   line wider than about half the page stays shorter than that: while you type
+   in it, its box stands about 28px tall over the document, the typed text
+   whole, and fits its line again when you leave it. No other field moves.
 3. Press the keyboard's **Next/Enter** key repeatedly.
 4. PASS: focus walks fields in reading order (top-to-bottom, left-to-right,
    page by page); signature/checkbox fields scroll into view with a blue flash

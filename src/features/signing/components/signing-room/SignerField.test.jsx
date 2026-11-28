@@ -103,8 +103,20 @@ describe('SignerField — frozen behaviour', () => {
     });
 
     it('renders a locked field as static text with no control', () => {
-        renderField({ readOnly: true, prefillPolicy: 'locked', defaultValue: '2026-01-01', type: 'date' });
+        renderField({ readOnly: true, prefillPolicy: 'locked', defaultValue: 'Cedar Line Carriers' });
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+        expect(screen.getByText('Cedar Line Carriers')).toBeInTheDocument();
+    });
+
+    it('shows a locked date the way it shows an editable one, MM/DD/YYYY', () => {
+        const { container } = renderField({ readOnly: true, prefillPolicy: 'locked', defaultValue: '2026-01-01', type: 'date' });
+        expect(container.querySelector('input')).toBeNull();
+        expect(screen.getByText('01/01/2026')).toBeInTheDocument();
+        expect(screen.queryByText('2026-01-01')).not.toBeInTheDocument();
+    });
+
+    it('leaves a locked text value that looks like a date as it is', () => {
+        renderField({ readOnly: true, prefillPolicy: 'locked', defaultValue: '2026-01-01' });
         expect(screen.getByText('2026-01-01')).toBeInTheDocument();
     });
 
@@ -153,11 +165,28 @@ describe('SignerField — presentation', () => {
         }
     });
 
-    it('rings the field the signer is on in the focus colour', () => {
-        for (const type of ['text', 'date', 'checkbox', 'signature', 'initial']) {
+    it('rings a text or date input in the focus colour while the signer types in it', () => {
+        for (const type of ['text', 'date']) {
             const view = renderField({ type }, { fieldPosition: 1, fieldTotal: 1 });
-            const control = view.container.querySelector('input:not([aria-hidden]), button');
-            expect(control.className).toContain('focus:ring-ds-focus');
+            expect(view.container.querySelector('input').className).toContain('focus:ring-ds-focus');
+            view.unmount();
+        }
+    });
+
+    it('gives the signature placeholder a visible focus treatment', () => {
+        renderField({ type: 'signature' }, { fieldPosition: 1, fieldTotal: 1 });
+        expect(screen.getByRole('button', { name: 'Tap to sign' }).className).toContain('focus-visible:ring-ds-focus');
+    });
+
+    it('rings a button or checkbox for the keyboard only, so a tap or click leaves no ring', () => {
+        const signed = { 'f-1': 'data:image/png;base64,artificial' };
+        const cases = [['checkbox', {}], ['signature', {}], ['initial', {}], ['signature', signed], ['initial', signed]];
+        for (const [type, fieldValues] of cases) {
+            const view = renderField({ type }, { fieldValues, fieldPosition: 1, fieldTotal: 1 });
+            const control = view.container.querySelector('input, button');
+            expect(control.className).toContain('focus-visible:ring-2');
+            expect(control.className).toContain('focus-visible:ring-ds-focus');
+            expect(control.className).not.toMatch(/(^|\s)focus:/);
             view.unmount();
         }
     });
@@ -323,6 +352,79 @@ describe('SignerField — text sized to its box', () => {
             />,
         );
         expect(screen.getByRole('textbox').style.fontSize).toBe('12.9px');
+    });
+
+    it('lets a focused input stand taller than a short box, above its neighbours, and moves no field', () => {
+        // 40% x 2.15% of the page: a 150 x 10.4px line.
+        const { container } = renderField(lineField(), { pageSize: PHONE_PAGE, fieldPosition: 1, fieldTotal: 1 });
+        const input = screen.getByRole('textbox');
+        const overlay = container.querySelector('[data-field-id]');
+        const place = { ...overlay.style };
+        expect(input.style.minHeight).toBe('');
+
+        act(() => { input.focus(); });
+        expect(input.style.minHeight).toBe('28px');
+        expect(input.className).toContain('-translate-y-1/2');
+        // Its field's layer rises over every other field's while it has the focus.
+        expect(input.closest('.z-ds-layer-2').className).toContain('focus-within:z-ds-layer-3');
+        expect({ ...overlay.style }).toEqual(place);
+
+        act(() => { input.blur(); });
+        expect(input.style.minHeight).toBe('');
+        expect(input.className).not.toContain('-translate-y-1/2');
+    });
+
+    it('keeps a filled input opaque while it is typed in, since it may stand over the document\'s text', () => {
+        renderField(lineField(), { fieldValues: { 'f-1': 'Pat Example' }, pageSize: PHONE_PAGE, fieldPosition: 1, fieldTotal: 1 });
+        const input = screen.getByRole('textbox');
+        expect(input.className).toContain('bg-transparent');
+        act(() => { input.focus(); });
+        expect(input.className).toContain('bg-ds-surface');
+        expect(input.className).not.toContain('bg-transparent');
+        act(() => { input.blur(); });
+        expect(input.className).toContain('bg-transparent');
+    });
+
+    it('does the same for a focused date input', () => {
+        const { container } = renderField(lineField({ type: 'date' }), { pageSize: PHONE_PAGE, fieldPosition: 1, fieldTotal: 1 });
+        const input = container.querySelector('input[type="date"]');
+        act(() => { input.focus(); });
+        expect(input.style.minHeight).toBe('28px');
+        expect(input.className).toContain('text-ds-control-mobile');
+    });
+
+    it('fits a long label into a narrow field by its width, ending it in an ellipsis at the smallest size', () => {
+        // 13.1% x 2.15% of the page: a 49 x 10.4px box, as on a 375px phone.
+        const label = 'Emergency contact phone number';
+        renderField(lineField({ label, width: 13.1 }), { pageSize: PHONE_PAGE, fieldPosition: 1, fieldTotal: 1 });
+        const input = screen.getByRole('textbox');
+        expect(input).toHaveAttribute('placeholder', label);
+        expect(input.style.fontSize).toBe('6px');
+        expect(input.className.split(' ')).toContain('text-ellipsis');
+        // Typing is never cut short.
+        act(() => { input.focus(); });
+        expect(input.className.split(' ')).not.toContain('text-ellipsis');
+    });
+
+    it('shrinks a long label to the width of a box that holds it', () => {
+        // 32% x 4.13% of the page: a 120 x 20px box. Its height alone would allow 12.4px.
+        renderField(lineField({ label: 'Emergency contact phone number', width: 32.09, height: 4.13 }), { pageSize: PHONE_PAGE, fieldPosition: 1, fieldTotal: 1 });
+        expect(screen.getByRole('textbox').style.fontSize).toBe('6.1px');
+    });
+
+    it('fits an empty date\'s label the same way, and keeps a typed value at the line\'s size', () => {
+        const label = 'Emergency contact phone number';
+        const date = renderField(lineField({ type: 'date', label, width: 13.1 }), { pageSize: PHONE_PAGE, fieldPosition: 1, fieldTotal: 1 });
+        const shown = date.container.querySelector('span[aria-hidden="true"]');
+        expect(shown.style.fontSize).toBe('6px');
+        expect(shown.querySelector('.truncate')).toHaveTextContent(label);
+        date.unmount();
+
+        // A value reads at the size of the line it sits on, whatever its length;
+        // one longer than its box ends in an ellipsis until the signer types.
+        renderField(lineField({ label, width: 13.1 }), { fieldValues: { 'f-1': 'Pat Example of Springfield' }, pageSize: PHONE_PAGE, fieldPosition: 1, fieldTotal: 1 });
+        expect(screen.getByRole('textbox').style.fontSize).toBe('6.5px');
+        expect(screen.getByRole('textbox').className.split(' ')).toContain('text-ellipsis');
     });
 
     it('sizes a date, a locked value, Sign and the company placeholder to their boxes', () => {

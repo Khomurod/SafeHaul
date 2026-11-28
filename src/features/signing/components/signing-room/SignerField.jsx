@@ -7,6 +7,7 @@ import {
     fieldBoxPx,
     fieldTextSize,
     fittedFontPx,
+    fittedLinePx,
     formatSignerDate,
     signerFieldPlaceholder,
 } from '@features/signing/utils/signerFieldStyle';
@@ -29,7 +30,10 @@ import {
  * document, a quiet dashed outline around dark text; the field the signer is
  * on takes the focus ring. Text is sized to its box (`fittedFontPx`), from the
  * page size the document view passes down, so it reads like print at any zoom;
- * a text or date input that has the focus never goes under the 16px phone size.
+ * a label is also no wider than its box (`fittedLinePx`), and ends in an
+ * ellipsis where even the smallest size is too wide. A text or date input that
+ * has the focus types at the 16px phone size, standing taller than a short box
+ * while it does (`fieldTextSize`).
  */
 
 // Every input below is also `block`: an inline input sits on its line's
@@ -39,8 +43,12 @@ const fillClass = 'w-full h-full min-w-0 min-h-0 box-border';
 const TO_FILL = 'border border-ds-status-warning-border bg-ds-status-warning-bg';
 /** Filled, or fixed by the sender: part of the document. */
 const FILLED = 'border border-dashed border-ds-border bg-transparent';
-/** The field the signer is on. */
-const FOCUS_RING = 'focus:outline-none focus:ring-2 focus:ring-ds-focus';
+/** Filled, while the signer types in it: opaque, as it may stand taller than its box, over the document's own text. */
+const FILLED_TYPING = 'border border-dashed border-ds-border bg-ds-surface';
+/** The text or date input the signer is typing in. */
+const TYPING_RING = 'focus:outline-none focus:ring-2 focus:ring-ds-focus';
+/** A button or checkbox the keyboard is on; a tap or click leaves no ring. */
+const KEYBOARD_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-focus';
 
 /**
  * Accessible name for a signer control.
@@ -97,9 +105,7 @@ export function SignerField({
     if (signed) return null;
 
     const box = fieldBoxPx(field, pageSize);
-    const valuePx = fittedFontPx(box, FIELD_TEXT.value);
-    const atRest = fieldTextSize(valuePx);
-    const typing = fieldTextSize(valuePx, { focused });
+    const atRest = fieldTextSize(fittedFontPx(box, FIELD_TEXT.value));
     const value = fieldValues[field.id];
     const focusEvents = {
         onFocus: (e) => {
@@ -114,18 +120,26 @@ export function SignerField({
         case 'text':
         case 'date': {
             if (isFieldLocked(field)) {
+                // A fixed date reads as an editable one does; the stored value
+                // (and what the seal prints) is unchanged.
+                const shown = field.type === 'date' ? formatSignerDate(field.defaultValue) : field.defaultValue;
                 return (
                     <SignerFieldOverlay field={field}>
                         <div
                             className={`${fillClass} flex items-center overflow-hidden rounded-ds-sm px-1 leading-tight text-ds-content ${FILLED} ${atRest.className}`}
                             style={atRest.style}
                         >
-                            <span className="truncate">{field.defaultValue || ''}</span>
+                            <span className="truncate">{shown || ''}</span>
                         </div>
                     </SignerFieldOverlay>
                 );
             }
-            const look = value ? `${FILLED} text-ds-content` : `${TO_FILL} text-ds-content`;
+            const placeholder = signerFieldPlaceholder(field);
+            // At rest a value takes its line's size; an empty field's label is
+            // also no wider than its box. Typing goes by `fieldTextSize`.
+            const shownSize = value ? atRest : fieldTextSize(fittedLinePx(box, placeholder));
+            const typing = focused ? fieldTextSize(null, { focused }) : shownSize;
+            const look = `${value ? (focused ? FILLED_TYPING : FILLED) : TO_FILL} text-ds-content`;
             const inputProps = {
                 ref: controlRef,
                 'aria-label': fieldLabel(field, fieldPosition, fieldTotal),
@@ -142,8 +156,8 @@ export function SignerField({
                     <SignerFieldOverlay field={field} touchMargin={touchMargin} onActivate={focusControl}>
                         <input
                             {...inputProps}
-                            className={`${fillClass} block rounded-ds-sm px-1 py-0 leading-tight placeholder:text-ds-status-warning-fg ${look} ${FOCUS_RING} ${typing.className}`}
-                            placeholder={signerFieldPlaceholder(field)}
+                            className={`${fillClass} block rounded-ds-sm px-1 py-0 leading-tight placeholder:text-ds-status-warning-fg ${look} ${TYPING_RING} ${focused ? typing.className : `text-ellipsis ${typing.className}`}`}
+                            placeholder={placeholder}
                             enterKeyHint="next"
                         />
                     </SignerFieldOverlay>
@@ -168,15 +182,15 @@ export function SignerField({
                     <span
                         aria-hidden="true"
                         hidden={focused}
-                        className={`${fillClass} pointer-events-none absolute inset-0 ${focused ? 'hidden' : 'flex'} items-center overflow-hidden whitespace-nowrap rounded-ds-sm px-1 leading-tight ${value ? `${FILLED} text-ds-content` : `${TO_FILL} text-ds-status-warning-fg`} ${atRest.className}`}
-                        style={atRest.style}
+                        className={`${fillClass} pointer-events-none absolute inset-0 ${focused ? 'hidden' : 'flex'} items-center overflow-hidden whitespace-nowrap rounded-ds-sm px-1 leading-tight ${value ? `${FILLED} text-ds-content` : `${TO_FILL} text-ds-status-warning-fg`} ${shownSize.className}`}
+                        style={shownSize.style}
                     >
-                        {value ? formatSignerDate(value) : signerFieldPlaceholder(field)}
+                        <span className="truncate">{value ? formatSignerDate(value) : placeholder}</span>
                     </span>
                     <input
                         {...inputProps}
                         type="date"
-                        className={`${fillClass} block rounded-ds-sm px-1 py-0 leading-tight ${focused ? look : 'opacity-0'} ${FOCUS_RING} ${typing.className}`}
+                        className={`${fillClass} block rounded-ds-sm px-1 py-0 leading-tight ${focused ? look : 'opacity-0'} ${TYPING_RING} ${typing.className}`}
                     />
                 </SignerFieldOverlay>
             );
@@ -194,7 +208,7 @@ export function SignerField({
                     <input
                         ref={controlRef}
                         type="checkbox"
-                        className={`${fillClass} m-0 block cursor-pointer appearance-none rounded-none border border-ds-content-muted bg-ds-surface checked:border-ds-action-primary checked:bg-ds-action-primary ${FOCUS_RING}`}
+                        className={`${fillClass} m-0 block cursor-pointer appearance-none rounded-none border border-ds-content-muted bg-ds-surface checked:border-ds-action-primary checked:bg-ds-action-primary ${KEYBOARD_RING}`}
                         aria-label={fieldLabel(field, fieldPosition, fieldTotal)}
                         aria-disabled={!ready || undefined}
                         checked={checked}
@@ -225,9 +239,9 @@ export function SignerField({
                      * box's own aspect. The approved `Button` imposes a min-height,
                      * inline padding and its own background, all of which would
                      * break the overlay's alignment with the PDF coordinates. It
-                     * still carries an explicit accessible name, a focus ring and
-                     * `--ds-*` tones. The glyph is sized in ems from the label,
-                     * which is sized from the box.
+                     * still carries an explicit accessible name, a focus-visible
+                     * ring and `--ds-*` tones. The glyph is sized in ems from the
+                     * label, which is sized from the box.
                      */}
                     <button
                         ref={controlRef}
@@ -239,7 +253,7 @@ export function SignerField({
                                 ? (isInitial ? 'Initials added — tap to redraw' : 'Signature added — tap to redraw')
                                 : (isInitial ? 'Tap to add initials' : 'Tap to sign')
                         }
-                        className={`${fillClass} flex cursor-pointer items-center justify-center gap-[0.25em] overflow-hidden whitespace-nowrap rounded-ds-sm leading-none ${value ? `${FILLED} p-0.5` : `${TO_FILL} px-0.5 font-semibold text-ds-status-warning-fg`} ${FOCUS_RING} ${value ? '' : label.className}`}
+                        className={`${fillClass} flex cursor-pointer items-center justify-center gap-[0.25em] overflow-hidden whitespace-nowrap rounded-ds-sm leading-none ${value ? `${FILLED} p-0.5` : `${TO_FILL} px-0.5 font-semibold text-ds-status-warning-fg`} ${KEYBOARD_RING} ${value ? '' : label.className}`}
                         style={value ? undefined : label.style}
                     >
                         {value ? (

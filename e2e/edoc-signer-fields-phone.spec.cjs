@@ -9,7 +9,9 @@ const { test, expect } = require('@playwright/test');
  * made up and nothing reaches a server. At fit-width a phone shows about 0.6 CSS
  * px per PDF point, so a line of text is a 10px box and a checkbox 7px: the
  * scale at which text was clipped and a tap on one field landed on its
- * neighbour's invisible touch margin.
+ * neighbour's invisible touch margin. A line most of the page wide stays short
+ * even after the focus zoom (which may not make it wider than the screen), and
+ * a narrow box carries a label longer than it holds.
  *
  * Every tap is a real touch (`page.touchscreen.tap`), hit-tested by the browser.
  */
@@ -17,10 +19,12 @@ const { test, expect } = require('@playwright/test');
 const URL = '/sign/e2e-company/e2e-document?token=e2e-token&e2eSign=document';
 const WIDTHS = [375, 390, 412];
 
-const TEXT_FIELDS = ['name', 'cdl'];
+const TEXT_FIELDS = ['name', 'cdl', 'address', 'phone'];
 const DATE_FIELDS = ['start', 'signed'];
 const CHECKBOXES = ['ack1', 'ack2'];
 const SHEETS = { ini: /Draw your initials/i, sig: /Draw your signature/i };
+/** The smallest text a field shows at rest (`FIELD_TEXT` in `signerFieldStyle.js`). */
+const MIN_TEXT_PX = 6;
 
 async function openDocument(page, width) {
     await page.setViewportSize({ width, height: 844 });
@@ -60,6 +64,9 @@ const checkedState = (page) => Promise.all(
     CHECKBOXES.map((id) => page.locator(`[data-field-id="${id}"] input[type="checkbox"]`).isChecked()),
 );
 
+/** Whether the focus ring is drawn on a control (the ring is a box shadow). */
+const ringShows = (locator) => locator.evaluate((el) => getComputedStyle(el).boxShadow !== 'none');
+
 test.describe('Signer fields over a real document on a phone', () => {
     test.describe.configure({ timeout: 90_000 });
     test.use({ hasTouch: true });
@@ -73,6 +80,10 @@ test.describe('Signer fields over a real document on a phone', () => {
                 await tapCentre(page, id);
                 const expected = CHECKBOXES.map((other, i) => (other === id ? !before[i] : before[i]));
                 await expect.poll(() => checkedState(page), { message: `tap on ${id}` }).toEqual(expected);
+                // A tap leaves no focus ring behind; the keyboard brings one.
+                const box = page.locator(`[data-field-id="${id}"] input[type="checkbox"]`);
+                await expect(box).toBeFocused();
+                expect(await ringShows(box), `ring after a tap on ${id}`).toBe(false);
             }
 
             for (const [id, sheetName] of Object.entries(SHEETS)) {
@@ -110,6 +121,19 @@ test.describe('Signer fields over a real document on a phone', () => {
         await expect(page.getByRole('dialog', { name: /Draw your initials/i })).toBeVisible();
     });
 
+    test('the keyboard brings the focus ring to a checkbox and the initials box @mobile', async ({ page }) => {
+        await openDocument(page, 390);
+        await page.locator('[data-field-id="ack1"] input').focus();
+        await page.keyboard.press('Tab');
+        const second = page.locator('[data-field-id="ack2"] input');
+        await expect(second).toBeFocused();
+        expect(await ringShows(second)).toBe(true);
+        await page.keyboard.press('Tab');
+        const initials = page.locator('[data-field-id="ini"] button');
+        await expect(initials).toBeFocused();
+        expect(await ringShows(initials)).toBe(true);
+    });
+
     test('no field covers another field, and no text is cut off before typing @mobile', async ({ page }) => {
         for (const width of WIDTHS) {
             await openDocument(page, width);
@@ -132,7 +156,7 @@ test.describe('Signer fields over a real document on a phone', () => {
 
             // Every visible piece of field text fits its box: its size within the
             // box's height, its width within the box's width.
-            const clipped = await page.evaluate(() => {
+            const clipped = await page.evaluate((minPx) => {
                 const found = [];
                 const ctx = document.createElement('canvas').getContext('2d');
                 const textWidth = (text, style) => {
@@ -149,10 +173,13 @@ test.describe('Signer fields over a real document on a phone', () => {
                         const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
                         if (!isTextInput && !ownText) continue;
                         if (size > el.clientHeight + 0.5) found.push(`${id}: ${size}px text in a ${el.clientHeight}px box`);
+                        // Text wider than its box may only end in an ellipsis, at
+                        // the smallest size: never cut off mid-word.
+                        const ellipsis = style.textOverflow === 'ellipsis' && size <= minPx;
                         if (isTextInput) {
                             const shown = el.value || el.placeholder || (el.type === 'date' ? 'mm/dd/yyyy' : '');
-                            if (textWidth(shown, style) > el.clientWidth + 0.5) found.push(`${id}: "${shown}" wider than its box`);
-                        } else if (el.scrollWidth > el.clientWidth + 1) {
+                            if (textWidth(shown, style) > el.clientWidth + 0.5 && !ellipsis) found.push(`${id}: "${shown}" wider than its box`);
+                        } else if (el.scrollWidth > el.clientWidth + 1 && !ellipsis) {
                             found.push(`${id}: "${el.textContent.trim()}" wider than its box`);
                         }
                     }
@@ -163,18 +190,42 @@ test.describe('Signer fields over a real document on a phone', () => {
                     }
                 }
                 return found;
-            });
+            }, MIN_TEXT_PX);
             expect(clipped, `at ${width}px`).toEqual([]);
         }
     });
 
     test('a tapped text field grows to a typing size and stays wholly on screen @mobile', async ({ page }) => {
+        // Where every field sits on its page, as shares of the page's size.
+        const placesOnPage = () => page.evaluate(() => {
+            const sheet = document.querySelector('[data-signing-page="1"]');
+            const s = sheet.getBoundingClientRect();
+            const left = s.left + sheet.clientLeft;
+            const top = s.top + sheet.clientTop;
+            return [...document.querySelectorAll('[data-field-id]')].map((overlay) => {
+                const r = overlay.getBoundingClientRect();
+                return [(r.left - left) / sheet.clientWidth, (r.top - top) / sheet.clientHeight,
+                    r.width / sheet.clientWidth, r.height / sheet.clientHeight];
+            });
+        });
+        const expectSamePlaces = (now, before, message) => {
+            expect(now.length, message).toBe(before.length);
+            now.forEach((shares, i) => shares.forEach((share, j) => {
+                expect(Math.abs(share - before[i][j]), `${message}: field ${i + 1}`).toBeLessThan(0.002);
+            }));
+        };
+
         for (const width of WIDTHS) {
-            for (const id of ['name', 'start']) {
+            // `address` is most of the page wide: the zoom stops at the screen's
+            // width, so the field stays short and its input stands taller.
+            for (const id of ['name', 'start', 'address']) {
                 await openDocument(page, width);
+                const atRest = await placesOnPage();
                 await tapCentre(page, id);
                 const input = page.locator(`[data-signer-input="${id}"]`);
                 await expect(input).toBeFocused();
+                // Typed text, descenders and all ("g", "p", "y").
+                if (id !== 'start') await page.keyboard.type('Pat Example, Springfield');
 
                 await expect(async () => {
                     const placed = await input.evaluate((el) => {
@@ -183,12 +234,17 @@ test.describe('Signer fields over a real document on a phone', () => {
                         return {
                             left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height,
                             fontSize: parseFloat(getComputedStyle(el).fontSize),
+                            lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+                            clientHeight: el.clientHeight,
+                            scrollHeight: el.scrollHeight,
                             viewLeft: s.left, viewRight: s.right, viewTop: s.top, viewBottom: s.bottom,
                         };
                     });
-                    // 16px while typing (an iPhone zooms the page for less), in a box that holds it.
+                    // 16px while typing (an iPhone zooms the page for less), its
+                    // whole line inside the input: nothing clipped.
                     expect(placed.fontSize).toBeGreaterThanOrEqual(16);
-                    expect(placed.height).toBeGreaterThanOrEqual(placed.fontSize);
+                    expect(placed.clientHeight).toBeGreaterThanOrEqual(placed.lineHeight);
+                    expect(placed.scrollHeight).toBeLessThanOrEqual(placed.clientHeight);
                     expect(placed.left).toBeGreaterThanOrEqual(placed.viewLeft);
                     expect(placed.right).toBeLessThanOrEqual(placed.viewRight);
                     expect(placed.top).toBeGreaterThanOrEqual(placed.viewTop);
@@ -196,11 +252,13 @@ test.describe('Signer fields over a real document on a phone', () => {
                     // The input itself is what shows: nothing in the field is
                     // painted over it (a date's label text steps aside).
                     const cover = await input.evaluate((el) => [...el.closest('[data-field-id]').querySelectorAll('span')]
-                        .filter((span) => !span.hasAttribute('data-touch-margin') && getComputedStyle(span).display !== 'none')
+                        .filter((span) => !span.hasAttribute('data-touch-margin') && span.checkVisibility())
                         .map((span) => span.textContent));
                     expect(cover, 'text laid over the focused input').toEqual([]);
                     expect(await input.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
                 }, `${id} at ${width}px`).toPass({ timeout: 5_000 });
+                // Typing in one field moves no field on the document.
+                expectSamePlaces(await placesOnPage(), atRest, `${id} at ${width}px`);
             }
         }
     });
@@ -232,6 +290,10 @@ test.describe('Signer fields over a real document on a phone', () => {
             await page.mouse.up();
             await sheet.getByRole('button', { name: /Adopt & continue/i }).click();
             await expect(sheet).toBeHidden();
+            // The focus comes back to the stamped field, with no ring left on the ink.
+            const stamped = page.locator(`[data-field-id="${id}"] button`);
+            await expect(stamped).toBeFocused();
+            expect(await ringShows(stamped), `ring on ${id} after adopting`).toBe(false);
             await backToFitWidth(page);
         }
 

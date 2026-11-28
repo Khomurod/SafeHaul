@@ -15,14 +15,14 @@ import {
 import { isCompanySignatureField } from '@features/signing/utils/companySignature';
 import { useCompanySignatureUrl } from '@features/signing/hooks/useCompanySignatureUrl';
 
+const PREVIEW_PAGE_WIDTH = 560;
+const LETTER_ASPECT = 792 / 612;
+
 /**
  * One field as the signer gets it. The signing room is handed a link to a
  * company signature's image; here the editor makes one from its path, so the
  * preview shows the image as the signer will — fixed, nothing to fill.
  */
-const PREVIEW_PAGE_WIDTH = 560;
-const LETTER_ASPECT = 792 / 612;
-
 function PreviewField({ field, ...props }) {
     const url = useCompanySignatureUrl(isCompanySignatureField(field) ? field.companySignaturePath : '');
     return <SignerField field={url ? { ...field, companySignatureUrl: url } : field} {...props} />;

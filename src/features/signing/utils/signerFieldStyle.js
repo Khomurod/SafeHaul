@@ -2,6 +2,7 @@
  * Percentage-based overlay geometry for the public signing room.
  * Matches EnvelopeCreator / digitalSealing coordinate system (top-left origin).
  */
+import { COMFORTABLE_FIELD_PX } from '@features/signing/utils/fieldViewport';
 
 /** @typedef {import('react').CSSProperties} CSSProperties */
 /** @typedef {{ width: number, height: number }} PageSize */
@@ -171,16 +172,50 @@ export const FIELD_TEXT = Object.freeze({
     companyPlaceholder: Object.freeze({ ratio: 0.3, ems: 9.6, min: 6, max: 12 }),
 });
 
+/** About how wide a character of field text is, in ems: generous for Inter in mixed case (0.4-0.6). */
+const CHAR_EMS = 0.6;
+/** A text or date field's padding and border, side to side, in px (`px-1` and a 1px border). */
+const LINE_INSET_PX = 10;
+
+/**
+ * The size of an empty text or date field's label at rest: sized to the box's
+ * height like a value, and no wider than the box allows (`CHAR_EMS` a
+ * character), down to the smallest size. A label still too wide there ends in
+ * an ellipsis (the field's `text-ellipsis` / `truncate`), never cut mid-word.
+ * Null without a box.
+ * @param {PixelBox | null} box
+ * @param {string} text
+ */
+export function fittedLinePx(box, text) {
+    if (!box) return null;
+    const ems = String(text ?? '').length * CHAR_EMS;
+    const room = { width: Math.max(0, box.width - LINE_INSET_PX), height: box.height };
+    return fittedFontPx(room, { ...FIELD_TEXT.value, ems });
+}
+
+/**
+ * A text or date input that has the focus: the phone input size
+ * (`text-ds-control-mobile`, 16px: iOS Safari zooms the page for less), in a
+ * box at least `COMFORTABLE_FIELD_PX` tall so the typed line shows whole. The
+ * focus zoom brings most fields to that height; one it cannot (a line wider
+ * than about half the page, which may not grow wider than the screen) stands
+ * taller than its box while it has the focus, centred on it, above its
+ * neighbours (`SignerFieldOverlay`). No field moves; on blur it fits its box again.
+ */
+const TYPING = Object.freeze({
+    className: 'text-ds-control-mobile relative top-1/2 -translate-y-1/2',
+    style: Object.freeze({ minHeight: `${COMFORTABLE_FIELD_PX}px` }),
+});
+
 /**
  * The size of a field's text: `fittedPx` at rest; while a text or date input
- * has the focus, the phone input size (`text-ds-control-mobile`, 16px: iOS
- * Safari zooms the page for less), which a fitted value never exceeds. Without
- * a fitted size (no page size known), the smallest interface step.
+ * has the focus, `TYPING`, whose 16px a fitted value never exceeds. Without a
+ * fitted size (no page size known), the smallest interface step.
  * @param {number | null} fittedPx
  * @returns {{ className: string, style: CSSProperties | undefined }}
  */
 export function fieldTextSize(fittedPx, { focused = false } = {}) {
-    if (focused) return { className: 'text-ds-control-mobile', style: undefined };
+    if (focused) return { className: TYPING.className, style: { ...TYPING.style } };
     if (fittedPx) return { className: '', style: { fontSize: `${fittedPx}px` } };
     return { className: 'text-ds-xs', style: undefined };
 }

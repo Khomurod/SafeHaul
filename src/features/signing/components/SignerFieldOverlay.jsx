@@ -11,6 +11,8 @@ import { getSignerFieldBoxStyle } from '@features/signing/utils/signerFieldStyle
  * on a box therefore always reaches that field, however close its neighbours
  * are; a tap in a field's margin activates that same field (`onActivate`). How
  * far each margin reaches, split with its neighbours, is `fieldTouchMargins`.
+ * The field that has the focus rises over every other (`z-ds-layer-3`), so an
+ * input standing taller than its box while the signer types shows whole.
  *
  * `touchMargin` and `onActivate` are given only for a field the signer fills;
  * the margin is `aria-hidden` and takes no focus, so the keyboard and a screen
@@ -41,7 +43,7 @@ export function SignerFieldOverlay({ field, children, className = '', touchMargi
                     onClick={onActivate}
                 />
             )}
-            <div className="relative z-ds-layer-2 h-full w-full min-h-0 min-w-0">{children}</div>
+            <div className="relative z-ds-layer-2 focus-within:z-ds-layer-3 h-full w-full min-h-0 min-w-0">{children}</div>
         </div>
     );
 }

@@ -6,12 +6,14 @@ import {
     fieldBoxPx,
     fieldTouchMargins,
     fittedFontPx,
+    fittedLinePx,
     fieldTextSize,
     FIELD_TEXT,
     signerFieldPlaceholder,
     formatSignerDate,
     TOUCH_TARGET_PX,
 } from './signerFieldStyle';
+import { COMFORTABLE_FIELD_PX } from './fieldViewport';
 import { buildE2EDocumentEnvelope } from '../hooks/e2eSigningDocument';
 
 describe('signerFieldStyle', () => {
@@ -158,10 +160,44 @@ describe('field text sizing', () => {
 
     it('types at the phone input size while focused, and at the fitted size otherwise', () => {
         expect(fieldTextSize(6.4)).toEqual({ className: '', style: { fontSize: '6.4px' } });
-        expect(fieldTextSize(6.4, { focused: true })).toEqual({ className: 'text-ds-control-mobile', style: undefined });
+        expect(fieldTextSize(6.4, { focused: true }).className).toContain('text-ds-control-mobile');
+        expect(fieldTextSize(6.4, { focused: true }).style.fontSize).toBeUndefined();
         expect(fieldTextSize(null)).toEqual({ className: 'text-ds-xs', style: undefined });
         // A fitted value never outgrows the 16px it types at.
         expect(FIELD_TEXT.value.max).toBe(16);
+    });
+
+    it('lets a focused input stand taller than a short box, centred on it, to show its 16px line whole', () => {
+        const typing = fieldTextSize(6.2, { focused: true });
+        expect(typing.style).toEqual({ minHeight: `${COMFORTABLE_FIELD_PX}px` });
+        // Centred on its box, whichever is taller: half the box down, half itself up.
+        expect(typing.className.split(' ')).toEqual(expect.arrayContaining(['relative', 'top-1/2', '-translate-y-1/2']));
+        // 16px text at its line height, inside a 1px border, fits the minimum.
+        expect(COMFORTABLE_FIELD_PX - 2).toBeGreaterThanOrEqual(16 * 1.5);
+        expect(fieldTextSize(6.2).style).not.toHaveProperty('minHeight');
+    });
+});
+
+describe('a line of field text fitted to its box', () => {
+    it('sizes a short line by the box\'s height, like a value', () => {
+        expect(fittedLinePx({ width: 152, height: 10 }, 'Driver full legal name')).toBe(6.2);
+        expect(fittedLinePx({ width: 152, height: 10 }, '')).toBe(6.2);
+    });
+
+    it('shrinks a long line to the box\'s width', () => {
+        // 30 characters at 0.6em in 120px less 10px of padding and border: 6.1px,
+        // where the height alone would allow 12.4px.
+        expect(fittedLinePx({ width: 120, height: 20 }, 'Emergency contact phone number')).toBe(6.1);
+        expect(fittedLinePx({ width: 300, height: 20 }, 'Emergency contact phone number')).toBe(12.4);
+    });
+
+    it('stops at the smallest size, where the field ends the line in an ellipsis', () => {
+        // The 49px box the label gets on a 375px phone.
+        expect(fittedLinePx({ width: 49, height: 10 }, 'Emergency contact phone number')).toBe(FIELD_TEXT.value.min);
+    });
+
+    it('has no size without a box', () => {
+        expect(fittedLinePx(null, 'Start date')).toBeNull();
     });
 });
 

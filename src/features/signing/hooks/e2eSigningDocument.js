@@ -40,11 +40,13 @@ const TEXT = [
     ['Driver signature:', 72, 500, 10.5, false],
     ['Date:', 420, 500, 10.5, false],
     ['For the Company:', 72, 570, 10.5, false],
+    ['Address:', 72, 620, 10.5, false],
+    ['Emergency contact:', 72, 654, 10.5, false],
     ['Page 1 of 1', 270, 740, 8, false],
 ];
 
 /** The rules fields sit on, `[x1, x2, top]`, and the printed checkbox squares, `[x, top, size]`. */
-const RULES = [[160, 420, 250], [200, 460, 284], [160, 330, 318], [410, 540, 318], [120, 180, 434], [170, 400, 520], [452, 540, 520], [170, 400, 590]];
+const RULES = [[160, 420, 250], [200, 460, 284], [160, 330, 318], [410, 540, 318], [120, 180, 434], [170, 400, 520], [452, 540, 520], [170, 400, 590], [120, 540, 634], [180, 264, 668]];
 const SQUARES = [[72, 351, 11], [72, 373, 11]];
 
 /** The fields, in points from the page's top-left corner: `[field, x, top, width, height]`. */
@@ -59,6 +61,10 @@ const FIELDS = [
     [{ id: 'sig', type: 'signature', label: 'Driver signature', required: true }, 170, 486, 230, 34],
     [{ id: 'signed', type: 'date', label: 'Date signed', required: true }, 452, 503, 88, 17],
     [{ id: 'csig', type: 'company_signature', label: 'Company signature', required: false }, 170, 556, 230, 34],
+    // Wide and short: the focus zoom may not make it wider than the screen, so it stays short.
+    [{ id: 'address', type: 'text', label: 'Home address', required: false }, 120, 617, 420, 17],
+    // Narrow, with a label longer than the box holds.
+    [{ id: 'phone', type: 'text', label: 'Emergency contact phone number', required: false }, 180, 651, 84, 17],
 ];
 
 const percent = (value, of) => Number((value / of * 100).toFixed(2));
