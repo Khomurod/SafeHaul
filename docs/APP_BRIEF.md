@@ -609,7 +609,8 @@ an unsaved campaign; its draft is created by the first save (or the save before
 Launch), so leaving without saving writes nothing. A sent or live campaign has
 one report (its card's Details): the recipient log with each failure's reason,
 counts of sent, not sent and not attempted yet, and one *Retry failed*. A campaign
-that failed part-way offers *Continue* (confirmed; Company Admin): it sends only to
+that failed part-way offers *Continue* (confirmed; any team member, like Pause, Resume,
+Cancel and Retry failed): it sends only to
 those not attempted yet, never again to anyone already tried. Campaigns lists the newest 50 drafts and campaigns
 (more on request) and every live one (Total outreach: a server sum once
 incomplete). A draft launches once: the editor saves it (a failed
