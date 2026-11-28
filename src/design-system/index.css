@@ -15,8 +15,8 @@
 @import './tokens/index.css';
 @import './utilities.css';
 /*
- * The native-table contract. Global rather than component-scoped because its
- * one consumer is a `<table>` in feature code, which imports no design-system
+ * The native-table contract. Global rather than component-scoped because a
+ * consumer would be a `<table>` in feature code, which imports no design-system
  * component to bring a stylesheet with it.
  */
 @import './components/data-table/nativeTable.css';

@@ -18,8 +18,7 @@ export const SUPER_ADMIN_VIEWS = Object.freeze({
 });
 
 export const SUPER_ADMIN_NAV_ITEMS = Object.freeze([
-  // The platform totals and, below them, the calls logged in a chosen period.
-  // Its activity was the Analytics screen; that address still opens it.
+  // The platform totals. The old `analytics` address opens it (`MOVED_VIEWS`).
   { id: SUPER_ADMIN_VIEWS.DASHBOARD, label: 'Dashboard', icon: 'LayoutDashboard', group: 'core' },
 
   // A company opens its own screen, with its features and its SMS setup. The
@@ -51,7 +50,7 @@ export const SUPER_ADMIN_NAV_ITEMS = Object.freeze([
   // own; it reaches it from here.
   { id: SUPER_ADMIN_VIEWS.RELEASES, label: 'Releases', icon: 'Rocket', group: 'ops' },
   // Every platform-wide repair and backfill in one place, each one that writes
-  // behind a confirmation. Its old address, `stats-backfill`, still opens it.
+  // behind a confirmation. The old `stats-backfill` address opens it.
   { id: SUPER_ADMIN_VIEWS.MAINTENANCE, label: 'Maintenance', icon: 'Wrench', group: 'ops' },
 
   { id: SUPER_ADMIN_VIEWS.CREATE, label: 'Create New', icon: 'Plus', group: 'create' },
@@ -66,9 +65,9 @@ const ADDRESSABLE_VIEWS = new Set(Object.values(SUPER_ADMIN_VIEWS)
   .filter((view) => view !== SUPER_ADMIN_VIEWS.COMPANY));
 
 /**
- * The old addresses of screens merged into another, and the screen each one
- * now opens. A bookmark or a shared link to one still lands where its content
- * went, and the panel rewrites the address to the new one.
+ * Old addresses that name no screen any more, and the screen each one opens
+ * now. A bookmark or a shared link to one still lands on a working screen, and
+ * the panel rewrites the address to the new one.
  */
 const MOVED_VIEWS = new Map([
   ['analytics', SUPER_ADMIN_VIEWS.DASHBOARD],
@@ -82,8 +81,8 @@ const MOVED_SMS_SETUP = 'integrations';
  * The panel's screen is in the address, so a reload, Back and a shared link
  * keep it: `/super-admin` is the dashboard, `/super-admin/<view>` any other
  * screen, and `/super-admin/companies/<companyId>[/<tab>]` one company's, on
- * its first tab unless the address names another. A merged screen's old
- * address opens the screen that holds it now. Any other address is the
+ * its first tab unless the address names another. An old address
+ * (`MOVED_VIEWS`) opens the screen it points to now. Any other address is the
  * dashboard.
  *
  * @param {string} [subPath] what follows `/super-admin/`
@@ -102,9 +101,8 @@ export function superAdminViewFromPath(subPath = '') {
 }
 
 /**
- * Where a merged screen's old address points now, or `null` for any other
- * address. The panel replaces the old address with this one, so Back does not
- * return to it.
+ * Where an old address points now, or `null` for any other address. The panel
+ * replaces the old address with this one, so Back does not return to it.
  *
  * @param {string} [subPath] what follows `/super-admin/`
  * @returns {string|null}

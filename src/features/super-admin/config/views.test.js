@@ -47,18 +47,18 @@ describe('the owner panel address', () => {
     });
 });
 
-describe('screens that were merged into another', () => {
-    it('opens Maintenance from the old Stats Backfill address, and names where it moved', () => {
+describe('old addresses', () => {
+    it('opens Maintenance from the old stats-backfill address, and names where it points now', () => {
         expect(superAdminViewFromPath('stats-backfill')).toEqual({ view: SUPER_ADMIN_VIEWS.MAINTENANCE, companyId: null, tab: null });
         expect(superAdminMovedPath('stats-backfill')).toBe('/super-admin/maintenance');
     });
 
-    it('opens the Dashboard from the old Analytics address, and names the panel itself as where it moved', () => {
+    it('opens the Dashboard from the old analytics address, and names the panel itself as where it points now', () => {
         expect(superAdminViewFromPath('analytics')).toEqual({ view: SUPER_ADMIN_VIEWS.DASHBOARD, companyId: null, tab: null });
         expect(superAdminMovedPath('analytics')).toBe('/super-admin');
     });
 
-    it('offers no Analytics in the rail: activity is on the Dashboard', () => {
+    it('offers no Analytics in the rail, and the Dashboard alone in its group', () => {
         expect(SUPER_ADMIN_NAV_ITEMS.map((item) => item.label)).not.toContain('Analytics');
         expect(Object.values(SUPER_ADMIN_VIEWS)).not.toContain('analytics');
         expect(SUPER_ADMIN_NAV_ITEMS.filter((item) => item.group === 'core').map((item) => item.label)).toEqual(['Dashboard']);
@@ -96,7 +96,7 @@ describe('screens that were merged into another', () => {
         }
     });
 
-    it('offers Maintenance in the rail where Stats Backfill was, and no Stats Backfill', () => {
+    it('offers Maintenance in the rail after Releases, and no Stats Backfill', () => {
         const labels = SUPER_ADMIN_NAV_ITEMS.map((item) => item.label);
         expect(labels).not.toContain('Stats Backfill');
         expect(SUPER_ADMIN_NAV_ITEMS.find((item) => item.label === 'Maintenance'))

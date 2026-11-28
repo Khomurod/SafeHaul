@@ -67,13 +67,8 @@ import { AiIntegrationsModals } from '../components/ai/AiIntegrationsModals';
  * screen keeps working; this screen does not read it.
  */
 /**
- * The two halves of this screen.
- *
- * The design system has no Tabs primitive — the roadmap records the gap — so
- * this is a feature-owned WAI-ARIA tab interface, copied from the shipped one in
- * `AnalyticsView.jsx` rather than invented: same roving focus, same ids, same
- * tokens. Copying a working implementation is the sanctioned interim, and the
- * roadmap now cites this screen alongside the others waiting on the primitive.
+ * The two halves of this screen, as the design system's `TabList` and
+ * `TabPanel`: roving focus, and each tab's and panel's ids from one base.
  */
 const TABS = Object.freeze([
     { id: 'providers', label: 'Providers', icon: ListChecks },

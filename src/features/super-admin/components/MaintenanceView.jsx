@@ -4,7 +4,6 @@ import { Card, Link } from '@/design-system/components';
 import { Stack } from '@/design-system/layouts';
 import { SUPER_ADMIN_VIEWS, superAdminPathFor } from '../config/views';
 import { EmployerBackfillCard } from './EmployerBackfillCard';
-import StatsBackfillPanel from './StatsBackfillPanel';
 import { PublicProfileSyncCard } from './PublicProfileSyncCard';
 import { HistoricalMigrationPanel } from './HistoricalMigrationPanel';
 import { DataCleanupCard } from './DataCleanupCard';
@@ -38,7 +37,6 @@ export function MaintenanceView({ onDataUpdate }) {
             </header>
 
             <EmployerBackfillCard onDataUpdate={onDataUpdate} />
-            <StatsBackfillPanel />
             <PublicProfileSyncCard />
             <HistoricalMigrationPanel />
             <DataCleanupCard />

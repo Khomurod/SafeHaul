@@ -7,9 +7,9 @@
  * button that asked. The employer backfill's suite moved here from the shell's
  * with the button; the public-profile sync's from System Health's.
  *
- * The stats panel and the historical-records panel have their own suites
- * (`StatsBackfillPanel.test.jsx`, `HistoricalMigrationPanel.contract.test.jsx`);
- * here they only need a place on the page.
+ * The historical-records panel has its own suite
+ * (`HistoricalMigrationPanel.contract.test.jsx`); here it only needs a place on
+ * the page.
  *
  * All company and user names below are artificial.
  */
@@ -29,9 +29,6 @@ vi.mock('firebase/functions', () => ({ httpsCallable: (...a) => httpsCallable(..
 vi.mock('@lib/firebase', () => ({ functions: { __functions: true } }));
 vi.mock('@shared/components/feedback', () => ({
     useToast: () => ({ showSuccess, showError, showInfo }),
-}));
-vi.mock('./StatsBackfillPanel', () => ({
-    default: () => <section data-testid="stats-backfill-panel" />,
 }));
 vi.mock('./HistoricalMigrationPanel', () => ({
     HistoricalMigrationPanel: () => <section data-testid="historical-migration-panel" />,
@@ -86,15 +83,13 @@ describe('Maintenance page', () => {
             'Data cleanup',
             'On other screens',
         ]);
-        expect(screen.getByTestId('stats-backfill-panel')).toBeInTheDocument();
         expect(screen.getByTestId('historical-migration-panel')).toBeInTheDocument();
     });
 
-    it('keeps the order: employer backfill, stats, public profiles, historical records, data cleanup, then the links', () => {
+    it('keeps the order: employer backfill, public profiles, historical records, data cleanup, then the links', () => {
         renderView();
         const order = [
             screen.getByRole('heading', { name: 'Employer backfill' }),
-            screen.getByTestId('stats-backfill-panel'),
             screen.getByRole('heading', { name: 'Public profiles' }),
             screen.getByTestId('historical-migration-panel'),
             screen.getByRole('heading', { name: 'Data cleanup' }),
@@ -103,6 +98,16 @@ describe('Maintenance page', () => {
         for (let i = 1; i < order.length; i += 1) {
             expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         }
+    });
+
+    it('offers no call statistics: no stats rebuild, for one company or for all', () => {
+        const { container } = renderView();
+        expect(container.textContent).not.toMatch(/\bstat(s|istics)?\b|\bcalls?\b|performance/i);
+        expect(screen.queryByRole('textbox', { name: /Company ID/i })).not.toBeInTheDocument();
+        for (const name of [/Dry-Run/, /Run All Companies/, /Run Actual Backfill/]) {
+            expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+        }
+        expect(httpsCallable).not.toHaveBeenCalled();
     });
 
     it('has no accessibility violations', async () => {

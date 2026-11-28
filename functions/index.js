@@ -200,17 +200,8 @@ function exportFunctions(wanted) {
   if (wanted('verifyLineConnection')) exports.verifyLineConnection = require('./integrations/index').verifyLineConnection;
   if (wanted('saveSmsLineAssignments')) exports.saveSmsLineAssignments = require('./integrations/index').saveSmsLineAssignments;
 
-  // 11. Stats Aggregation
-  if (wanted('onActivityLogCreated')) exports.onActivityLogCreated = require('./statsAggregator').onActivityLogCreated;
-  if (wanted('onLeadsActivityLogCreated')) exports.onLeadsActivityLogCreated = require('./statsAggregator').onLeadsActivityLogCreated; // NEW: Leads trigger
-
   // 12. Activity-log retention (B2): stamp expiresAt for the eventual TTL policy.
   if (wanted('stampActivityLogExpiry')) exports.stampActivityLogExpiry = require('./activityLogRetention').stampActivityLogExpiry;
-
-  // 13. Stats Backfill (Admin Tools)
-  // CALL-3 FIX: These functions are called by StatsBackfillPanel.jsx and were previously missing.
-  if (wanted('backfillCompanyStats')) exports.backfillCompanyStats = require('./statsBackfill').backfillCompanyStats;
-  if (wanted('backfillAllStats')) exports.backfillAllStats = require('./statsBackfill').backfillAllStats;
 
   // 14. Compliance (SMS opt-out)
 
