@@ -85,7 +85,8 @@ export const ResizableDraggableField = React.memo(({ field, pageNum, pageWidth, 
     // Compact: the chip shows only where its 16px glyph fits the box (after the
     // 1px border and the chip's 4px inset; it may overlap the bottom border),
     // and the label is measured against a hidden copy of itself in the same
-    // type, except while it is being typed.
+    // type, except while it is being typed. The copy keeps every space on one
+    // line (`whitespace-pre`), as the input shows them.
     const chipFits = !compact || (size.width >= 22 && size.height >= 16);
     const hasLabelInput = chipFits && size.width > 40;
     const labelInputRef = useRef(null);
@@ -257,7 +258,7 @@ export const ResizableDraggableField = React.memo(({ field, pageNum, pageWidth, 
                             ref={labelMeasureRef}
                             data-label-measure="true"
                             aria-hidden="true"
-                            className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap text-ds-xs font-bold uppercase"
+                            className="pointer-events-none invisible absolute left-0 top-0 whitespace-pre text-ds-xs font-bold uppercase"
                         >
                             {field.label}
                         </span>

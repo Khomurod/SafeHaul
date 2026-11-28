@@ -5,8 +5,11 @@
 // jsdom has no layout, so text and input widths are stated through a
 // `getBoundingClientRect` stand-in: the hidden measuring copy of the label is
 // `charWidth` px a character (8 unless a test changes the type), the label
-// input `inputWidth` px. jsdom has neither ResizeObserver nor `document.fonts`;
-// the tests that need them install stand-ins. All fixtures are artificial.
+// input `inputWidth` px. The copy's characters are counted as a browser lays
+// them out: every space under `whitespace-pre`, as the input shows them, and
+// each run of spaces as one under any other setting. jsdom has neither
+// ResizeObserver nor `document.fonts`; the tests that need them install
+// stand-ins. All fixtures are artificial.
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,13 +48,18 @@ const DESKTOP_LABEL_CLASSES = 'label-input w-full cursor-text truncate border-no
 let inputWidth;
 let charWidth;
 
+/** The measuring copy's text as a browser lays it out on one line. */
+const laidOutText = (element) => (element.classList.contains('whitespace-pre')
+    ? element.textContent
+    : element.textContent.replace(/\s+/g, ' ').trim());
+
 beforeEach(() => {
     resetHarness();
     inputWidth = 120;
     charWidth = 8;
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
         let width = 0;
-        if (this.dataset?.labelMeasure) width = this.textContent.length * charWidth;
+        if (this.dataset?.labelMeasure) width = laidOutText(this).length * charWidth;
         else if (this.classList.contains('label-input')) width = inputWidth;
         return { x: 0, y: 0, left: 0, top: 0, width, height: 16, right: width, bottom: 16, toJSON: () => ({}) };
     });
@@ -109,6 +117,14 @@ describe('ResizableDraggableField — compact label', () => {
         // The full name is still announced, and Properties still edits it.
         expect(container.querySelector('[data-draggable]'))
             .toHaveAccessibleName('Signature, signature field on page 1');
+    });
+
+    it('measures every space the label shows, not a run of them as one', () => {
+        // "A", thirty spaces and "B" is 32 characters (256px) in the input,
+        // against 120px; collapsed to "A B" it would measure 24px and show cut.
+        const { container } = renderField({ label: `A${' '.repeat(30)}B` }, { compact: true });
+        expect(labelInput(container).className).toContain('invisible');
+        expect(screen.getByTestId('icon-text')).toBeInTheDocument();
     });
 
     it('measures again when the box grows or shrinks', () => {
