@@ -411,8 +411,12 @@ as the last call (`lastCallOutcome`, `lastContactedAt`). Older `Contacted`/`Atte
 **E-documents and signing.** Recruiters build envelopes with placed signer
 fields (optionally AI-suggested); recipients sign **with no account** at
 `/sign/:companyId/:requestId`; typed values (no drawn signature) wait in a
-local draft. The server sends the link; a corrected email or phone gets a new
-one, voiding the old, and a channel Correct turns off loses its send status.
+local draft. Fields sit on the real document, phones included: one to fill is
+amber with its own label, a filled one reads as print, text fits its box; a tap
+on or just beside a field reaches only that field, and on a phone a small field
+zooms to about 28px tall (never wider than the screen), wholly in view. The
+server sends the link; a corrected email or phone gets a new one, voiding the
+old, and a channel Correct turns off loses its send status.
 Correct, Fix and Void change only a still-`sent` request (one transaction). An
 opted-out number gets no text: beside an email a note (`smsStatus: 'skipped'`), alone
 a failed send. Signed envelopes are sealed into tamper-evident PDFs, once:
@@ -476,7 +480,7 @@ already sent gets nothing.
 A **company signature** (`company_signature`) is an image the team uploads to
 `secure_documents/{companyId}/originals/company-signatures/` and places on a
 template or one document (each may replace its template's); the signer sees it
-fixed (its box reads "Company signature" when the image cannot load, and never
+fixed (its box reads "Company signs here" when the image cannot load, and never
 blocks signing), the seal draws it from that file (missing → `error_sealing`)
 and keeps it. Nothing emails a signed PDF by itself: for a signed document with
 one, a team member reviews and approves **Send signed copy**
@@ -1849,8 +1853,9 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   Leftover numbers in team records are not read.
 - **Call statistics in Super Admin** (the Dashboard's Activity section, Maintenance's
   stats rebuild, the triggers that counted calls): removed from the code. Their four
-  server functions stay deployed until the next promotion deletes them (retirement
-  `call-stats`); stored `stats_daily` documents stay, unread. Call logging in the
+  server functions stay deployed until the first promotion that carries the removal
+  deletes them (retirement `call-stats`); until then Production's screens still read
+  `stats_daily`. The stored documents stay; this code reads none. Call logging in the
   dossier is unchanged.
 - **`Khomurod/SafeHaul-for-Gemini-Antigravity`** — archived; never develop or
   deploy from it. Deploy jobs are guarded by repository name.

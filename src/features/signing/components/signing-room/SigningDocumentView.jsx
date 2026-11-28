@@ -5,9 +5,10 @@
 // load-error/retry state, and the fit-width math. The room keeps the signer
 // interaction handlers (change/focus/advance/signature) and passes them down,
 // along with `pageRefs`, which its scroll-to-field navigation reads.
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { E2E_MOCK_PDF_URL } from '@features/signing/hooks/useSigningEnvelope';
 import { SignerField } from '@features/signing/components/signing-room/SignerField';
+import { fieldTouchMargins } from '@features/signing/utils/signerFieldStyle';
 import { getE2EQueryParam, isE2ETestMode } from '@lib/runtime/e2eMode';
 import { Button } from '@/design-system/components';
 import { ErrorState } from '@design-system/patterns';
@@ -21,6 +22,9 @@ import 'react-pdf/dist/Page/TextLayer.css';
 // US Letter portrait ratio — used for page placeholders until the real page
 // geometry arrives from pdf.js, so layout never jumps more than once.
 const DEFAULT_PAGE_ASPECT = 1.294;
+
+/** A page's size as drawn, in CSS px: the rendered width and its own shape (US Letter until it reports one). */
+const drawnPageSize = (width, aspect) => ({ width, height: Math.round(width * (aspect || DEFAULT_PAGE_ASPECT)) });
 
 // Cap the fit-width on large screens for readability; zoom can exceed it.
 const MAX_FIT_WIDTH = 800;
@@ -171,14 +175,28 @@ export function SigningDocumentView({
     const gutterX = isMobile ? 16 : 40; // matches px-2 / md:px-5 on the gutter wrapper
     const fitWidth = Math.max(MIN_FIT_WIDTH, Math.min(scrollerWidth - gutterX, MAX_FIT_WIDTH));
     const renderedWidth = Math.round(fitWidth * zoom);
+    const pageSizeOf = (pageNumber) => drawnPageSize(renderedWidth, pageAspects[pageNumber]);
+
+    // How far past its box each field answers a tap, split with its neighbours
+    // on the same page; in px, so it follows the zoom.
+    const touchMargins = useMemo(() => {
+        const margins = {};
+        for (let pageNumber = 1; pageNumber <= (numPages || 0); pageNumber += 1) {
+            const pageFields = orderedFields.filter((f) => Number(f?.pageNumber) === pageNumber);
+            Object.assign(margins, fieldTouchMargins(pageFields, drawnPageSize(renderedWidth, pageAspects[pageNumber])));
+        }
+        return margins;
+    }, [orderedFields, numPages, renderedWidth, pageAspects]);
 
     // Position in the signing order is passed down so every control gets a
     // uniquely distinguishing accessible name even when several fields share the
     // same author label (P1 from review on PR #112).
-    const renderField = (field, ready) => (
+    const renderField = (field, ready, pageSize) => (
         <SignerField
             field={field}
             ready={ready}
+            pageSize={pageSize}
+            touchMargin={touchMargins[field.id] || null}
             fieldPosition={orderedFields.findIndex((f) => f.id === field.id) + 1}
             fieldTotal={orderedFields.length}
             signed={request.status === 'signed'}
@@ -194,7 +212,7 @@ export function SigningDocumentView({
         numPages > 0 &&
         Array.from(new Array(numPages), (el, index) => {
             const pageNumber = index + 1;
-            const aspect = pageAspects[pageNumber] || DEFAULT_PAGE_ASPECT;
+            const pageSize = pageSizeOf(pageNumber);
             const isPageReady = renderedPages.has(pageNumber);
             return (
                 <div
@@ -206,7 +224,7 @@ export function SigningDocumentView({
                     // Explicit dimensions from the known aspect ratio keep layout
                     // (and overlay anchors) stable while canvases re-render after
                     // a zoom commit or rotation.
-                    style={{ width: renderedWidth, height: Math.round(renderedWidth * aspect) }}
+                    style={pageSize}
                 >
                     {!isE2EMockShell && paintsPage(pageNumber) && (
                         <Page
@@ -244,12 +262,15 @@ export function SigningDocumentView({
                     )}
 
                     {/* NET-SLOW FIX: keep overlays inert until the page has painted;
-                        the fields still take focus, but no input (`ready`) */}
-                    <div className={isPageReady ? undefined : 'pointer-events-none opacity-60'}>
+                        the fields still take focus, but no input (`ready`).
+                        `isolate`: the page's one field layer, in which every
+                        field's box sits above every field's touch margin
+                        (`SignerFieldOverlay`). */}
+                    <div className={isPageReady ? 'isolate' : 'isolate pointer-events-none opacity-60'}>
                         {orderedFields
                             .filter((f) => Number(f?.pageNumber) === pageNumber)
                             .map((field) => (
-                                <React.Fragment key={field.id}>{renderField(field, isPageReady)}</React.Fragment>
+                                <React.Fragment key={field.id}>{renderField(field, isPageReady, pageSize)}</React.Fragment>
                             ))}
                     </div>
                 </div>

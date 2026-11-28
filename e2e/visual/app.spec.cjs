@@ -354,6 +354,25 @@ const SCREENS = [
         url: '/sign/e2e-company/e2e-request?token=e2e-token&e2eSign=mock',
         ready: (page) => page.getByRole('heading', { level: 1 }).first(),
     },
+    /*
+     * The fields a signer fills, over a real one-page agreement
+     * (`?e2eSign=document`): consent given, the page painted at fit-width, every
+     * field still empty but the company's locked value. The `mock` page above is
+     * blank with fields 10% apart; this one has them as closely spaced as a real
+     * form, where text sized to the box and the to-fill tint show.
+     */
+    {
+        name: 'signing-room-document',
+        url: '/sign/e2e-company/e2e-document?token=e2e-token&e2eSign=document',
+        open: async (page) => {
+            await page.getByRole('button', { name: /I Agree - Proceed to Sign/i }).click();
+            await expect(page.getByText(/Rendering page 1/)).toHaveCount(0, { timeout: 30_000 });
+        },
+        ready: (page) => [
+            page.locator('[data-signing-page="1"] canvas'),
+            page.locator('[data-signer-input="name"]'),
+        ],
+    },
     {
         name: 'change-review-portal',
         url: '/review-change/e2e-token-1?e2eReview=mock',

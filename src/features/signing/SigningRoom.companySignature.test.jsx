@@ -87,7 +87,7 @@ async function openRoom() {
     return utils;
 }
 
-const progress = () => screen.getAllByRole('status').find((node) => /remaining|left|complete|Done/i.test(node.textContent));
+const progress = () => screen.getAllByRole('status').find((node) => /to fill|All done/i.test(node.textContent));
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -130,7 +130,7 @@ describe('SigningRoom — the company signature', () => {
         fireEvent.click(screen.getByRole('button', { name: /Tap to sign/i }));
         await screen.findByRole('dialog', { name: /Draw your signature/i });
         fireEvent.click(screen.getByRole('button', { name: /Adopt & continue/i }));
-        await waitFor(() => expect(progress()).toHaveTextContent(/complete|Done/));
+        await waitFor(() => expect(progress()).toHaveTextContent('All done'));
 
         fireEvent.click(screen.getAllByRole('button', { name: /Finish & Submit/i })[0]);
 
@@ -159,7 +159,7 @@ describe('SigningRoom — the company signature', () => {
 
         const overlay = container.querySelector('[data-field-id="cs1"]');
         expect(overlay).not.toBeNull();
-        expect(overlay).toHaveTextContent('Company signature');
+        expect(overlay).toHaveTextContent('Company signs here');
         expect(screen.queryByRole('img', { name: 'Company signature' })).not.toBeInTheDocument();
         expect(overlay.querySelector('button, input, img, [tabindex]')).toBeNull();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -181,7 +181,7 @@ describe('SigningRoom — the company signature', () => {
         fireEvent.error(screen.getByRole('img', { name: 'Company signature' }));
 
         const overlay = container.querySelector('[data-field-id="cs1"]');
-        await waitFor(() => expect(overlay).toHaveTextContent('Company signature'));
+        await waitFor(() => expect(overlay).toHaveTextContent('Company signs here'));
         expect(screen.queryByRole('img', { name: 'Company signature' })).not.toBeInTheDocument();
         expect(overlay.querySelector('button, input, img, [tabindex]')).toBeNull();
         expect(progress()).toHaveTextContent('2');

@@ -15,6 +15,9 @@ import {
 import { isCompanySignatureField } from '@features/signing/utils/companySignature';
 import { useCompanySignatureUrl } from '@features/signing/hooks/useCompanySignatureUrl';
 
+const PREVIEW_PAGE_WIDTH = 560;
+const LETTER_ASPECT = 792 / 612;
+
 /**
  * One field as the signer gets it. The signing room is handed a link to a
  * company signature's image; here the editor makes one from its path, so the
@@ -62,6 +65,10 @@ export function SignerPreviewDialog({
 
     const total = Math.max(1, Number(numPages) || 1);
     const [page, setPage] = useState(() => Math.min(Math.max(1, Number(initialPage) || 1), total));
+    // The shown page's height over its width, so the fields size their text
+    // as the signing room does (US Letter until the page reports its own).
+    const [pageAspect, setPageAspect] = useState(LETTER_ASPECT);
+    const pageSize = { width: PREVIEW_PAGE_WIDTH, height: Math.round(PREVIEW_PAGE_WIDTH * pageAspect) };
 
     const preview = useMemo(
         () => buildSignerPreview({ fields, recipientName, recipientEmail, recipientPhone, companyName }),
@@ -135,9 +142,13 @@ export function SignerPreviewDialog({
                                 <div className="relative inline-block border border-ds-border bg-ds-surface shadow-ds-md">
                                     <Page
                                         pageNumber={page}
-                                        width={560}
+                                        width={PREVIEW_PAGE_WIDTH}
                                         renderAnnotationLayer={false}
                                         renderTextLayer={false}
+                                        onLoadSuccess={(loaded) => {
+                                            const viewport = loaded?.getViewport?.({ scale: 1 });
+                                            if (viewport?.width > 0) setPageAspect(viewport.height / viewport.width);
+                                        }}
                                     />
                                     {/*
                                       The real signer field layer. `inert` makes the
@@ -154,8 +165,10 @@ export function SignerPreviewDialog({
                                         // the editor's `pageDimensions` — measured at
                                         // the editor's own zoom — displaced every
                                         // field vertically whenever that zoom was not
-                                        // exactly the preview's 560px.
-                                        className="absolute inset-0"
+                                        // exactly the preview's 560px. `isolate`: the
+                                        // fields' layers order among themselves, as
+                                        // in the signing room.
+                                        className="absolute inset-0 isolate"
                                     >
                                         {pageFields.map((field, index) => (
                                             <PreviewField
@@ -169,6 +182,7 @@ export function SignerPreviewDialog({
                                                 handleSignatureTap={noop}
                                                 fieldPosition={index + 1}
                                                 fieldTotal={pageFields.length}
+                                                pageSize={pageSize}
                                             />
                                         ))}
                                     </div>
