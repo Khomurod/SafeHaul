@@ -101,6 +101,8 @@ describe('compact editor layout', () => {
         expect(screen.queryByRole('complementary', { name: 'Envelope setup' })).not.toBeInTheDocument();
         expect(screen.queryByRole('complementary', { name: 'Document inspector' })).not.toBeInTheDocument();
         expect(screen.getByTestId('workbench')).toBeInTheDocument();
+        // The canvas lays its page badge and field labels out for a small screen.
+        expect(latestWorkbench().compact).toBe(true);
     });
 
     it('offers every section from the bottom toolbar', () => {

@@ -26,9 +26,14 @@ import 'react-pdf/dist/Page/TextLayer.css';
  * `renderAnnotationLayer`/`renderTextLayer` flags, the `pointer-events-none`
  * overlay layer, the `f.page === pageNum` filter and the
  * `pageHeight={dims ? dims.height : 900}` fallback.
+ *
+ * `compact` is the compact editor's layout (phones and tablets): the page badge
+ * sits in the gutter above its page instead of over the document's heading, and
+ * a field box shows its label only when the whole label fits.
  */
 export function PdfFieldWorkbench({
     workbenchRef,
+    compact = false,
     file,
     numPages,
     setNumPages,
@@ -93,9 +98,12 @@ export function PdfFieldWorkbench({
                                     activePage === pageNum ? 'border-ds-action-primary' : 'border-ds-border'
                                 }`}
                             >
-                                {/* FEAT-1: Page label badge */}
+                                {/* FEAT-1: Page label badge. In the compact editor
+                                    it sits in the gutter above the page (32px:
+                                    the canvas padding, and the gap between
+                                    pages), so it never covers the document. */}
                                 <div
-                                    className={`absolute left-2 top-2 z-ds-layer-2 rounded-ds-md px-2 py-1 text-ds-xs font-bold ${
+                                    className={`absolute left-2 ${compact ? 'bottom-full mb-1' : 'top-2'} z-ds-layer-2 rounded-ds-md px-2 py-1 text-ds-xs font-bold ${
                                         activePage === pageNum
                                             ? 'bg-ds-action-primary text-ds-content-inverse'
                                             : 'bg-ds-status-neutral-bg text-ds-status-neutral-fg'
@@ -124,6 +132,7 @@ export function PdfFieldWorkbench({
                                             onRemove={removeField}
                                             getIcon={getIcon}
                                             onLabelChange={updateFieldLabel}
+                                            compact={compact}
                                             isSelected={selectedFieldId === field.id}
                                             isMultiSelected={
                                                 selectedFieldId !== field.id && selectedFieldIds.includes(field.id)

@@ -16,6 +16,19 @@ export function clampPdfViewportWidth(width) {
   return Math.min(PDF_VIEWPORT_WIDTH_MAX, Math.max(PDF_VIEWPORT_WIDTH_MIN, Math.round(n)));
 }
 
+/** The canvas gutter Fit Width leaves, so the page is not flush against the rails. */
+export const PDF_FIT_GUTTER = 64;
+
+/**
+ * Fit Width: the viewport width that fills a canvas `availableWidth` px wide,
+ * less the gutter, within the zoom bounds. Null when there is no width to fit.
+ */
+export function fitPdfViewportWidth(availableWidth) {
+  const available = Number(availableWidth);
+  if (!Number.isFinite(available) || available <= 0) return null;
+  return clampPdfViewportWidth(available - PDF_FIT_GUTTER);
+}
+
 /**
  * Ctrl/⌘ + wheel: map delta to next viewport width.
  * Positive deltaY (scroll down) → shrink preview (like browser zoom out).

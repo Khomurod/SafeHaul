@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useId } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useId } from 'react';
 import Draggable from 'react-draggable';
 import { Icon, X, Scaling } from '@design-system/icons';
 import { IconButton } from '@/design-system/components';
@@ -29,6 +29,12 @@ import { CompanySignatureImage } from '@features/signing/components/CompanySigna
  * a focus ring, a heavier fill, and the only state that reveals the remove
  * control and the resize handle. A field in a multi-selection takes the primary
  * border without the ring, so the field being edited is never ambiguous.
+ *
+ * COMPACT (`compact`, the phone and tablet editor): a label is shown whole or
+ * not at all. Where the box is too narrow for it, the box shows its glyph alone
+ * instead of a cut word, and a box too small for the glyph shows its tone
+ * alone; the full name stays in the field's accessible name and in Properties.
+ * A label being typed is never hidden mid-word. The desktop chip is unchanged.
  */
 
 /**
@@ -46,7 +52,7 @@ const FIELD_TONE = {
 };
 const FIELD_TONE_FALLBACK = { fill: 'bg-ds-status-accent-bg', border: 'border-ds-status-accent-border' };
 
-export const ResizableDraggableField = React.memo(({ field, pageNum, pageWidth, pageHeight, onStop, onResize, onRemove, getIcon, onLabelChange, isSelected, isMultiSelected = false, onSelect, onDragMove }) => {
+export const ResizableDraggableField = React.memo(({ field, pageNum, pageWidth, pageHeight, onStop, onResize, onRemove, getIcon, onLabelChange, isSelected, isMultiSelected = false, onSelect, onDragMove, compact = false }) => {
     const nodeRef = useRef(null);
     /**
      * A pointer press focuses the field before the click is dispatched. If the
@@ -72,6 +78,25 @@ export const ResizableDraggableField = React.memo(({ field, pageNum, pageWidth, 
         setSize(next);
         sizeRef.current = next;
     }, [wPx, hPx]);
+
+    // Compact: the chip shows only where its 16px glyph fits the box (after the
+    // 1px border and the chip's 4px inset; it may overlap the bottom border),
+    // and the label is measured against a hidden copy of itself in the same
+    // type, except while it is being typed.
+    const chipFits = !compact || (size.width >= 22 && size.height >= 16);
+    const hasLabelInput = chipFits && size.width > 40;
+    const labelInputRef = useRef(null);
+    const labelMeasureRef = useRef(null);
+    const [labelCut, setLabelCut] = useState(false);
+    const [labelEditing, setLabelEditing] = useState(false);
+    useLayoutEffect(() => {
+        if (!compact || labelEditing || !hasLabelInput) return;
+        const input = labelInputRef.current;
+        const measure = labelMeasureRef.current;
+        if (!input || !measure) return;
+        setLabelCut(measure.getBoundingClientRect().width > input.getBoundingClientRect().width);
+    }, [compact, labelEditing, hasLabelInput, field.label, size.width]);
+    const hideLabel = compact && labelCut && !labelEditing;
 
     const handleResizeStart = (e) => startCornerResize(e, sizeRef, setSize, (width, height) => {
         onResize(field.id, (width / pageWidth) * 100, (height / safePageHeight) * 100);
@@ -184,18 +209,33 @@ export const ResizableDraggableField = React.memo(({ field, pageNum, pageWidth, 
                 />
 
                 {/* Compact type + label chip. */}
-                <div className="relative z-ds-layer-1 flex shrink-0 items-center gap-ds-1 overflow-hidden px-ds-1 py-0.5">
+                {chipFits && (
+                <div className={`relative z-ds-layer-1 flex shrink-0 items-center gap-ds-1 overflow-hidden px-ds-1 ${compact ? 'py-0' : 'py-0.5'}`}>
                     <span aria-hidden="true" className="shrink-0 text-ds-content">{getIcon(field.type)}</span>
-                    {size.width > 40 && (
+                    {hasLabelInput && (
                         <input
-                            className="label-input w-full cursor-text truncate border-none bg-transparent p-0 text-ds-xs font-bold uppercase text-ds-content focus:ring-0"
+                            ref={labelInputRef}
+                            className={`label-input w-full cursor-text truncate border-none bg-transparent p-0 text-ds-xs font-bold uppercase text-ds-content focus:ring-0${hideLabel ? ' invisible' : ''}`}
                             aria-label={`Label for ${typeName} field on page ${pageNum}`}
                             value={field.label}
                             onChange={(e) => onLabelChange(field.id, e.target.value)}
                             onMouseDown={(e) => e.stopPropagation()}
+                            onFocus={compact ? () => setLabelEditing(true) : undefined}
+                            onBlur={compact ? () => setLabelEditing(false) : undefined}
                         />
                     )}
+                    {compact && hasLabelInput && (
+                        <span
+                            ref={labelMeasureRef}
+                            data-label-measure="true"
+                            aria-hidden="true"
+                            className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap text-ds-xs font-bold uppercase"
+                        >
+                            {field.label}
+                        </span>
+                    )}
                 </div>
+                )}
 
                 {/* A company signature shows its image where the signer will see it. */}
                 {field.type === 'company_signature' && (

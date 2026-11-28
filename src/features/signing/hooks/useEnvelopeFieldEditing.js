@@ -7,6 +7,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { FIELD_TEMPLATES } from '../components/envelope-creator/fieldDefinitions';
+import { placeNewField } from '@features/signing/utils/fieldPlacement';
 import {
     alignFields,
     copyFieldsToPages,
@@ -23,6 +24,8 @@ export function useEnvelopeFieldEditing({
     file,
     activePage,
     selectedFieldId,
+    isCompact = false,
+    getVisiblePageRegion,
 }) {
     // Guides for the field currently under the pointer. Purely visual — it is
     // never part of the document and never enters the undo history.
@@ -41,16 +44,25 @@ export function useEnvelopeFieldEditing({
         if (template.type === 'initial') { w = 15; h = 4; }
         if (template.type === 'company_signature') { w = 25; h = 8; }
 
-        // FEAT-1: Place field on the currently visible page instead of always page 1
-        const newField = {
-            id: uuidv4(),
-            ...template,
-            page: activePage,
-            x: 10, y: 10,
-            width: w, height: h,
-        };
-        commitFields(prev => [...prev, newField], { label: `Add ${template.label || templateId} field` });
-    }, [file, activePage, commitFields]);
+        // FEAT-1: Place field on the currently visible page instead of always page 1.
+        // The compact editor puts it where the user is looking, clear of the
+        // fields already on that page; the desktop keeps 10%, 10%.
+        const region = isCompact ? (getVisiblePageRegion?.(activePage) ?? null) : null;
+        const id = uuidv4();
+        commitFields((prev) => {
+            const position = isCompact
+                ? placeNewField({ width: w, height: h, region, others: prev.filter((f) => f.page === activePage) })
+                : { x: 10, y: 10 };
+            const newField = {
+                id,
+                ...template,
+                page: activePage,
+                x: position.x, y: position.y,
+                width: w, height: h,
+            };
+            return [...prev, newField];
+        }, { label: `Add ${template.label || templateId} field` });
+    }, [file, activePage, commitFields, isCompact, getVisiblePageRegion]);
 
     const removeField = useCallback((id) => {
         commitFields(prev => prev.filter(f => f.id !== id), { label: 'Remove field' });

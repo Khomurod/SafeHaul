@@ -5,6 +5,7 @@ import {
   PDF_VIEWPORT_WIDTH_MAX,
   adjustPdfViewportWidth,
   clampPdfViewportWidth,
+  fitPdfViewportWidth,
   zoomPercentLabel,
   DELTA_PIXEL,
   DELTA_LINE,
@@ -22,6 +23,15 @@ describe('envelopePdfZoom', () => {
     expect(clampPdfViewportWidth(50)).toBe(PDF_VIEWPORT_WIDTH_MIN);
     expect(clampPdfViewportWidth(5000)).toBe(PDF_VIEWPORT_WIDTH_MAX);
     expect(clampPdfViewportWidth(701.4)).toBe(701);
+  });
+
+  it('fitPdfViewportWidth fills the canvas less the gutter, within the bounds', () => {
+    expect(fitPdfViewportWidth(390)).toBe(326);
+    expect(fitPdfViewportWidth(1200)).toBe(1136);
+    expect(fitPdfViewportWidth(300)).toBe(PDF_VIEWPORT_WIDTH_MIN);
+    expect(fitPdfViewportWidth(5000)).toBe(PDF_VIEWPORT_WIDTH_MAX);
+    expect(fitPdfViewportWidth(0)).toBeNull();
+    expect(fitPdfViewportWidth(undefined)).toBeNull();
   });
 
   it('adjustPdfViewportWidth shrinks on positive deltaY (scroll down)', () => {

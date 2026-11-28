@@ -1,5 +1,6 @@
 // E2E coverage for the editor's compact (phone) layout: the bottom toolbar, the
-// bottom sheets and their focus behaviour, and a field resized with a finger.
+// bottom sheets and their focus behaviour, the document fitted to the screen,
+// new fields placed where they can be seen, and a field resized with a finger.
 // Uses the e2eEdoc mock and an inline artificial PDF; nothing is sent and no
 // real document or recipient is involved.
 //
@@ -104,6 +105,58 @@ test.describe('E-Doc compact editor', () => {
     await expect(page.getByRole('group', { name: /text field on page 1/ }).first()).toBeVisible();
     // The toolbar states the count, so the sheet does not have to stay open.
     await expect(page.getByRole('button', { name: 'Open Fields, 1' })).toBeVisible();
+  });
+
+  test('opens the document fitted to the screen and adds fields where they can be seen @mobile', async ({ page }) => {
+    await openCompactEditor(page);
+    await page.getByRole('button', { name: 'Open Setup' }).click();
+    await page.setInputFiles('#pdf-upload', pdfFile('artificial-agreement.pdf'));
+    await page.getByRole('button', { name: 'Close Setup' }).click();
+    const pdfPage = page.locator('[data-page-num="1"]').first();
+    await expect(pdfPage).toBeVisible({ timeout: 20_000 });
+
+    // The whole width of the page is on screen as soon as it opens.
+    const { width: screenWidth } = page.viewportSize();
+    await expect.poll(async () => {
+      const box = await pdfPage.boundingBox();
+      return box && box.width > 0 && box.x >= 0 && box.x + box.width <= screenWidth;
+    }, { timeout: 10_000 }).toBe(true);
+
+    // The page badge keeps its place above the page, off the document.
+    const pageBox = await pdfPage.boundingBox();
+    const badge = await pdfPage.getByText('Page 1 / 1', { exact: true }).boundingBox();
+    expect(badge.y + badge.height).toBeLessThanOrEqual(pageBox.y + 1);
+
+    for (const name of ['Text', 'Signature']) {
+      await page.getByRole('button', { name: 'Open Add Field' }).click();
+      await page.getByRole('button', { name: `Add ${name} field`, exact: true }).click();
+      await page.getByRole('button', { name: 'Close Add Field' }).click();
+    }
+    await expect(page.getByRole('button', { name: 'Open Fields, 2' })).toBeVisible();
+
+    // Each new field lands on screen, above the toolbar, and clear of the other.
+    const toolbarTop = (await page.getByRole('navigation', { name: 'Editor sections' }).boundingBox()).y;
+    const text = await page.getByRole('group', { name: /text field on page 1/ }).boundingBox();
+    const signature = await page.getByRole('group', { name: /signature field on page 1/ }).boundingBox();
+    for (const box of [text, signature]) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(screenWidth);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(toolbarTop);
+    }
+    const apart = text.x + text.width <= signature.x || signature.x + signature.width <= text.x
+      || text.y + text.height <= signature.y || signature.y + signature.height <= text.y;
+    expect(apart).toBe(true);
+
+    // A label shows whole or not at all: never a cut word.
+    const labels = await page.locator('[role="group"][aria-label*="field on page 1"] .label-input')
+      .evaluateAll((inputs) => inputs.map((input) => ({
+        value: input.value,
+        shown: getComputedStyle(input).visibility === 'visible',
+        cut: input.scrollWidth > input.clientWidth + 1,
+      })));
+    expect(labels.filter(({ shown, cut }) => shown && cut)).toEqual([]);
+    expect(labels.find(({ value }) => value === 'Text')).toMatchObject({ shown: true, cut: false });
   });
 
   test('resizes a placed field with a finger, to the end of the drag @mobile', async ({ page, browserName }) => {

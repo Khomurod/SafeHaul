@@ -102,6 +102,11 @@ export default function EnvelopeCreator({
     const [deliveryMethod, setDeliveryMethod] = useState('email'); // 'email' | 'sms' | 'both' | 'copy'
     const [title, setTitle] = useState('');
 
+    // Compact editor: the desktop rails are replaced by a bottom toolbar and one
+    // bottom sheet at a time, so the PDF keeps the screen. It also opens the
+    // document fitted to the width and places new fields where the user looks.
+    const isCompact = useCompactEditor();
+
     // The PDF itself and how it is shown — file, page count, visible page,
     // page refs/dimensions, viewport width with wheel zoom and the fit
     // handlers, and the upload picker with its size ceiling — live in
@@ -124,8 +129,10 @@ export default function EnvelopeCreator({
         handleFitPage,
         handleFileChange,
         onPageLoadSuccess,
+        getVisiblePageRegion,
     } = useEnvelopeDocumentControls({
         hydrating,
+        isCompact,
         showError,
         setTitle,
         setSaveState,
@@ -134,9 +141,6 @@ export default function EnvelopeCreator({
     });
 
     const [inspectorTab, setInspectorTab] = useState(INSPECTOR_TABS.PROPERTIES);
-    // Compact editor: the desktop rails are replaced by a bottom toolbar and one
-    // bottom sheet at a time, so the PDF keeps the screen.
-    const isCompact = useCompactEditor();
 
     // The AI-suggestion review workflow — the scan dialog, the panel, the
     // selected suggestion, the one-level apply undo, and every handler around
@@ -263,6 +267,8 @@ export default function EnvelopeCreator({
         file,
         activePage,
         selectedFieldId,
+        isCompact,
+        getVisiblePageRegion,
     });
 
     /** Only reachable from a completed write. Also a safe history reset point. */
@@ -341,6 +347,7 @@ export default function EnvelopeCreator({
      */
     const workbenchProps = {
         workbenchRef: pdfWorkbenchRef,
+        compact: isCompact,
         file,
         numPages,
         setNumPages,

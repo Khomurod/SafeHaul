@@ -5,12 +5,16 @@
 // dimensions, the viewport width with its wheel-zoom and fit handlers, and
 // the upload picker with its size ceiling. Field placement and history stay
 // outside and reach the document only through the values returned here.
+// In the compact editor (`isCompact`) a document opens fitted to the width, and
+// `getVisiblePageRegion` tells field placement what part of a page is on screen.
 import { useState, useRef, useEffect, useCallback } from 'react';
 import {
     PDF_VIEWPORT_WIDTH_DEFAULT,
     adjustPdfViewportWidth,
     clampPdfViewportWidth,
+    fitPdfViewportWidth,
 } from '@features/signing/utils/envelopePdfZoom';
+import { visiblePageRegion } from '@features/signing/utils/fieldPlacement';
 import { SAVE_STATES } from '@features/signing/utils/editorSaveState';
 
 // Upload ceiling. MUST stay <= the storage-rule limit (isValidFile in
@@ -20,6 +24,7 @@ const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 
 export function useEnvelopeDocumentControls({
     hydrating,
+    isCompact = false,
     showError,
     setTitle,
     setSaveState,
@@ -49,6 +54,22 @@ export function useEnvelopeDocumentControls({
             setPdfViewportWidth(PDF_VIEWPORT_WIDTH_DEFAULT);
         }
     }, [file]);
+
+    /**
+     * In the compact editor a document never opens wider than the canvas: one
+     * that would is fitted to the width, and a page that already fits keeps
+     * its size. Once per document, when it is first shown: any zoom the user
+     * chooses afterwards stands, and a document first shown on a wide screen
+     * keeps 100%.
+     */
+    const shownFileRef = useRef(null);
+    useEffect(() => {
+        if (hydrating || !file || shownFileRef.current === file) return;
+        const fitted = fitPdfViewportWidth(canvasRef.current?.clientWidth);
+        if (fitted === null) return;
+        shownFileRef.current = file;
+        if (isCompact) setPdfViewportWidth((width) => Math.min(width, fitted));
+    }, [file, hydrating, isCompact]);
 
     useEffect(() => {
         if (hydrating) return undefined;
@@ -102,10 +123,10 @@ export function useEnvelopeDocumentControls({
      * the field overlays from the page.
      */
     const handleFitWidth = useCallback(() => {
-        const available = canvasRef.current?.clientWidth;
-        if (!available) return;
-        // Leave the canvas gutter so the page is not flush against the rails.
-        setPdfViewportWidth(clampPdfViewportWidth(available - 64));
+        // Leaves the canvas gutter so the page is not flush against the rails.
+        const fitted = fitPdfViewportWidth(canvasRef.current?.clientWidth);
+        if (fitted === null) return;
+        setPdfViewportWidth(fitted);
     }, []);
 
     const handleFitPage = useCallback(() => {
@@ -143,6 +164,32 @@ export function useEnvelopeDocumentControls({
         }
     };
 
+    /**
+     * The part of `page` on screen now, in page percent, or null when none of
+     * it is: the page's content box (inside its border, where the field layer
+     * sits) cut by the scrolling canvas and the window.
+     */
+    const getVisiblePageRegion = useCallback((page) => {
+        const pageEl = pageRefs.current?.[page];
+        const scroller = pdfWorkbenchRef.current;
+        if (!pageEl || !scroller || typeof window === 'undefined') return null;
+        const pageRect = pageEl.getBoundingClientRect();
+        const scrollerRect = scroller.getBoundingClientRect();
+        const pageLeft = pageRect.left + pageEl.clientLeft;
+        const pageTop = pageRect.top + pageEl.clientTop;
+        const frameLeft = scrollerRect.left + scroller.clientLeft;
+        const frameTop = scrollerRect.top + scroller.clientTop;
+        return visiblePageRegion(
+            { left: pageLeft, top: pageTop, right: pageLeft + pageEl.clientWidth, bottom: pageTop + pageEl.clientHeight },
+            {
+                left: Math.max(frameLeft, 0),
+                top: Math.max(frameTop, 0),
+                right: Math.min(frameLeft + scroller.clientWidth, window.innerWidth),
+                bottom: Math.min(frameTop + scroller.clientHeight, window.innerHeight),
+            },
+        );
+    }, []);
+
     const onPageLoadSuccess = (page) => {
         setPageDimensions(prev => ({ ...prev, [page.pageNumber]: { width: page.width, height: page.height } }));
     };
@@ -165,5 +212,6 @@ export function useEnvelopeDocumentControls({
         handleFitPage,
         handleFileChange,
         onPageLoadSuccess,
+        getVisiblePageRegion,
     };
 }
