@@ -16,6 +16,49 @@ export function clampPdfViewportWidth(width) {
   return Math.min(PDF_VIEWPORT_WIDTH_MAX, Math.max(PDF_VIEWPORT_WIDTH_MIN, Math.round(n)));
 }
 
+/** The canvas gutter Fit Width leaves, so the page is not flush against the rails. */
+export const PDF_FIT_GUTTER = 64;
+
+/**
+ * Fit Width: the viewport width that fills a canvas `availableWidth` px wide,
+ * less the gutter, within the zoom bounds. Null when there is no width to fit.
+ */
+export function fitPdfViewportWidth(availableWidth) {
+  const available = Number(availableWidth);
+  if (!Number.isFinite(available) || available <= 0) return null;
+  return clampPdfViewportWidth(available - PDF_FIT_GUTTER);
+}
+
+/** The page's border on each side (`border-2` in `PdfFieldWorkbench`), drawn outside its width. */
+export const PDF_PAGE_BORDER = 2;
+
+/**
+ * Fit Width in the compact (phone and tablet) editor: the widest page that,
+ * with its border, fits `roomWidth`, the canvas's content box (inside its
+ * padding and any scrollbar). Never wider than that room, so on a narrow phone
+ * it sits below the zoom floor; never above the ceiling. Null when there is no
+ * room to fit.
+ */
+export function fitPdfViewportWidthToRoom(roomWidth) {
+  const room = Number(roomWidth);
+  if (!Number.isFinite(room)) return null;
+  const width = Math.floor(room - 2 * PDF_PAGE_BORDER);
+  if (width <= 0) return null;
+  return Math.min(PDF_VIEWPORT_WIDTH_MAX, width);
+}
+
+/**
+ * A zoom step from `current` to `next`, within the bounds, that never goes the
+ * wrong way: zooming out from a compact fit below the floor keeps the width
+ * instead of jumping up to the floor. From any width within the bounds it is
+ * exactly `clampPdfViewportWidth(next)`.
+ */
+export function stepPdfViewportWidth(current, next) {
+  const clamped = clampPdfViewportWidth(next);
+  const from = Number(current);
+  return Number(next) < from && clamped > from ? from : clamped;
+}
+
 /**
  * Ctrl/⌘ + wheel: map delta to next viewport width.
  * Positive deltaY (scroll down) → shrink preview (like browser zoom out).
@@ -24,12 +67,15 @@ export function adjustPdfViewportWidth(current, deltaY, deltaMode = DELTA_PIXEL)
   let factor = -0.65;
   if (deltaMode === DELTA_LINE) factor *= 14;
   if (deltaMode === DELTA_PAGE) factor *= 100;
-  return clampPdfViewportWidth(current + Number(deltaY) * factor);
+  return stepPdfViewportWidth(current, current + Number(deltaY) * factor);
 }
 
 export function zoomPercentLabel(width, base = PDF_VIEWPORT_WIDTH_DEFAULT) {
   const b = base || PDF_VIEWPORT_WIDTH_DEFAULT;
-  return Math.round((clampPdfViewportWidth(width) / b) * 100);
+  const n = Number(width);
+  // A compact fit below the zoom floor (a narrow phone) is labelled as it is.
+  const shown = n > 0 && n < PDF_VIEWPORT_WIDTH_MIN ? n : clampPdfViewportWidth(n);
+  return Math.round((shown / b) * 100);
 }
 
 // ---------------------------------------------------------------------------

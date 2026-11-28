@@ -7,6 +7,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { FIELD_TEMPLATES } from '../components/envelope-creator/fieldDefinitions';
+import { placeNewField } from '@features/signing/utils/fieldPlacement';
 import {
     alignFields,
     copyFieldsToPages,
@@ -14,6 +15,8 @@ import {
     matchFieldSize,
     snapFieldPosition,
 } from '@features/signing/utils/fieldGeometry';
+
+const NO_SUGGESTIONS = [];
 
 export function useEnvelopeFieldEditing({
     commitFields,
@@ -23,6 +26,10 @@ export function useEnvelopeFieldEditing({
     file,
     activePage,
     selectedFieldId,
+    isCompact = false,
+    getPlacementTarget,
+    setActivePage,
+    aiSuggestions = NO_SUGGESTIONS,
 }) {
     // Guides for the field currently under the pointer. Purely visual — it is
     // never part of the document and never enters the undo history.
@@ -41,16 +48,39 @@ export function useEnvelopeFieldEditing({
         if (template.type === 'initial') { w = 15; h = 4; }
         if (template.type === 'company_signature') { w = 25; h = 8; }
 
-        // FEAT-1: Place field on the currently visible page instead of always page 1
-        const newField = {
-            id: uuidv4(),
-            ...template,
-            page: activePage,
-            x: 10, y: 10,
-            width: w, height: h,
-        };
-        commitFields(prev => [...prev, newField], { label: `Add ${template.label || templateId} field` });
-    }, [file, activePage, commitFields]);
+        // FEAT-1: Place field on the currently visible page instead of always page 1.
+        // The compact editor puts it where the user is looking — on the active
+        // page, or on the page most on screen when the active one is out of
+        // view — clear of the fields and the AI suggestions awaiting review
+        // already there; the desktop keeps 10%, 10% of the active page.
+        const target = isCompact ? (getPlacementTarget?.(activePage) ?? null) : null;
+        const page = target?.page ?? activePage;
+        const region = target?.region ?? null;
+        const pendingSuggestions = isCompact ? aiSuggestions.filter((suggestion) => suggestion.page === page) : [];
+        const id = uuidv4();
+        commitFields((prev) => {
+            const position = isCompact
+                ? placeNewField({
+                    width: w,
+                    height: h,
+                    region,
+                    others: [...prev.filter((f) => f.page === page), ...pendingSuggestions],
+                })
+                : { x: 10, y: 10 };
+            const newField = {
+                id,
+                ...template,
+                page,
+                x: position.x, y: position.y,
+                width: w, height: h,
+            };
+            return [...prev, newField];
+        }, { label: `Add ${template.label || templateId} field` });
+        // The active page follows the field, so the page tools (the badge,
+        // Previous/Next, Copy to page, an AI scan of this page) name the page
+        // the user is looking at.
+        if (page !== activePage) setActivePage?.(page);
+    }, [file, activePage, commitFields, isCompact, getPlacementTarget, setActivePage, aiSuggestions]);
 
     const removeField = useCallback((id) => {
         commitFields(prev => prev.filter(f => f.id !== id), { label: 'Remove field' });
