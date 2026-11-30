@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SchemaField, SchemaSection } from './SchemaRenderer';
 import { US_STATE_NAMES } from '@shared/utils/usStates';
 import { NORTH_AMERICAN_REGION_NAMES } from '@shared/utils/northAmericanRegions';
+import { pretendDeviceLocale } from '@/tests/deviceLocale.support';
 
 afterEach(cleanup);
 
@@ -59,6 +60,24 @@ describe('SchemaRenderer timestamp display', () => {
         );
         expect(getByText('Mar 7, 2026')).toBeInTheDocument();
         expect(queryByText('3/7/2026')).toBeNull();
+    });
+
+    it('shows a stored day or month in the same style, month first, on any device', () => {
+        const restore = pretendDeviceLocale('ru-RU');
+        try {
+            const personal = render(<SchemaSection sectionId="personalInfo" data={{ dob: '1986-09-14' }} />);
+            expect(personal.getByText('Sep 14, 1986')).toBeInTheDocument();
+            expect(personal.queryByText('1986-09-14')).toBeNull();
+            personal.unmount();
+
+            const employers = render(
+                <SchemaSection sectionId="employmentHistory" data={{ employers: [{ companyName: 'Acme', startDate: '2021-04', endDate: 'Present' }] }} />,
+            );
+            expect(employers.getByText('Apr 2021')).toBeInTheDocument();
+            expect(employers.getByText('Present')).toBeInTheDocument();
+        } finally {
+            restore();
+        }
     });
 });
 
@@ -138,7 +157,7 @@ describe('SchemaSection lockedKeys', () => {
 
         const license = locked('license', ['cdlClass', 'cdlExpiration', 'endorsements', 'has-other-licenses']);
         expect(license.container.querySelector('input[type="radio"], input[type="checkbox"], input[type="date"]')).toBeNull();
-        expect(license.getByText('2027-01-31')).toBeInTheDocument();
+        expect(license.getByText('Jan 31, 2027')).toBeInTheDocument();
         expect(license.getByDisplayValue('D123')).toBeInTheDocument();
     });
 });

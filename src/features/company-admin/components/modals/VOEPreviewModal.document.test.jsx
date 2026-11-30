@@ -15,6 +15,7 @@ vi.mock('jspdf', async () => (await import('./VOEPreviewModal.contract.support')
 
 import { VOEPreviewModal } from './VOEPreviewModal';
 import { RELEASE_NOTES, RELEASE_PARAGRAPHS, RELEASE_RIGHTS } from '@shared/legal/previousEmployerRelease';
+import { pretendDeviceLocale } from '@/tests/deviceLocale.support';
 import {
     makeRenderModal,
     resetHarness,
@@ -184,7 +185,20 @@ describe('VOEPreviewModal field values and fallbacks', () => {
     expect(doc).toHaveTextContent('hr@acme.test');
     expect(doc).toHaveTextContent('512-555-0100');
     expect(doc).toHaveTextContent('Maria Garcia');
-    expect(doc).toHaveTextContent('2020-01 to 2022-06');
+    expect(doc).toHaveTextContent('01/2020 to 06/2022');
+  });
+
+  it('prints every date month first on a device that reads them day first', () => {
+    const restore = pretendDeviceLocale('ru-RU');
+    try {
+      renderModal();
+      const doc = documentNode();
+      expect(doc).toHaveTextContent('04/02/1990');
+      expect(doc).not.toHaveTextContent('1990-04-02');
+      expect(doc).toHaveTextContent(/Generated on \d{2}\/\d{2}\/\d{4} at \d{1,2}:\d{2}:\d{2} [AP]M/);
+    } finally {
+      restore();
+    }
   });
 
   it('falls back from employer companyName to name', () => {
@@ -286,6 +300,11 @@ describe('VOEPreviewModal signature rules', () => {
   it('dates the authorization from the signature, never from today', () => {
     // An older application, from the form builder's `signature-date`.
     renderModal();
+    expect(authorizationDate()).toHaveTextContent('07/01/2026');
+    cleanup();
+
+    // One the form builder stored as an ISO day reads month first too.
+    renderModal({ applicant: { ...APPLICANT, 'signature-date': '2026-07-01' } });
     expect(authorizationDate()).toHaveTextContent('07/01/2026');
     cleanup();
 

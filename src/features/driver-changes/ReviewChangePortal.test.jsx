@@ -293,8 +293,8 @@ describe('an employers change', () => {
         renderPortal();
 
         expect(await screen.findByText(/To:/)).toBeInTheDocument();
-        expect(screen.getByText('2022-06')).toBeInTheDocument();
-        expect(screen.getByText('2022-08')).toBeInTheDocument();
+        expect(screen.getByText('Jun 2022')).toBeInTheDocument();
+        expect(screen.getByText('Aug 2022')).toBeInTheDocument();
     });
 
     it('offers approve and reject but not Edit, because a list is not a text box', async () => {

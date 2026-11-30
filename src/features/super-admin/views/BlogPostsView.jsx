@@ -5,6 +5,7 @@ import { Badge, Button, Card, DataTable, FieldMessage, IconButton } from '@/desi
 import { PageHeader, Stack } from '@/design-system/layouts';
 import { ConfirmDialog } from '@design-system/patterns';
 import { useToast } from '@shared/components/feedback';
+import { formatStoredDate } from '@shared/utils/helpers';
 
 import {
     deleteBlogPost,
@@ -169,7 +170,7 @@ export function BlogPostsView() {
             header: 'Published',
             width: 'sm',
             render: (post) => (
-                <span className="text-ds-sm text-ds-content-secondary">{post.publicationDate}</span>
+                <span className="text-ds-sm text-ds-content-secondary">{formatStoredDate(post.publicationDate)}</span>
             ),
         },
         {

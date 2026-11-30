@@ -1,13 +1,13 @@
 import React from 'react';
 import { Card, FieldDisplay, Notice } from '@/design-system/components';
-import { formatDate } from '@shared/utils/helpers';
+import { formatDate, formatStoredDate } from '@shared/utils/helpers';
 
 /**
  * FMCSA info banner + applicant details. Presentation migrated; the displayed
  * fields and regulatory copy are unchanged.
  */
 export function ApplicantDetailsCard({ verificationData }) {
-    const reportedDates = `${verificationData?.employmentStartDate} to ${verificationData?.employmentEndDate}`;
+    const reportedDates = `${formatStoredDate(verificationData?.employmentStartDate)} to ${formatStoredDate(verificationData?.employmentEndDate)}`;
     const deadline = verificationData?.expiresAt
         ? formatDate(new Date(verificationData.expiresAt))
         : 'N/A';

@@ -1742,12 +1742,14 @@ and [`src/design-system/README.md`](../src/design-system/README.md). The roadmap
 is authoritative for the rules, approved exceptions and open decisions; this is
 a summary.
 
-**Dates on screens read in one style (К3)** through `formatDate`
+**Every date reads US style, month first, never by the device's language** (`'en-US'`
+or a helper; stored values stay ISO). **On screens one style (К3)** through `formatDate`
 (`src/shared/utils/helpers.js`): `Mar 7, 2026`; with a time `Mar 7, 2026, 02:30 PM`
-(minutes, no seconds); a stored month `Mar 2026`. Documents keep their own format: the
-application PDF, the preserved record and the driver's Review step (MM/DD/YYYY,
-mirrored by the server), the VOE document, signing pages and certificates, CSV exports,
-date inputs.
+(minutes, no seconds); a stored month `Mar 2026` (`formatStoredDate` for a stored value).
+Documents keep their own format, month first: the application PDF, the preserved record
+and the driver's Review step (MM/DD/YYYY, mirrored by the server), the VOE document
+(`formatNumericDate`: `03/07/2026`, a month `03/2026`), signing pages and certificates.
+CSV exports keep machine format; date inputs are the device's own.
 
 Layering: the design system owns reusable appearance and interaction and must
 never know what a driver, lead or campaign is; feature folders own content,

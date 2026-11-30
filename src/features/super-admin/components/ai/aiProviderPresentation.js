@@ -65,7 +65,7 @@ export function describeProviderState(provider) {
             tone: isQuota ? 'warning' : 'danger',
             label: isQuota ? 'Quota cooldown' : 'Failure cooldown',
             detail: until
-                ? `Skipped until ${until.toLocaleTimeString()}.`
+                ? `Skipped until ${until.toLocaleTimeString('en-US')}.`
                 : 'Temporarily skipped by the router.',
         };
     }

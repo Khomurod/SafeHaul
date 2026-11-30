@@ -293,7 +293,7 @@ export function ActivityHistoryTab({ companyId, applicationId, collectionName })
                                                     )}
                                                 </div>
                                                 <span className="font-mono text-ds-xs text-ds-content-secondary">
-                                                    {log.timestamp ? new Date(log.timestamp.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Pending'}
+                                                    {log.timestamp ? new Date(log.timestamp.seconds * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'Pending'}
                                                 </span>
                                             </div>
 

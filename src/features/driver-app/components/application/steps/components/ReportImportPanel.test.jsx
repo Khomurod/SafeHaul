@@ -89,6 +89,8 @@ describe('ReportImportPanel', () => {
             const store = makeStore({ violations: [], 'has-violations': 'no' });
             render(<ReportImportPanel kind="psp" company={company} formData={store.data} updateFormData={store.update} />);
 
+            // Shown in the app's words; added as the date the form stores.
+            expect(within(screen.getByTestId('violation-suggestions')).getByText('Jul 4, 2023 · Dallas, TX')).toBeInTheDocument();
             fireEvent.click(screen.getByRole('button', { name: 'Add violation: Speeding 15 over' }));
             expect(store.data.violations).toHaveLength(1);
             expect(store.data.violations[0]).toMatchObject({ date: '2023-07-04', charge: 'Speeding 15 over', location: 'Dallas, TX', penalty: '' });
@@ -118,6 +120,7 @@ describe('ReportImportPanel', () => {
             expect(screen.getByTestId('license-plan-cdlNumber')).toHaveTextContent('Kept your entry: MINE-1');
             expect(screen.getByTestId('license-plan-endorsements')).toHaveTextContent('Kept your entry: T');
             expect(screen.getByTestId('license-plan-cdlState')).toHaveTextContent('Will fill');
+            expect(screen.getByTestId('license-plan-cdlExpiration')).toHaveTextContent('Expiration date: Dec 31, 2030');
 
             const button = screen.getByTestId('apply-license-details');
             expect(button).toHaveTextContent('Fill 3 empty fields');
@@ -134,6 +137,7 @@ describe('ReportImportPanel', () => {
             setHook({ status: 'ready', suggestions });
             const store = makeStore({ cdlNumber: 'A', cdlState: 'CA', cdlClass: 'Class B', cdlExpiration: '2031-01-01', endorsements: 'H' });
             render(<ReportImportPanel kind="mvr" company={company} formData={store.data} updateFormData={store.update} />);
+            expect(screen.getByTestId('license-plan-cdlExpiration')).toHaveTextContent('Kept your entry: Jan 1, 2031');
             expect(screen.getByTestId('apply-license-details')).toBeDisabled();
             expect(screen.getByTestId('apply-license-details')).toHaveTextContent('Nothing to fill');
         });

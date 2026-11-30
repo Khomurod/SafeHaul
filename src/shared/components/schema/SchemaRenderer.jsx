@@ -20,7 +20,7 @@ import {
 } from '@design-system/components';
 import { domIdSegment } from '@shared/utils/domId';
 import { maskSsn } from '@shared/utils/maskSsn';
-import { formatDate } from '@shared/utils/helpers';
+import { formatDate, formatStoredDate } from '@shared/utils/helpers';
 import { isEditableInPlace, normalizeOption } from './schemaOptions';
 import { SchemaEditCheckbox, SchemaEditSelect } from './SchemaEditControls';
 
@@ -239,6 +239,12 @@ function formatDisplayValue(value, definition, fileUrls = {}, filesPending = fal
                 className="max-h-20 w-auto rounded-ds-sm border border-ds-border-subtle bg-ds-surface-subtle p-ds-1"
             />
         );
+    }
+
+    // A stored day or month reads in the app's one date style (K3), as the
+    // dossier's summary shows it: "Sep 14, 1986", "Apr 2021".
+    if ((definition.type === 'date' || definition.type === 'month') && typeof value === 'string') {
+        return formatStoredDate(value) || NO_VALUE;
     }
 
     // Handle booleans / yes/no
