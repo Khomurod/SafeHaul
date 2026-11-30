@@ -20,6 +20,7 @@ const {
 const { notifySealOutcome } = require('./sealNotifications');
 const { fileSealedDocumentInDq } = require('./sealedDocumentDq');
 const { asksForSeal, sealAttemptCount } = require('./shared/sealAttempts');
+const { formatUsDate, formatUsDateTime } = require('./shared/usDate');
 
 /** Where `field` sits on its page, in points (it is stored in percent of the page), or null past the last page. */
 function fieldBox(pdfDoc, field) {
@@ -41,6 +42,16 @@ function fieldBox(pdfDoc, field) {
         fieldW: (field.width / 100) * width,
         fieldH: (field.height / 100) * height,
     };
+}
+
+/**
+ * What a text or date field prints. A date field stores the day a signer picked
+ * as `YYYY-MM-DD` and prints it as the signing room shows it, `MM/DD/YYYY`; a
+ * Date Signed already holds words ("November 28, 2026") and, like every other
+ * value, prints as it is.
+ */
+function fieldText(field, value) {
+    return field.type === 'date' && typeof value === 'string' ? formatUsDate(value) : value;
 }
 
 /** Draws `image` from the top-left of `box`, scaled to fit it with its proportions kept. */
@@ -187,7 +198,7 @@ exports.sealDocument = functions.runWith({
                         ? parseInt(field.fontSize)
                         : Math.max(6, fieldH * 0.7);
 
-                    page.drawText(sanitizeForStandardFont(val), {
+                    page.drawText(sanitizeForStandardFont(fieldText(field, val)), {
                         x: x + 2,
                         y: y - (fieldH * 0.8), // Vertical centering adjustment
                         size: calculatedSize,
@@ -275,7 +286,7 @@ exports.sealDocument = functions.runWith({
         DOCUMENT TITLE: ${newData.title || 'Untitled Document'}
         SIGNER NAME: ${newData.recipientName || 'Authorized User'}
         SIGNER EMAIL: ${newData.recipientEmail || 'N/A'}
-        COMPLETED AT: ${new Date().toISOString()}
+        COMPLETED AT: ${formatUsDateTime(new Date(), { seconds: true })}
         IP ADDRESS: ${newData.auditTrail?.ip || 'Recorded'}
         USER AGENT: ${newData.auditTrail?.userAgent || 'N/A'}
 

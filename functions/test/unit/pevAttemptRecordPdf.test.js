@@ -83,21 +83,21 @@ describe('PEV record of attempts', () => {
     it('lists every attempt oldest first, with its day, outcome and author', async () => {
         await build();
 
-        const firsts = drawn.map((d) => d.text).filter((t) => /^\d\d\/\d\d\/\d{4}( \d\d:\d\d)?$/.test(t))
+        const firsts = drawn.map((d) => d.text).filter((t) => /^\d\d\/\d\d\/\d{4}( \d{1,2}:\d\d [AP]M)?$/.test(t))
             .filter((t) => !['10/01/2026', '10/31/2026'].includes(t));
         expect(firsts).toEqual([
-            '10/01/2026 14:05', '10/06/2026 06:00', '10/07/2026 06:00', '10/08/2026 17:30',
-            '10/09/2026', '10/16/2026 06:00', '10/21/2026 06:00', '11/01/2026 06:00',
+            '10/01/2026 2:05 PM', '10/06/2026 6:00 AM', '10/07/2026 6:00 AM', '10/08/2026 5:30 PM',
+            '10/09/2026', '10/16/2026 6:00 AM', '10/21/2026 6:00 AM', '11/01/2026 6:00 AM',
         ]);
-        expect(rowStarting('10/01/2026 14:05')).toEqual(['10/01/2026 14:05', 'Request emailed to the employer', 'Sent', 'Rita Recruiter']);
-        expect(rowStarting('10/06/2026 06:00')).toEqual(['10/06/2026 06:00', 'First reminder email', 'Not sent', 'Automatic']);
-        expect(rowStarting('10/07/2026 06:00')).toEqual(['10/07/2026 06:00', 'First reminder email', 'Sent', 'Automatic']);
-        expect(rowStarting('10/08/2026 17:30')).toEqual(['10/08/2026 17:30', 'Employer opened the request link', 'Opened', 'Employer']);
+        expect(rowStarting('10/01/2026 2:05 PM')).toEqual(['10/01/2026 2:05 PM', 'Request emailed to the employer', 'Sent', 'Rita Recruiter']);
+        expect(rowStarting('10/06/2026 6:00 AM')).toEqual(['10/06/2026 6:00 AM', 'First reminder email', 'Not sent', 'Automatic']);
+        expect(rowStarting('10/07/2026 6:00 AM')).toEqual(['10/07/2026 6:00 AM', 'First reminder email', 'Sent', 'Automatic']);
+        expect(rowStarting('10/08/2026 5:30 PM')).toEqual(['10/08/2026 5:30 PM', 'Employer opened the request link', 'Opened', 'Employer']);
         // A recorded call is dated by its day; a member the team cache cannot name is "Team member".
         expect(rowStarting('10/09/2026')).toEqual(['10/09/2026', 'Phone call', 'Recorded', 'Team member']);
         expect(printed()).toContain('Note: Left a voicemail with HR');
-        expect(rowStarting('10/21/2026 06:00')).toEqual(['10/21/2026 06:00', 'Final notice email', 'Sent', 'Automatic']);
-        expect(rowStarting('11/01/2026 06:00')).toEqual(['11/01/2026 06:00', 'No answer 30 days after the request', 'No answer', 'Automatic']);
+        expect(rowStarting('10/21/2026 6:00 AM')).toEqual(['10/21/2026 6:00 AM', 'Final notice email', 'Sent', 'Automatic']);
+        expect(rowStarting('11/01/2026 6:00 AM')).toEqual(['11/01/2026 6:00 AM', 'No answer 30 days after the request', 'No answer', 'Automatic']);
     });
 
     it('prints no token, no address and no mail error', async () => {
@@ -123,7 +123,7 @@ describe('PEV record of attempts', () => {
             attempts: [{ kind: 'no_response', at: ts('2026-11-01T06:00:00Z'), ok: true }],
         });
 
-        expect(rowStarting('10/01/2026 14:05')).toEqual(['10/01/2026 14:05', 'Request created (fax)', 'Not logged', 'Team member']);
+        expect(rowStarting('10/01/2026 2:05 PM')).toEqual(['10/01/2026 2:05 PM', 'Request created (fax)', 'Not logged', 'Team member']);
         expect(printed()).toContain('The request also counts 2 reminder emails sent before attempts were logged one by one');
     });
 

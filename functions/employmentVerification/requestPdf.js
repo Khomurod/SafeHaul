@@ -17,6 +17,7 @@ const { maskSsn } = require('../shared/maskSsn');
 const { snapshotCompanyDetails } = require('../shared/applicationDefinition');
 const { createHash } = require('crypto');
 const { RELEASE_NOTES, RELEASE_PARAGRAPHS, RELEASE_RIGHTS, applicantNameOf, releaseOf } = require('../shared/previousEmployerRelease');
+const { formatUsDate } = require('../shared/usDate');
 
 const NOT_ON_FILE = 'Not on file';
 
@@ -78,7 +79,7 @@ function field(label, value) {
 
 function drawApplicant(doc, { applicantName, application, employer }) {
     const ssn = maskSsn(application?.ssn);
-    const dates = [text(employer.startDate) || 'N/A', text(employer.endDate) || 'N/A'].join(' to ');
+    const dates = [text(employer.startDate) || 'N/A', text(employer.endDate) || 'N/A'].map((day) => formatUsDate(day)).join(' to ');
     doc.sectionHeading('Applicant');
     doc.fieldGrid([
         field('Name', text(applicantName)),
@@ -203,7 +204,7 @@ async function drawRelease(doc, { applicantName, application, employerRelease = 
  * @param {object} opts.application  the application or lead document
  * @param {object} opts.employer     `{ name, email, address, city, state, phone, position, startDate, endDate }`
  * @param {string} opts.applicantName  used only when the application records no name
- * @param {string} opts.deadlineDate `YYYY-MM-DD`
+ * @param {string} opts.deadlineDate the day to answer by, as printed (`MM/DD/YYYY`)
  * @param {number} opts.sentAt       epoch milliseconds
  * @param {boolean} [opts.emailed]   false when the sender delivers the link by hand
  * @param {object} [opts.employerRelease] `releaseStatementFor` of the application's record

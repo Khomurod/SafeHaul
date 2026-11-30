@@ -7,6 +7,7 @@
 
 const { escapeHtml, renderBlocksToHtml, safeUrl } = require('../pipeline/sanitize');
 const { getTheme, THEMES } = require('../pipeline/themes');
+const { formatUsDate } = require('../../shared/usDate');
 const {
     ORIGIN,
     SITE_NAME,
@@ -52,7 +53,8 @@ function renderSourceList(sources) {
         const url = safeUrl(source.url);
         if (!url) return '';
         return `<li><a href="${escapeHtml(url)}" rel="nofollow noopener" target="_blank">${escapeHtml(source.title)}</a>`
-            + ` — ${escapeHtml(source.publisher)}${source.publishedAt ? `, ${escapeHtml(String(source.publishedAt).slice(0, 10))}` : ''}</li>`;
+            // The UTC day the source carries, month first (`MM/DD/YYYY`).
+            + ` — ${escapeHtml(source.publisher)}${source.publishedAt ? `, ${escapeHtml(formatUsDate(String(source.publishedAt).slice(0, 10)))}` : ''}</li>`;
     }).filter(Boolean).join('');
 
     // An ordered list, because the styling numbers them: sources are a numbered
