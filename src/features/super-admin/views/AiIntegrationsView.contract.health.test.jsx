@@ -275,7 +275,7 @@ describe('what a failed kind of work says', () => {
             }),
         });
         await renderView({ tab: 'Services' });
-        expect(serviceRow('Groq').nextElementSibling.textContent).toMatch(/: failed \(Request rejected by vendor\)\.$/);
+        expect(serviceRow('Groq').nextElementSibling.textContent).toMatch(/: failed \(Refused by the service\)\.$/);
         // Gemini's row is followed by the next service, not by a line.
         expect(within(serviceRow('Google Gemini').nextElementSibling).queryByRole('rowheader')).toBeTruthy();
     });

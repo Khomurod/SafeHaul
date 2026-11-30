@@ -218,21 +218,11 @@ describe('page structure', () => {
         expect(screen.getByRole('heading', { level: 2, name: 'AI Integrations' })).toBeTruthy();
     });
 
-    it('names the Services tab\'s three parts under the page\'s heading', async () => {
+    it('names the Services tab\'s two parts under the page\'s heading; how keys are protected is on More', async () => {
         await renderView({ tab: 'Services' });
 
         expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
-            .toEqual(['AI services', 'Models', 'How keys are protected']);
-    });
-
-    it('says how keys are protected, under the keys', async () => {
-        await renderView({ tab: 'Services' });
-
-        const card = screen.getByRole('heading', { name: 'How keys are protected' }).closest('section');
-        expect(within(card).getByText(/kept in Google Secret Manager, never in the database, and work without a deployment/)).toBeTruthy();
-        expect(within(card).getByText(/Show reveals one key at a time, after a recent sign-in/)).toBeTruthy();
-        expect(within(card).getByText(/hides again after 30 seconds/)).toBeTruthy();
-        expect(within(card).getByText(/Showing or changing a key is recorded, without the key/)).toBeTruthy();
+            .toEqual(['AI services', 'Models']);
     });
 
     it('never says provider or credential where a person reads the list', async () => {
@@ -240,6 +230,6 @@ describe('page structure', () => {
 
         const words = servicesTable().closest('section').textContent;
         expect(words).not.toMatch(/provider/i);
-        expect(words).not.toMatch(/credential(?! access)/i);
+        expect(words).not.toMatch(/credential/i);
     });
 });

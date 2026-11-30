@@ -121,7 +121,7 @@ describe('a service\'s status', () => {
 
     it('sends a key that cannot be read to the access check, not to a new key', () => {
         const unreadable = state(service('openrouter', 'OpenRouter', { configured: false, credentialAccess: 'unreadable' }));
-        expect(unreadable.detail).toMatch(/Its key is saved, but SafeHaul can't read it here\. Run Check credential access/);
+        expect(unreadable.detail).toMatch(/Its key is saved, but SafeHaul can't read it here\. Run Check key access on the More tab\./);
         expect(unreadable.detail).not.toMatch(/Add a key/);
         expect(unreadable.alert).toBe(true);
     });

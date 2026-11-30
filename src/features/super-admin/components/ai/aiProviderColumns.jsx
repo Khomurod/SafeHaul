@@ -29,7 +29,7 @@ import {
     keyWord,
     savedKeyFields,
 } from './aiProviderPresentation';
-import { describeCategory } from './aiTelemetryPresentation';
+import { describeCategory } from './aiLogPresentation';
 
 /**
  * Test, Add or Replace key, and "More" (Settings, Delete key), or `null` for a

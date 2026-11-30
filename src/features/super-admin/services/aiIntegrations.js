@@ -39,7 +39,7 @@ export async function listAiProviders() {
 }
 
 /**
- * AI transactions for the Logs tab.
+ * AI requests for the Log tab (`useAiLog`).
  *
  * `ai_telemetry` is server-only in the security rules, so there is no
  * `onSnapshot` alternative here — this callable is the only way to read it.
