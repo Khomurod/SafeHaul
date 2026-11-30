@@ -49,7 +49,7 @@ export function MaintenanceView({ onDataUpdate }) {
                 <ul className="space-y-ds-2 text-ds-sm text-ds-content-secondary">
                     <li>
                         <ScreenLink view={SUPER_ADMIN_VIEWS.AI_INTEGRATIONS}>AI Integrations</ScreenLink>
-                        {' '}— Services, Model versions: check the AI versions now, or go back to the built-in ones.
+                        {' '}— Services, Models: check the AI versions now, or go back to the built-in ones.
                     </li>
                     <li>
                         <ScreenLink view={SUPER_ADMIN_VIEWS.BLOG_POSTS}>Blog Posts</ScreenLink>

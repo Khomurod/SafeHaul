@@ -1,5 +1,5 @@
 /**
- * Words and tones for the model versions table.
+ * Words and tones for the Models section of AI Integrations → Services.
  *
  * The daily check speaks in its own vocabulary (`functions/ai/tasks/modelCheck.js`
  * for a lane, `modelVerification.js` for one version); this is the one place it
@@ -39,19 +39,23 @@ export function describeVersionResult(result) {
     return RESULT_NOTES[result] || null;
 }
 
-/** The service as a whole: whether the check runs for it, and what its account last answered. */
+/**
+ * Why the check does not look at a service, or what its account last
+ * answered; `null` for a service the check looks at with nothing to say, which
+ * needs no badge of its own (the services list above says it works).
+ */
 export function describeServiceState(row) {
     if (row.state === 'off') return { tone: 'neutral', label: 'Off', note: 'Not checked while it is off.' };
     // Before "not set up": a saved key this server may not read needs a grant, not a new key.
     if (row.state === 'key_unreadable') {
-        return { tone: 'danger', label: 'Credential unreadable', note: 'Its key is saved but cannot be read here. Run Check credential access on the More tab.' };
+        return { tone: 'danger', label: "Key can't be read", note: 'Its key is saved but cannot be read here. Run Check credential access on the More tab.' };
     }
-    if (row.state === 'not_set_up') return { tone: 'neutral', label: 'Not set up', note: 'Checked once its key is added.' };
-    if (row.account === 'key') return { tone: 'danger', label: 'Key refused', note: 'Replace its key in the table above.' };
+    if (row.state === 'not_set_up') return { tone: 'neutral', label: 'Not set up', note: 'Checked once it is set up.' };
+    if (row.account === 'key') return { tone: 'danger', label: 'Key refused', note: 'Replace its key in the list above.' };
     if (row.account === 'quota') {
         return { tone: 'danger', label: 'Allowance used up', note: 'Top up the account or wait for the limit to reset.' };
     }
-    return { tone: 'success', label: 'On', note: null };
+    return null;
 }
 
 const REASONS = Object.freeze({

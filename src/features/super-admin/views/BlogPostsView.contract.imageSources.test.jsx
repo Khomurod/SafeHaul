@@ -149,12 +149,12 @@ describe('adding and replacing a key', () => {
         await renderWithSources();
 
         fireEvent.click(within(card()).getByRole('button', { name: 'Add Pexels API key' }));
-        const input = await screen.findByLabelText(/New api key/i);
+        const input = await screen.findByLabelText(/^New key/);
         expect(input.value).toBe('');
         expect(input.type).toBe('password');
 
         fireEvent.change(input, { target: { value: 'pexels-made-up-value' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Add credential' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
 
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(callables.saveMediaCredential).toHaveBeenCalledWith({
@@ -169,8 +169,8 @@ describe('adding and replacing a key', () => {
         await renderWithSources(IMAGE_SOURCES_WITH_KEY);
 
         fireEvent.click(within(card()).getByRole('button', { name: 'Replace Pexels API key' }));
-        fireEvent.change(await screen.findByLabelText(/New api key/i), { target: { value: 'replacement' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Replace credential' }));
+        fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'replacement' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
 
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(showSuccess).toHaveBeenCalledWith('Pexels api key replaced.');
@@ -189,8 +189,8 @@ describe('adding and replacing a key', () => {
         });
 
         fireEvent.click(within(card()).getByRole('button', { name: 'Add Unsplash Access key' }));
-        fireEvent.change(await screen.findByLabelText(/New access key/i), { target: { value: 'x' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Add credential' }));
+        fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'x' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
 
         await waitFor(() => expect(screen.getByText('That value is too long to be a credential.')).toBeTruthy());
         expect(screen.getByRole('dialog')).toBeTruthy();
@@ -202,8 +202,8 @@ describe('adding and replacing a key', () => {
         await renderWithSources(IMAGE_SOURCES, { saveMediaCredential: staleOnce({ saved: true }) });
 
         fireEvent.click(within(card()).getByRole('button', { name: 'Add Pexels API key' }));
-        fireEvent.change(await screen.findByLabelText(/New api key/i), { target: { value: 'pexels-made-up-value' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Add credential' }));
+        fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'pexels-made-up-value' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
 
         const prompt = await screen.findByRole('dialog', { name: /Confirm it is you/ });
         fireEvent.change(within(prompt).getByLabelText(/password/i), { target: { value: 'correct-horse' } });
@@ -432,8 +432,8 @@ describe('when the list cannot be read', () => {
         });
 
         fireEvent.click(within(card()).getByRole('button', { name: 'Add Pexels API key' }));
-        fireEvent.change(await screen.findByLabelText(/New api key/i), { target: { value: 'pexels-made-up-value' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Add credential' }));
+        fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'pexels-made-up-value' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
 
         await waitFor(() => expect(
             within(card()).getByText('The image sources could not be loaded.'),

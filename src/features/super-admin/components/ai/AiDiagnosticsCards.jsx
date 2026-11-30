@@ -3,8 +3,8 @@
  * pins reconciled against each vendor's live catalogue, and credential access
  * asked of BOTH Functions generations (the two generations run as different
  * service accounts, so one answer proves nothing — the comments below carry
- * the full reasoning). The model versions table (`AiModelVersionsCard`) is on
- * the Services tab. The pins and access cards were extracted verbatim from
+ * the full reasoning). The models each service uses (`AiModelVersionsCard`)
+ * are on the Services tab. The pins and access cards were extracted verbatim from
  * `AiIntegrationsView.jsx`; their state and handlers stay with the view, so
  * tab switches keep their results exactly as before.
  */
