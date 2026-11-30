@@ -172,7 +172,8 @@ describe('adding and replacing a key', () => {
         fireEvent.change(await screen.findByLabelText(/New api key/i), { target: { value: 'replacement' } });
         fireEvent.click(screen.getByRole('button', { name: 'Replace credential' }));
 
-        await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('Pexels api key replaced.'));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(showSuccess).toHaveBeenCalledWith('Pexels api key replaced.');
         expect(callables.saveMediaCredential).toHaveBeenCalledWith({
             providerId: 'pexels', field: 'apiKey', value: 'replacement',
         });
@@ -208,12 +209,48 @@ describe('adding and replacing a key', () => {
         fireEvent.change(within(prompt).getByLabelText(/password/i), { target: { value: 'correct-horse' } });
         fireEvent.click(within(prompt).getByRole('button', { name: 'Continue' }));
 
-        await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('Pexels api key added.'));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(showSuccess).toHaveBeenCalledWith('Pexels api key added.');
         expect(callables.saveMediaCredential).toHaveBeenCalledTimes(2);
     });
 });
 
 describe('deleting a key', () => {
+    it('never lets an older list answer bring back a key that was just deleted', async () => {
+        // The save's reload answers last, with the rows from before the delete.
+        let call = 0;
+        let releaseSaveReload;
+        const saveReload = new Promise((resolve) => { releaseSaveReload = resolve; });
+        stubCallables({
+            listMediaProviders: vi.fn(async () => {
+                call += 1;
+                if (call === 2) {
+                    await saveReload;
+                    return { data: { providers: IMAGE_SOURCES_WITH_KEY } };
+                }
+                return { data: { providers: call === 1 ? IMAGE_SOURCES_WITH_KEY : IMAGE_SOURCES } };
+            }),
+        });
+        await renderView();
+        await waitFor(() => expect(within(card()).getByRole('button', { name: 'Replace Pexels API key' })).toBeTruthy());
+
+        fireEvent.click(within(card()).getByRole('button', { name: 'Replace Pexels API key' }));
+        fireEvent.change(await screen.findByLabelText(/New api key/i), { target: { value: 'replacement' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Replace credential' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+        fireEvent.click(within(card()).getByRole('button', { name: 'Delete Pexels API key' }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.change(within(dialog).getByLabelText(/Type "Pexels" to confirm/), { target: { value: 'Pexels' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Delete key' }));
+        await waitFor(() => expect(within(card()).getByRole('button', { name: 'Add Pexels API key' })).toBeTruthy());
+
+        await act(async () => { releaseSaveReload(); });
+
+        expect(within(card()).getByRole('button', { name: 'Add Pexels API key' })).toBeTruthy();
+        expect(within(card()).queryByRole('button', { name: 'Replace Pexels API key' })).toBeNull();
+    });
+
     it('needs the source name typed back, and sends no name the server does not take', async () => {
         await renderWithSources(IMAGE_SOURCES_WITH_KEY);
 
@@ -232,9 +269,10 @@ describe('deleting a key', () => {
         fireEvent.change(within(dialog).getByLabelText(/Type "Pexels" to confirm/), { target: { value: 'Pexels' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Delete key' }));
 
-        await waitFor(() => expect(callables.deleteMediaCredential).toHaveBeenCalledWith({
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(callables.deleteMediaCredential).toHaveBeenCalledWith({
             providerId: 'pexels', field: 'apiKey',
-        }));
+        });
     });
 
     it('speaks of pictures, not of AI, and claims no server check that does not exist', async () => {

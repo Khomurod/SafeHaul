@@ -124,7 +124,9 @@ describe('GmailReturnScreen — what Google and the server answered', () => {
         openReturn(`?code=CODE-${code}&state=STATE-${label.replace(/ /g, '-')}`);
 
         const heading = await screen.findByRole('heading', { level: 1, name: 'Gmail was not connected' });
-        expect(heading).toHaveFocus();
+        // The heading takes focus in an effect after it renders, so wait for the
+        // focus itself, not only for the heading (.claude/rules/testing.md).
+        await waitFor(() => expect(heading).toHaveFocus());
         expect(screen.getByRole('alert')).toHaveTextContent(message);
         expect(window.location.search).toBe('');
         expect(toastMocks.showSuccess).not.toHaveBeenCalled();
