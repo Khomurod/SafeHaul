@@ -307,10 +307,36 @@ describe('"Pick the newest version automatically"', () => {
         fireEvent.change(await screen.findByLabelText(/password/i), { target: { value: 'correct-horse' } });
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /confirm|continue|verify/i }));
 
-        await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('SafeHaul no longer changes versions by itself. Every list stays as it is now.'));
-        expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('false');
+        // What the screen settles on first, then what was said and sent.
+        await waitFor(() => expect(screen.queryByLabelText(/password/i)).toBeNull());
+        await waitFor(() => expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('false'));
+        await waitFor(() => expect(screen.getByText(/^Off: every list stays exactly as it is\./)).toBeTruthy());
+        await waitFor(() => expect(showSuccess)
+            .toHaveBeenCalledWith('SafeHaul no longer changes versions by itself. Every list stays as it is now.'));
         expect(callables.setAiModelAutoSelect).toHaveBeenLastCalledWith({ enabled: false });
-        expect(screen.getByText(/^Off: every list stays exactly as it is\./)).toBeTruthy();
+    });
+
+    it('reads the versions again once a key is added, so the service shows what the check knows', async () => {
+        const later = ROWS.map((row) => (row.id === 'cerebras'
+            ? { ...row, state: 'ready', checkedAt: '2026-10-08T09:00:00.000Z', reason: 'first' }
+            : row));
+        let reads = 0;
+        stubCallables({
+            getAiModelVersions: vi.fn(async () => {
+                reads += 1;
+                return { data: versionsFor(reads === 1 ? ROWS : later) };
+            }),
+        });
+        await renderView({ tab: 'Services' });
+        await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
+        expect(within(modelsSection()).queryByRole('article', { name: 'Cerebras' })).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add key for Cerebras' }));
+        fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'new-value' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
+
+        await waitFor(() => expect(rowFor('Cerebras')).toBeTruthy());
+        expect(callables.getAiModelVersions).toHaveBeenCalledTimes(2);
     });
 
     it('moves at once and goes back when the change is refused', async () => {

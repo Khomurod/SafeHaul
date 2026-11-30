@@ -40,6 +40,33 @@ afterEach(() => {
 });
 
 describe('masking and Show', () => {
+    it('hides a shown key as soon as it is replaced, not when its 30 seconds end', async () => {
+        await renderView({ tab: 'Services' });
+        fireEvent.click(revealButton('Groq'));
+        await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Replace key for Groq' }));
+        fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'new-value' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.queryByText(REAL_SECRET)).toBeNull();
+        expect(revealButton('Groq').getAttribute('aria-label')).toBe('Show Groq key');
+    });
+
+    it("keeps another service's shown key when one is replaced", async () => {
+        await renderView({ tab: 'Services' });
+        fireEvent.click(revealButton('Groq'));
+        await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Replace key for Google Gemini' }));
+        fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'new-value' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getByText(REAL_SECRET)).toBeTruthy();
+    });
+
     it('masks every key and puts no plaintext in the initial DOM', async () => {
         const { container } = await renderView({ tab: 'Services' });
 

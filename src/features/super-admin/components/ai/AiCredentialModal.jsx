@@ -3,6 +3,7 @@ import { Button, Card, FieldMessage, FormField, Input, Link } from '@/design-sys
 import { Stack } from '@/design-system/layouts';
 import { Modal } from '@design-system/patterns';
 
+import { isReauthCancelled } from '../../services/aiIntegrations';
 import { keyWord } from './aiProviderPresentation';
 
 /**
@@ -20,6 +21,9 @@ import { keyWord } from './aiProviderPresentation';
  *     under it is the vendor's own description of what to paste ("Groq API key
  *     from console.groq.com/keys."); a service with more than one key field
  *     names the field instead of "key" (`keyWord`).
+ *  4. **A dismissed password prompt says nothing.** The dialog stays open with
+ *     the key still in it, as everywhere else a re-authentication is cancelled;
+ *     any other failure shows in the dialog.
  *
  * Unlike the vault's dialog there is no deployment warning, because these keys
  * are read from Secret Manager at runtime: a saved key is live within the
@@ -52,7 +56,7 @@ export function AiCredentialModal({ provider, field, mode, onSubmit, onCancel })
         try {
             await onSubmit(trimmed);
         } catch (error) {
-            setSubmitError(error?.message || `The ${word} could not be saved.`);
+            if (!isReauthCancelled(error)) setSubmitError(error?.message || `The ${word} could not be saved.`);
         } finally {
             setSaving(false);
         }

@@ -99,10 +99,10 @@ describe('adding and replacing a key', () => {
         fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'new-value' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
 
-        await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('Groq key replaced.'));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(showSuccess).toHaveBeenCalledWith('Groq key replaced.');
         expect(callables.saveAiCredential).toHaveBeenCalledWith({ providerId: 'groq', field: 'apiKey', value: 'new-value' });
         await waitFor(() => expect(callables.listAiProviders).toHaveBeenCalledTimes(2));
-        expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it('adds a key to a service that has none, which then joins those with a key', async () => {
@@ -169,6 +169,26 @@ describe('adding and replacing a key', () => {
 
         await waitFor(() => expect(screen.getByText('That value is too long to be a key.')).toBeTruthy());
         expect(screen.getByRole('dialog', { name: 'Replace the Groq key' })).toBeTruthy();
+        expect(showSuccess).not.toHaveBeenCalled();
+    });
+
+    it('stays open and quiet, with the key still in it, when the password prompt is dismissed', async () => {
+        stubCallables({ saveAiCredential: staleOnce({ saved: true }) });
+        await renderView({ tab: 'Services' });
+        fireEvent.click(screen.getByRole('button', { name: 'Replace key for Groq' }));
+        fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'new-value' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
+
+        const prompt = (await screen.findByLabelText(/password/i)).closest('[role="dialog"]');
+        fireEvent.click(within(prompt).getByRole('button', { name: /cancel/i }));
+
+        await waitFor(() => expect(screen.queryByLabelText(/password/i)).toBeNull());
+        const dialog = screen.getByRole('dialog', { name: 'Replace the Groq key' });
+        // As everywhere else, a dismissed prompt means nothing happened: no message.
+        expect(within(dialog).queryByText(/cancelled/i)).toBeNull();
+        expect(within(dialog).getByLabelText(/^New key/).value).toBe('new-value');
+        expect(callables.saveAiCredential).toHaveBeenCalledTimes(1);
+        expect(showError).not.toHaveBeenCalled();
         expect(showSuccess).not.toHaveBeenCalled();
     });
 });

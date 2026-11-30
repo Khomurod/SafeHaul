@@ -12,7 +12,7 @@ import {
     updateAiProviderConfig,
 } from '../services/aiIntegrations';
 import { describeTestRun, keyWord, savedKeyFields } from '../components/ai/aiProviderPresentation';
-import { useRevealedCredential } from './useRevealedCredential';
+import { credentialSlotId, useRevealedCredential } from './useRevealedCredential';
 
 const without = (record, id) => {
     const next = { ...record };
@@ -51,6 +51,8 @@ export function useAiServices({ providers, runGuarded, reload }) {
     const [deleting, setDeleting] = useState(false);
     const [deleteError, setDeleteError] = useState(null);
     const [settingsTarget, setSettingsTarget] = useState(null);
+    // Each key added, replaced or deleted, so what reads per key (Models) reads again.
+    const [keysChanged, setKeysChanged] = useState(0);
 
     const busySwitches = useRef(new Set());
     const controls = useRef(new Map());
@@ -66,6 +68,13 @@ export function useAiServices({ providers, runGuarded, reload }) {
     useEffect(() => {
         if (revealed.error) showError(describeAiError(revealed.error.error, 'That key could not be shown.'));
     }, [revealed.error, showError]);
+
+    // A key shown before it was replaced or deleted is no longer the key: it
+    // goes at once, not when its 30 seconds end. Another service's stays.
+    const { hide: hideShownKey, revealedSlot: shownSlot } = revealed;
+    const forgetShownKey = useCallback((provider, field) => {
+        if (shownSlot === credentialSlotId(provider.id, field.name)) hideShownKey();
+    }, [hideShownKey, shownSlot]);
 
     // Once the list is read again: focus that went with its control (on
     // <body> now, or on a node no longer in the page) goes to the control asked
@@ -154,10 +163,12 @@ export function useAiServices({ providers, runGuarded, reload }) {
     const handleSaveCredential = useCallback(async (value) => {
         const { provider, field, mode } = credentialModal;
         await runGuarded(() => saveAiCredential(provider.id, field.name, value));
+        forgetShownKey(provider, field);
         setCredentialModal(null);
         showSuccess(`${provider.displayName} ${keyWord(provider, field)} ${mode === 'add' ? 'added' : 'replaced'}.`);
+        setKeysChanged((count) => count + 1);
         await reloadFocusing(provider.id);
-    }, [credentialModal, reloadFocusing, runGuarded, showSuccess]);
+    }, [credentialModal, forgetShownKey, reloadFocusing, runGuarded, showSuccess]);
 
     const openDelete = useCallback((provider) => {
         const field = savedKeyFields(provider)[0] || provider.credentialFields?.[0];
@@ -177,8 +188,10 @@ export function useAiServices({ providers, runGuarded, reload }) {
         try {
             const { provider, field } = deleteTarget;
             await runGuarded(() => deleteAiCredential(provider.id, field.name, confirmation));
+            forgetShownKey(provider, field);
             setDeleteTarget(null);
             showSuccess(`${provider.displayName} ${keyWord(provider, field)} deleted.`);
+            setKeysChanged((count) => count + 1);
             await reloadFocusing(provider.id);
         } catch (error) {
             if (isReauthCancelled(error)) return;
@@ -186,7 +199,7 @@ export function useAiServices({ providers, runGuarded, reload }) {
         } finally {
             setDeleting(false);
         }
-    }, [deleteTarget, reloadFocusing, runGuarded, showSuccess]);
+    }, [deleteTarget, forgetShownKey, reloadFocusing, runGuarded, showSuccess]);
 
     const openSettings = useCallback((provider) => setSettingsTarget(provider), []);
     const closeSettings = useCallback(() => setSettingsTarget(null), []);
@@ -207,6 +220,7 @@ export function useAiServices({ providers, runGuarded, reload }) {
 
     return useMemo(() => ({
         revealed,
+        keysChanged,
         testing,
         testResults,
         switching,
@@ -228,7 +242,7 @@ export function useAiServices({ providers, runGuarded, reload }) {
         closeSettings,
         handleSaveSettings,
     }), [
-        revealed, testing, testResults, switching, credentialModal, deleteTarget, deleting, deleteError,
+        revealed, keysChanged, testing, testResults, switching, credentialModal, deleteTarget, deleting, deleteError,
         settingsTarget, registerControl, handleTest, handleToggleEnabled, openKey, handleSaveCredential,
         openDelete, closeDelete, handleDelete, openSettings, closeSettings, handleSaveSettings,
     ]);
