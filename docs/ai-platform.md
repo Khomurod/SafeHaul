@@ -17,7 +17,7 @@ No feature talks to a vendor directly, and
 - [Current AI call sites](#current-ai-call-sites)
 - [Super Admin operation](#super-admin-operation)
 - [Adding or removing a provider](#adding-or-removing-a-provider)
-- [Telemetry](#telemetry)
+- [Telemetry and the Log tab](#telemetry-and-the-log-tab)
 - [Emergency disable](#emergency-disable)
 - [Provider outage recovery](#provider-outage-recovery)
 - [Testing](#testing)
@@ -148,7 +148,7 @@ effect was that CDL and E-Doc multi-page work fell to Gemini alone, behind a
 20-request free-tier cap, with eight other providers configured and unable to
 help — which is what "AI is unreliable" looked like from a driver's seat.
 
-**`diagnoseAiModelPins`** (Super Admin → AI Integrations → More → *Verify model pins*)
+**`diagnoseAiModelPins`** (Super Admin → AI Integrations → More → *Check model names*)
 is the standing guard: it asks each configured vendor's catalogue endpoint,
 server-side with the managed credential, whether the pinned names — every
 version in each lane's list, spares included — still resolve.
@@ -278,7 +278,8 @@ are one table in `router/versionPolicy.js`:
   in a lane with more than one version. Eligibility leaves resting versions out;
   when every version of a lane rests, all are tried, soonest-recovering first,
   so rests alone never shut a provider out. A version that answers clears its
-  own rest; **Clear cooldown** clears them all.
+  own rest; a full pass of **Test**, turning the service on, or saving a new
+  key clears them all, with the cooldowns.
 - **One outcome per turn.** A provider's lane cooldown and its quota cooldown
   still count turns, so they start only when no version answered.
 - **A document read does not sit through a long stated wait.** Under a
@@ -533,7 +534,7 @@ router and the console use):
 - eligibility (enabled, credentials, capability, image count, cooldown, model)
   still applies after ordering, unchanged.
 
-Test connection, the model check and **Verify model pins** target providers
+Test connection, the model check and **Check model names** target providers
 directly, and the hourly watcher's probes (`health_check`) walk the default
 order. So **a job whose listed providers all fail is not caught by the watcher's
 probe**: its failures show in the Log tab, and in an alert's count of users'
@@ -986,7 +987,7 @@ instead — which is what the diagnostic below is for.
 
 ### The credential-access diagnostic
 
-Super Admin → AI Integrations → More → **Check credential access** answers, per provider
+Super Admin → AI Integrations → More → **Check key access** answers, per provider
 secret: does it exist, can *this runtime* read it, and if not, why —
 `permission_denied`, `unauthenticated`, `resource_exhausted` or `unavailable`,
 mapped from the gRPC status rather than guessed from a message. It also reports
@@ -1121,7 +1122,7 @@ never as empty or as zeros.
   (*Photos*, *Text*: the jobs of `routing.jobs` it can do), one status with a
   plain line under it (*Working*, with a kind of work failing while the other
   works, or when it last answered; *Resting until …* and why; *Key can't be
-  read*, sent to **Check credential access**; *Not set up*, calm, with **Add
+  read*, sent to **Check key access**; *Not set up*, calm, with **Add
   key**; *Off*; *Can't do SafeHaul's work* and why; *Testing…*), its key masked
   with **Show**, its **Use** switch (`setAiProviderEnabled`), **Test**, **Add
   key** or **Replace key**, and **More**: **Settings** for a provider with
@@ -1131,12 +1132,19 @@ never as empty or as zeros.
   after a reload, so a reload never reduces it to a bare *Failed*. Reading the
   list again after a change keeps the rows and the focus. Under the list,
   **Models** ([the daily model check](#the-daily-model-check)), read again after
-  a key is added, replaced or deleted, and how keys are protected. A dismissed
-  password prompt leaves the key dialog open and silent, with the key still in
-  it. Production's older screen keeps its one table of providers.
-- **Log** is every AI transaction ([Telemetry](#telemetry-and-the-log-tab)).
-- **More** holds **Verify model pins**, **Check credential access**, and the
-  note that the blog's image sources are on Blog Posts.
+  a key is added, replaced or deleted. A dismissed password prompt leaves the
+  key dialog open and silent, with the key still in it. Production's older
+  screen keeps its one table of providers.
+- **Log** is every AI request of the last 30 days, one row each: its job (from
+  `routing.jobs`), when, the services tried, its result (*Done*, *Done by
+  backup*, *Failed*) and how long it took. Activating a row opens the services
+  tried, in order, and why each did not answer. It is read only when the tab
+  opens; see [Telemetry and the Log tab](#telemetry-and-the-log-tab).
+- **More** holds **Check model names** (`diagnoseAiModelPins`), **Check key
+  access** (both generations' `diagnoseAiCredentialAccess`), how keys are
+  protected, and the note that the blog's image sources are on Blog Posts. A
+  check runs only when pressed; its answer stays in its card, with when it
+  ran, until the page is left.
 
 The selected tab is not in the address: the panel's addresses name its screens,
 not their tabs. The blog's image sources (Pexels, Unsplash, Openverse) are not
@@ -1147,7 +1155,7 @@ sources**, under the same guards
 Production serves the older one-page screen until a release: it shows and saves
 the default order only, and keeps every job's own order (both saves merge).
 
-**Check credential access** is the first thing to reach for when a provider
+**Check key access** is the first thing to reach for when a provider
 reports a credential problem: it names the runtime service account in use and,
 per secret, whether it exists and whether this runtime can read it — asked of both
 function generations. See
@@ -1190,7 +1198,7 @@ To add one:
    header builder.
 3. Register the adapter in `functions/ai/providers/index.js`.
 4. Add adapter tests to `functions/test/unit/aiProviders.vendors.test.js` (failures in `aiProviders.failures.test.js`).
-5. For **Verify model pins** and the daily model check to read its catalogue,
+5. For **Check model names** and the daily model check to read its catalogue,
    an entry in `tasks/modelCatalogue.js` (without one it reports
    "unsupported"); for the check to try new versions, rules in
    `registry/modelCandidates.js` (without them it re-tests the listed ones).
@@ -1234,17 +1242,33 @@ Each attempt records `providerId`, `model`, `attemptNumber`, `status`
 `outputTokens`, and `nextProviderId` — enough to say why fallback happened and
 where it went.
 
-**Super Admin → AI Integrations → Log** renders this: one row per transaction,
-narrowed by feature (All / CDL / E-Docs / Articles / Connection tests), "Errors
-only", free text, and behind Filters the provider and dates. Activating a row
-opens the timeline:
+**Super Admin → AI Integrations → Log** renders this, one row per request, in
+the screen's words (`AiLogTab.jsx`, its words in `aiLogPresentation.js`):
+
+- **Job**: the job whose `taskTypes` hold the request's (`routing.jobs`), and for
+  a job of several the step ("Write daily blog articles", "Fact-checking an
+  article"). A `health_check` is a *Connection test*, from the *Test button*
+  (`trigger: 'manual'`) or the *Hourly check* (the watcher's probe). Every task
+  type has plain words, which stand in while the job list is missing.
+- **Time**, in the app's date format; **Service**: the services tried
+  (`attemptedProviders`), in order ("Anthropic Claude, then Groq"); **Took**.
+- **Result**: *Done* when the first service able to answer did; *Done by backup*
+  when one before it was tried and did not answer (`fallbackCount`), was resting
+  (`cooldownSkipped`) or had a key that could not be read; *Failed* for
+  `outcome: 'failure'`. A line under it names who did not answer and why, why
+  the request failed, or what a verdict said.
+
+The Result is the toolbar's segments; behind Filters are the job, the service
+and the dates (both days included, on the viewer's calendar). The daily model
+check asks each version directly and writes nothing here: what it found is on
+Services → Models. Activating a row opens the services tried, in order:
 
 ```
-CDL Extraction · txn 6f2a…
-  1. Gemini    gemini-3.6-flash      quota_exceeded     HTTP 429   812ms  → mistral
-  2. Mistral   mistral-medium-latest model_unavailable  HTTP 404   240ms  → groq
-  3. Groq      qwen/qwen3.6-27b      success                      1,940ms  schema ✓
-Final result → success (2 fallbacks, 2,992ms)
+Read a driver's licence photo · Aug 17, 2026, 09:14 AM · Took 3.0s
+Done by backup: Google Gemini: usage limit reached; Mistral: model not available. Groq answered.
+  1. Google Gemini  Failed    Usage limit reached  HTTP 429    812ms  → Moved on to Mistral
+  2. Mistral        Failed    Model not available  HTTP 404    240ms  → Moved on to Groq
+  3. Groq           Answered                                 1,940ms  SafeHaul's checks: passed
 ```
 
 `verdict` exists because `outcome: 'success'` answers a narrower question than it
@@ -1254,16 +1278,25 @@ is a *successful* transaction and also the reason no article published, so
 `article_generation: Success` next to `article_fact_check: Success` was a green
 pair for a run that published nothing. The verdict is a single short token,
 positively validated against `/^[a-z0-9_.-]{1,32}$/i` at both the router and the
-telemetry layer — never a vendor message — and the Logs row reads
-"Success · claims NOT supported — article refused" instead of
-"Success · first provider".
+telemetry layer — never a vendor message — and the Log row reads *Done*, in the
+warning tone, over "Found claims it couldn't back up, so the article was not
+published." rather than a plain *Done*.
 
 `ai_telemetry` is `allow read, write: if false`, so the tab reads through the
-`listAiTelemetry` callable — guarded exactly as `listAiProviders` is. Firestore
+`listAiTelemetry` callable — guarded exactly as `listAiProviders` is — when it
+opens and when what the server is asked changes, never on a timer. Firestore
 applies the date range and at most one equality filter (two composite indexes
 cover every combination the UI can produce); provider and text matching run over
-the returned page, and when that page is a window the response reports
-`truncated` and the UI says so rather than implying completeness.
+the returned page. The screen sends what the callable applies exactly (a job of
+one task type as `taskType`, *Failed* as `outcome: 'failure'`, *Done* and *Done
+by backup* as `success`, the service, the search, the dates) and narrows the
+answer itself for the rest (`aiLogQuery.js`): a job of several task types, which
+the callable cannot take; *Done* against *Done by backup*; and a service the
+request only passed over, which the server's match includes. When the page is a
+window the response reports `truncated` and the UI says so rather than implying
+completeness. A read that fails is said to, with Retry, never shown as an empty
+log; but `readTelemetry` itself answers a Firestore failure with an empty page,
+which no screen can tell from an empty log.
 
 ### What is never recorded
 
@@ -1303,10 +1336,10 @@ without a policy naming it — telemetry was being kept forever.
 
 ## Emergency disable
 
-- **One provider:** AI Integrations → Services → **Disable**. The router skips it
-  immediately; no deploy needed.
-- **One provider's credential:** AI Integrations → Services → **Delete**. Destroys every
-  version and marks the provider unconfigured.
+- **One provider:** AI Integrations → Services → its **Use** switch, off. The
+  router skips it immediately; no deploy needed.
+- **One provider's credential:** AI Integrations → Services → **More** → **Delete
+  key**. Destroys every version and marks the provider unconfigured.
 - **All AI:** disable every provider. Every AI task then returns
   `not_configured`, which the CDL and E-Doc callables surface as
   `failed-precondition` — the same behaviour as before any key was configured.
@@ -1328,10 +1361,11 @@ without a policy naming it — telemetry was being kept forever.
    is now per-capability, so "text works, structured JSON is rejected" is
    visible under the service rather than hidden behind one verdict, and it names
    the version that answered when a spare did.
-4. If a provider fails on `model_unavailable`, run **Verify model pins** before
-   suspecting the vendor: the model may simply have been retired. The router has
-   already moved to the lane's next version and rested the failed one for a
-   day; **Clear cooldown** clears version rests along with the cooldowns.
+4. If a provider fails on `model_unavailable`, run **Check model names** (More)
+   before suspecting the vendor: the model may simply have been retired. The
+   router has already moved to the lane's next version and rested the failed one
+   for a day; a full pass of **Test** clears version rests along with the
+   cooldowns.
 5. If every capable provider is down, AI features return a safe error and the
    blog records `failed_generation` and retries on the next hourly run. No
    article is published with unverified content.
@@ -1342,12 +1376,12 @@ No test in this repository contacts a real AI or image provider. Adapters take
 an injected `fetchImpl`; tasks are mocked at the task boundary in feature tests.
 
 The two live pathways are deliberately separate, operator-invoked and outside
-CI: **Test** (`testAiProvider`) and **Verify model pins**
+CI: **Test** (`testAiProvider`) and **Check model names**
 (`diagnoseAiModelPins`). Both run server-side with the managed credential and
 neither returns, logs or echoes it. A test is written to the Log tab as a
-connection test marked `trigger: 'manual'` ("Connection test (manual)"), one
-attempt per probe; like the watcher's rows it is not a user task, so the
-watcher never counts it as an outage.
+connection test marked `trigger: 'manual'` (a *Connection test* from the *Test
+button*), one attempt per probe; like the watcher's rows it is not a user task,
+so the watcher never counts it as an outage.
 
 Two more run on a schedule, with or without a Telegram chat. The hourly watcher
 (`watchAiAndBlog`) sends one constant probe per lane through the router itself,
@@ -1495,7 +1529,7 @@ owner. **The feature is not fully live until they are.**
    Integrations creates it. A grant made secret by secret does not: a secret
    gets its own policy only once it exists. Anthropic Claude's is
    `SAFEHAUL_AI_ANTHROPIC_APIKEY`, created when its key is first saved. Save the
-   key, then run **Check credential access**; if either generation reports
+   key, then run **Check key access**; if either generation reports
    `permission_denied` for that secret, grant both accounts:
 
    ```bash
@@ -1562,7 +1596,7 @@ owner. **The feature is not fully live until they are.**
    Integrations:
    - **Test** on each configured provider (Services), reading the result for
      each kind of work under it rather than only the overall pass/fail.
-   - **Verify model pins**. A stale photo or text version leaves its lane at the
+   - **Check model names** (More). A stale photo or text version leaves its lane at the
      next model check (**Check versions now** runs one at once) unless
      auto-select is off; one for article writing, or an operator's override,
      needs a registry or config change, not a credential change.
