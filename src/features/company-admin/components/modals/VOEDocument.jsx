@@ -26,6 +26,13 @@ const PrintShieldCheck = glyphComponent(ShieldCheck);
 const PrintAlertCircle = glyphComponent(AlertCircle);
 
 /**
+ * A legacy time with no zone, read as the server's request PDF reads it: Cloud
+ * Functions run in UTC, so there it is a UTC time, and here too, whatever the
+ * viewer's zone (a browser would read it in its own).
+ */
+const asUtcTime = (text) => (/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text) ? `${text}Z` : text);
+
+/**
  * The day the applicant signed. The wizard stamps `signatureDate`, an ISO time,
  * and `signatureDay`, the signer's own calendar day (`Step9_Consent.jsx`), which
  * `signedDayOf` prints; an application from before `signatureDay` is dated by
@@ -44,7 +51,7 @@ function authorizationDate(applicant, signedAt) {
         return `${month}/${day}/${year}`;
     }
     const legacy = applicant['signature-date'];
-    if (legacy && !Number.isNaN(Date.parse(String(legacy)))) return formatNumericDate(String(legacy), { timeZone: 'UTC' });
+    if (legacy && !Number.isNaN(Date.parse(String(legacy)))) return formatNumericDate(asUtcTime(String(legacy).trim()), { timeZone: 'UTC' });
     return Number.isFinite(signedAt) ? formatNumericDate(signedAt, { timeZone: 'UTC' }) : 'Not signed';
 }
 

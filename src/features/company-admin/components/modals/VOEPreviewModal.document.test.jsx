@@ -297,6 +297,19 @@ describe('VOEPreviewModal signature rules', () => {
     expect(doc).toHaveTextContent('Application must be signed before transmission');
   });
 
+  it('reads a legacy signature time with no zone as the server does, in UTC, whatever the viewer\'s zone', () => {
+    // Cloud Functions run in UTC, so the request PDF reads a zoneless time as a
+    // UTC time; a viewer east of UTC must not see the day before.
+    const zone = process.env.TZ;
+    process.env.TZ = 'Europe/Moscow';
+    try {
+      renderModal({ applicant: { ...APPLICANT, 'signature-date': '2026-07-01T00:00:00' } });
+      expect(authorizationDate()).toHaveTextContent('07/01/2026');
+    } finally {
+      if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+    }
+  });
+
   it('dates the authorization from the signature, never from today', () => {
     // An older application, from the form builder's `signature-date`.
     renderModal();
