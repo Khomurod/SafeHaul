@@ -820,8 +820,9 @@ until a reply is recorded with the first key.
 | Versions | `claude-sonnet-5-5` first and `claude-haiku-5-5`, cheaper and faster, as its spare on every lane. The catalogue is `GET /v1/models?limit=1000`, and the daily check offers only Sonnet and Haiku versions from generation 5 on |
 
 Every request to it costs money, from prepaid credit: Test connection, the
-daily model check (at most ten small requests a day while it is enabled with a
-key) and every task that reaches it in the order.
+model check (at most ten small requests per run while it is enabled with a key:
+one run a day, plus at most one every 6 hours while a lane is failing) and every
+task that reaches it in the order.
 
 Not yet seen live: what an account whose credit has run out gets. Anthropic's
 error reference names 402 `billing_error` for billing, read here as a spent
