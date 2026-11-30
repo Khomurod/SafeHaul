@@ -656,8 +656,8 @@ no Username field (a stored `username` is left, unread). Company profile shows t
 plan (`planType`) as one line; there is no Plan section.
 
 **Super admin operations.** Dashboard, companies (features, SMS), features overview, users, unified driver DB,
-environment vault, AI Integrations (Jobs: each AI job's working service and order, edited in place; Services, Log, More), blog,
-website leads, health, releases, Maintenance (writes ask first). The console reads
+environment vault, AI Integrations (Jobs: each AI job's working service and order, edited in place; Services: each
+service's status, key, Use switch, Test, settings and models; Log, More), blog, website leads, health, releases, Maintenance (writes ask first). The console reads
 every company once and shares it for two minutes (names, Features, Create);
 a feature switch, a company created or edited, or a refresh after a change reads it
 again. View applications lists a company's applications 20 at a time with a server
@@ -1371,7 +1371,7 @@ deactivation): a switch shows or hides its menu entry and pages without a reload
   each claimed capability (throttled = untested) and logs as `manual`, never an
   outage; a full pass clears cooldowns. Health and cooldown are **per lane**
   (text / vision), each up to three versions, kept by `refreshAiModelLists`
-  (**Services → Model versions**); a code re-pin
+  (**Services → Models**); a code re-pin
   wins. One gone, off the plan or rate-limited rests; the next is tried while two
   slices remain. Document reads cap each attempt and skip a vendor's pause over
   5 s while another can serve. See [`docs/ai-platform.md`](./ai-platform.md).
