@@ -1749,6 +1749,10 @@ or a helper; stored values stay ISO). **On screens one style (К3)** through `fo
 Documents keep their own format, month first: the application PDF, the preserved record
 and the driver's Review step (MM/DD/YYYY, mirrored by the server), the VOE document
 (`formatNumericDate`: `03/07/2026`, a month `03/2026`), signing pages and certificates.
+Server texts do the same through `functions/shared/usDate.js` (UTC unless stated): the
+sealed PDF prints a date field as the signing room does (`formatSignerDate`; change both
+together) and COMPLETED AT as `11/28/2026, 3:04:05 PM UTC`; PEV emails and PDFs, the
+application PDF's 12-hour times, the Telegram watcher and blog source dates likewise.
 CSV exports keep machine format; date inputs are the device's own.
 
 Layering: the design system owns reusable appearance and interaction and must
