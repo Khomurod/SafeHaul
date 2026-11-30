@@ -17,6 +17,7 @@ import {
 } from '../services/blogPosts';
 import { useReauthGuard } from '../hooks/useReauthGuard';
 import { BlogRunLedger } from '../components/blog/BlogRunLedger';
+import { BlogImageSourcesCard } from '../components/blog/BlogImageSourcesCard';
 
 /**
  * Super Admin → Blog Posts.
@@ -34,6 +35,11 @@ import { BlogRunLedger } from '../components/blog/BlogRunLedger';
  * exact super-admin role, recent authentication, a shared confirmation dialog
  * naming the article, server-side authorization and a value-free audit record.
  * The post leaves the public site immediately.
+ *
+ * Below the articles and their publication runs, which answer one question
+ * between them, sits the one setting the blog has: the image sources its
+ * articles take pictures from, and their keys (`BlogImageSourcesCard`). Its key
+ * changes share this view's re-authentication prompt.
  *
  * Its `PageHeader` is level 2: the Super Admin masthead owns the single `<h1>`.
  */
@@ -225,7 +231,7 @@ export function BlogPostsView() {
                 level={2}
                 headingRef={headingRef}
                 title="Blog Posts"
-                description="Articles published automatically to SafeHaul News & Insights. Three articles publish each day, one per theme. Deleting one removes it from the site, the index, the feed and the sitemap immediately."
+                description="Articles published automatically to SafeHaul News & Insights. One article publishes each day, the themes taking turns. Deleting one removes it from the site, the index, the feed and the sitemap immediately."
                 count={loading || loadError ? undefined : posts.length}
                 countLabel={posts.length === 1 ? 'article' : 'articles'}
                 actions={(
@@ -279,6 +285,8 @@ export function BlogPostsView() {
                 retentionDays={runs?.retentionDays}
                 onRefresh={loadRuns}
             />
+
+            <BlogImageSourcesCard runGuarded={runGuarded} />
 
             {deleteTarget && (
                 <ConfirmDialog

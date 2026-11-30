@@ -193,23 +193,3 @@ export async function diagnoseAiCredentialAccess() {
         generations: [unwrap(gen2, 'v2'), unwrap(gen1, 'v1')],
     };
 }
-
-// --- Research & Media -----------------------------------------------------
-
-export async function listMediaProviders() {
-    const call = httpsCallable(functions, 'listMediaProviders');
-    const result = await call({});
-    return result.data;
-}
-
-export async function saveMediaCredential(providerId, field, value) {
-    const call = httpsCallable(functions, 'saveMediaCredential');
-    const result = await call({ providerId, field, value });
-    return result.data;
-}
-
-export async function deleteMediaCredential(providerId, field) {
-    const call = httpsCallable(functions, 'deleteMediaCredential');
-    const result = await call({ providerId, field });
-    return result.data;
-}

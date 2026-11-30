@@ -535,6 +535,16 @@ Article titles link to the live article. They pointed at `/news/undefined`,
 because `listBlogPosts` did not return `slug` while the contract-test fixture
 included one — a fixture asserting a field the server never sent.
 
+**Image sources**, the last card, is where the keys of
+[the image providers](#image-licensing) live: each source in the order an
+article tries it, whether it can be used, and its key, masked as `********` and
+never revealed. Add and Replace (`saveMediaCredential`) and Delete
+(`deleteMediaCredential`) need a recent sign-in, like article deletion, and are
+audited without the value; Delete asks for the source's name typed back, a
+guard in the dialog only (the callable takes no name). The list
+(`listMediaProviders`) is read once when the page opens and after a key changes.
+They are not AI providers, so AI Integrations does not show them.
+
 ## Testing
 
 The `functions/test/unit/blogPipeline.*.test.js` suites, `claimScope.test.js`

@@ -199,9 +199,9 @@ no request can name an arbitrary Secret Manager resource.
 | `listBlogRuns` | same | The publication run ledger: one row per slot per run, with the pipeline stage that refused. `blog_runs` is server-only in the rules, so this is the only read path. |
 | `deleteBlogPost` | same | Tombstones an article; it leaves every public surface immediately. |
 | `runBlogPublicationNow` | same | Runs the same idempotent pass the hourly schedule uses. |
-| `listMediaProviders` | [`AiIntegrationsView.jsx`](../src/features/super-admin/views/AiIntegrationsView.jsx) | Pexels / Unsplash / Openverse, masked. |
-| `saveMediaCredential` | same | Add or replace one media credential. |
-| `deleteMediaCredential` | same | Destroy every version. |
+| `listMediaProviders` | [`BlogImageSourcesCard.jsx`](../src/features/super-admin/components/blog/BlogImageSourcesCard.jsx) (Blog Posts → Image sources) | Pexels / Unsplash / Openverse, masked. |
+| `saveMediaCredential` | same | Add or replace one image source's key. |
+| `deleteMediaCredential` | same | Destroy every version; the typed name is checked in the dialog only. |
 
 See [`docs/ai-platform.md`](./ai-platform.md) and
 [`docs/news-and-insights.md`](./news-and-insights.md).

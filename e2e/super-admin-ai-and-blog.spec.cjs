@@ -13,9 +13,13 @@
 // drag and by keyboard, blog deletion and focus restoration) is proven by
 // `AiIntegrationsView.contract.test.jsx` and `BlogPostsView.contract.test.jsx`,
 // which can supply rows deterministically. Asserting it here would require a
-// backend this environment must never have.
+// backend this environment must never have. The one exception is the blog's
+// image sources, whose list is answered at the network edge
+// (`helpers/callables.cjs`), so their rows are seen at real widths, by axe and
+// from the keyboard; saving or deleting a key is still the contract tests' job.
 const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
+const { BLOG_IMAGE_SOURCES, serveCallables } = require('./helpers/callables.cjs');
 
 const SUPER_ADMIN_URL = '/super-admin?e2eAuth=super_admin';
 
@@ -77,10 +81,12 @@ test.describe('Super Admin AI Integrations', () => {
     }
   });
 
-  test('separates the Research & Media subsection', async ({ page }) => {
+  test('leaves the blog image sources to Blog Posts', async ({ page }) => {
     await openAi(page);
-    await expect(page.getByRole('heading', { name: 'Research & Media' })).toBeVisible();
-    await expect(page.getByText(/approved SafeHaul illustration rather than an unlicensed image/)).toBeVisible();
+    // The Providers tab is drawn: the section used to sit under this table.
+    await expect(page.getByRole('table', { name: 'AI provider configuration' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Research & Media' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Image sources' })).toHaveCount(0);
   });
 
   test('announces the load failure and offers a retry when the backend is unreachable', async ({ page }) => {
@@ -211,7 +217,7 @@ test.describe('Super Admin Blog Posts', () => {
 
   test('explains the publication cadence and what deletion does', async ({ page }) => {
     await openBlog(page);
-    await expect(page.getByText(/Three articles\s+publish each day/)).toBeVisible();
+    await expect(page.getByText(/One article\s+publishes each day/)).toBeVisible();
     await expect(page.getByText(/the feed and the sitemap immediately/)).toBeVisible();
   });
 
@@ -242,6 +248,66 @@ test.describe('Super Admin Blog Posts', () => {
     await expect(retry.first()).toBeVisible({ timeout: 60_000 });
     await retry.first().click();
     await expect(page.getByRole('heading', { name: 'Blog Posts', level: 2 })).toBeVisible();
+  });
+
+  test('holds the image sources, which say so when their list cannot load', async ({ page }) => {
+    await openBlog(page);
+    const sources = page.getByRole('region', { name: 'Image sources' });
+    await expect(sources.getByRole('heading', { name: 'Image sources', level: 3 })).toBeVisible();
+    await expect(sources.getByText(/approved SafeHaul illustration rather than an\s+unlicensed image/)).toBeVisible();
+    // Nothing answers here, so the card's own failure, with its own retry.
+    await expect(sources.getByRole('alert')).toContainText('could not be loaded', { timeout: 60_000 });
+    await expect(sources.getByRole('button', { name: /Try again/ })).toBeVisible();
+  });
+
+  test('lists each image source with its status and key controls @mobile', async ({ page }) => {
+    await serveCallables(page, { listMediaProviders: BLOG_IMAGE_SOURCES });
+    await openBlog(page);
+    const sources = page.getByRole('region', { name: 'Image sources' });
+    await expect(sources.getByRole('heading', { level: 4 })).toHaveText(['Pexels', 'Unsplash', 'Openverse']);
+    await expect(sources.getByText('Available', { exact: true })).toHaveCount(2);
+    await expect(sources.getByText('Not configured', { exact: true })).toHaveCount(1);
+    await expect(sources.getByRole('button', { name: 'Replace Pexels API key' })).toBeVisible();
+    await expect(sources.getByRole('button', { name: 'Delete Pexels API key' })).toBeVisible();
+    await expect(sources.getByRole('button', { name: 'Add Unsplash Access key' })).toBeVisible();
+    // A stored key is masked; there is no reveal for these keys.
+    await expect(sources.getByText('********', { exact: true })).toHaveCount(1);
+    await expect(sources.getByRole('button', { name: /reveal/i })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page, 'Blog Posts image sources');
+  });
+
+  test('opens a key\'s delete question from the keyboard and returns focus on Escape', async ({ page }) => {
+    await serveCallables(page, { listMediaProviders: BLOG_IMAGE_SOURCES });
+    await openBlog(page);
+    const remove = page.getByRole('button', { name: 'Delete Pexels API key' });
+    await remove.focus();
+    await page.keyboard.press('Enter');
+
+    const dialog = page.getByRole('dialog', { name: 'Delete the Pexels key?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Keep key' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(remove).toBeFocused();
+  });
+
+  for (const { width, height, label } of WIDTHS) {
+    test(`shows the image sources without horizontal overflow at ${label}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await serveCallables(page, { listMediaProviders: BLOG_IMAGE_SOURCES });
+      await openBlog(page);
+      await expect(page.getByRole('button', { name: 'Add Unsplash Access key' })).toBeVisible();
+      await expectNoHorizontalOverflow(page, `Blog Posts image sources @ ${label}`);
+    });
+  }
+
+  test('@a11y the page with its image sources listed has no serious or critical axe violations', async ({ page }) => {
+    await serveCallables(page, { listMediaProviders: BLOG_IMAGE_SOURCES });
+    await openBlog(page);
+    await expect(page.getByRole('button', { name: 'Delete Pexels API key' })).toBeVisible();
+    const results = await new AxeBuilder({ page }).analyze();
+    const blocking = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
+    expect(blocking.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
   });
 
   for (const { width, height, label } of WIDTHS) {

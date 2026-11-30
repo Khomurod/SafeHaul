@@ -14,16 +14,13 @@ import { useToast } from '@shared/components/feedback';
 
 import {
     deleteAiCredential,
-    deleteMediaCredential,
     describeAiError,
     isReauthCancelled,
     diagnoseAiCredentialAccess,
     diagnoseAiModelPins,
     listAiProviders,
-    listMediaProviders,
     revealAiCredential,
     saveAiCredential,
-    saveMediaCredential,
     setAiProviderEnabled,
     setAiProviderPriority,
     testAiProvider,
@@ -35,7 +32,6 @@ import { AiRoutingEligibility } from '../components/ai/AiRoutingEligibility';
 import { AiRoutingOrderCard } from '../components/ai/AiRoutingOrderCard';
 import { AiLogsPanel } from '../components/ai/AiLogsPanel';
 import { buildProviderColumns } from '../components/ai/aiProviderColumns';
-import { AiMediaProvidersSection } from '../components/ai/AiMediaProvidersSection';
 import { AiDiagnosticsCards } from '../components/ai/AiDiagnosticsCards';
 import { AiProvidersOverview } from '../components/ai/AiProvidersOverview';
 import { AiIntegrationsModals } from '../components/ai/AiIntegrationsModals';
@@ -44,8 +40,8 @@ import { AiIntegrationsModals } from '../components/ai/AiIntegrationsModals';
  * Super Admin → AI Integrations.
  *
  * One page listing every AI provider SafeHaul supports, in the order the router
- * actually tries them, plus the research and media providers the automated blog
- * uses for legally-licensed images.
+ * actually tries them. The blog's image sources are not AI providers; their
+ * keys are on Blog Posts.
  *
  * Security posture is inherited rather than re-invented: the same callables that
  * back this page enforce exact super-admin role, recent authentication for every
@@ -59,8 +55,8 @@ import { AiIntegrationsModals } from '../components/ai/AiIntegrationsModals';
  * This file is deliberately the screen's orchestration and no more: the
  * state, the handlers, and the layout. What each region renders lives beside
  * it in `../components/ai/` — the provider table's columns, the overview, the
- * Research & Media section, the diagnostics cards and the three dialogs — each
- * taking exactly the state and handlers it always used, as props.
+ * diagnostics cards and the three dialogs — each taking exactly the state and
+ * handlers it always used, as props.
  *
  * Recent AI activity has one place, the Logs tab. `listAiProviders` still
  * returns `telemetry`, so a site still serving an earlier release of this
@@ -80,7 +76,6 @@ export function AiIntegrationsView() {
 
     const [providers, setProviders] = useState([]);
     const [routing, setRouting] = useState(null);
-    const [mediaProviders, setMediaProviders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(null);
 
@@ -105,15 +100,9 @@ export function AiIntegrationsView() {
         setLoading(true);
         setLoadError(null);
         try {
-            const [ai, media] = await Promise.all([
-                listAiProviders(),
-                // The media list is secondary: a failure there must not blank
-                // the AI provider table, which is the point of the page.
-                listMediaProviders().catch(() => ({ providers: [] })),
-            ]);
+            const ai = await listAiProviders();
             setProviders(ai.providers || []);
             setRouting(ai.routing || null);
-            setMediaProviders(media.providers || []);
         } catch (error) {
             setLoadError(describeAiError(error, 'The AI provider list could not be loaded.'));
         } finally {
@@ -191,10 +180,8 @@ export function AiIntegrationsView() {
     }, [load, runGuarded, showError, showSuccess]);
 
     const handleSaveCredential = useCallback(async (value) => {
-        const { provider, field, mode, kind } = credentialModal;
-        await runGuarded(() => (kind === 'media'
-            ? saveMediaCredential(provider.id, field.name, value)
-            : saveAiCredential(provider.id, field.name, value)));
+        const { provider, field, mode } = credentialModal;
+        await runGuarded(() => saveAiCredential(provider.id, field.name, value));
         setCredentialModal(null);
         showSuccess(`${provider.displayName} ${field.label.toLowerCase()} ${mode === 'add' ? 'added' : 'replaced'}.`);
         await load();
@@ -204,10 +191,8 @@ export function AiIntegrationsView() {
         setDeleting(true);
         setDeleteError(null);
         try {
-            const { provider, field, kind } = deleteTarget;
-            await runGuarded(() => (kind === 'media'
-                ? deleteMediaCredential(provider.id, field.name)
-                : deleteAiCredential(provider.id, field.name, confirmation)));
+            const { provider, field } = deleteTarget;
+            await runGuarded(() => deleteAiCredential(provider.id, field.name, confirmation));
             setDeleteTarget(null);
             showSuccess(`${provider.displayName} ${field.label.toLowerCase()} deleted.`);
             await load();
@@ -386,13 +371,6 @@ export function AiIntegrationsView() {
                 isLoading={loading}
                 loadingLabel="Loading AI providers"
                 empty={{ title: 'No AI providers are registered.' }}
-            />
-
-            <AiMediaProvidersSection
-                mediaProviders={mediaProviders}
-                setCredentialModal={setCredentialModal}
-                setDeleteTarget={setDeleteTarget}
-                setDeleteError={setDeleteError}
             />
 
             <AiDiagnosticsCards

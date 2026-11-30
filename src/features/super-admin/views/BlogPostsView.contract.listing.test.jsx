@@ -63,7 +63,7 @@ describe('listing', () => {
 
     it('explains the publication cadence and what deletion does', async () => {
         await renderView();
-        expect(screen.getByText(/Three articles\s+publish each day, one per theme/)).toBeTruthy();
+        expect(screen.getByText(/One article\s+publishes each day, the themes taking turns/)).toBeTruthy();
         expect(screen.getByText(/the feed and the sitemap immediately/)).toBeTruthy();
     });
 
