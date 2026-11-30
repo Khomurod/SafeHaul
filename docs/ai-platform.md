@@ -148,7 +148,7 @@ effect was that CDL and E-Doc multi-page work fell to Gemini alone, behind a
 20-request free-tier cap, with eight other providers configured and unable to
 help — which is what "AI is unreliable" looked like from a driver's seat.
 
-**`diagnoseAiModelPins`** (Super Admin → AI Integrations → *Verify model pins*)
+**`diagnoseAiModelPins`** (Super Admin → AI Integrations → More → *Verify model pins*)
 is the standing guard: it asks each configured vendor's catalogue endpoint,
 server-side with the managed credential, whether the pinned names — every
 version in each lane's list, spares included — still resolve.
@@ -371,7 +371,7 @@ and none started after 400 s; providers run in parallel. A lease in
 `ai_routing_config/modelCheck` keeps runs from overlapping, and
 `autoSelect: false` there makes the check report without changing anything.
 
-Super Admin → AI Integrations → **Model versions** (`ai/callables/versions.js`)
+Super Admin → AI Integrations → Services → **Model versions** (`ai/callables/versions.js`)
 shows, per provider, the versions each lane uses now (what `resolveModels`
 returns, not what a check last wrote), each one's last result, and the last
 check's time and reason. A saved key the runtime cannot read shows as
@@ -435,7 +435,7 @@ an operator moves it; no re-save is needed for it to be tried.
 
 Since 2026-08-08 that list is the default rather than necessarily the effective
 order. A Super Admin can reorder providers from **Super Admin → AI
-Integrations**, and the chosen order is stored in the server-only Firestore
+Integrations → Jobs → Default order**, and the chosen order is stored in the server-only Firestore
 document `ai_routing_config/order` as a single `providerIds` array — one
 document, so a reorder is one atomic write rather than one per provider.
 
@@ -466,8 +466,10 @@ one would shrink the routing order without telling the operator.
 `listAiProviders` returns the effective order alongside the rows (`rank` per
 provider, plus a `routing.lanes` summary from the router's own
 `describeRouting`), so the console can say *why* an enabled provider is being
-skipped for a given kind of task rather than only showing a number. The lanes
-walk the default order; each job's order is in `routing.jobs` (below).
+skipped for a given kind of task rather than only showing a number: the Jobs tab
+reads a job's lane (photos or text) to say whether each service in its order can
+answer it now. The lanes walk the default order; each job's order is in
+`routing.jobs` (below).
 
 ### A job can have its own order
 
@@ -532,7 +534,7 @@ router and the console use):
 Test connection, the model check and **Verify model pins** target providers
 directly, and the hourly watcher's probes (`health_check`) walk the default
 order. So **a job whose listed providers all fail is not caught by the watcher's
-probe**: its failures show in the Logs tab, and in an alert's count of users'
+probe**: its failures show in the Log tab, and in an alert's count of users'
 failures only when a probe fails too.
 
 **Changing it** goes through `setAiJobProviderOrder({ jobId, providerIds })`;
@@ -556,10 +558,11 @@ returns `{ jobId, ownOrder, effectiveOrder, saved }`.
 order may list), `maxPagesProviderIds` (of which it must hold one), `ownOrder`
 (`null` when it has none) and `effectiveOrder` (the walk the job's tasks take;
 each still skips a provider it cannot use). Every field it returned before is
-unchanged. No screen uses these yet; the AI Integrations redesign will. A screen
-that does not read `routing.jobs` describes the default order only (its lanes,
-and its note that the order applies to every task), so a job's own order is
-best set from a screen that shows it.
+unchanged. AI Integrations → **Jobs** reads them (see
+[Super Admin operation](#super-admin-operation)). The older screen that
+Production serves until a release does not: it describes the default order only
+(its lanes, and its note that the order applies to every task), so a job's own
+order is best set from the Jobs tab.
 
 Telemetry is unchanged: each transaction already records its `taskType`, which
 names its job.
@@ -980,7 +983,7 @@ instead — which is what the diagnostic below is for.
 
 ### The credential-access diagnostic
 
-Super Admin → AI Integrations → **Check credential access** answers, per provider
+Super Admin → AI Integrations → More → **Check credential access** answers, per provider
 secret: does it exist, can *this runtime* read it, and if not, why —
 `permission_denied`, `unauthenticated`, `resource_exhausted` or `unavailable`,
 mapped from the gRPC status rather than guessed from a message. It also reports
@@ -1080,13 +1083,51 @@ knowledge package, and never driver, applicant, employee or company-private data
 
 ## Super Admin operation
 
-**Super Admin → AI Integrations** lists every provider in fallback order
-with status, capabilities, masked credentials, resolved models, per-lane health,
-last test — including the stored per-capability results, so a reload no longer
-reduces them to a bare *Failed* — cooldown state and actions. The blog's image
-sources (Pexels, Unsplash, Openverse) are not AI providers: their keys are
-managed in **Super Admin → Blog Posts → Image sources**, under the same guards
+**Super Admin → AI Integrations** says which AI service does each job, and in
+what order, in four tabs. The screen calls a provider a *service*. It reads
+`listAiProviders` once when it opens and again only after a change is saved or
+on **Try again**; nothing polls. Until the list arrives the Jobs tab shows its
+shape in grey, and a list that cannot be read is said to be so, with Try again,
+never as empty or as zeros.
+
+- **Jobs** (first). A notice says whether every job has a working service, or
+  names those that have none; its second line names a service in some job's
+  order that rests or whose key cannot be read. **Default order** shows the
+  services with a key, in order (the rest are skipped anyway), and its editor
+  only reorders them: Save sends `setAiProviderPriority` the list of ids it has
+  always taken, the reordered ones first and every other service after, where
+  it was. Then one card per job of `routing.jobs`, with what it needs, whether
+  it follows its own order or the default one, which service answers first
+  (from the job's lane in `routing.lanes`, so the screen and the router agree),
+  and the services it tries, in order. **Change order** opens the job's editor
+  in place: *Use the default order* (Save sends `providerIds: null`) or *Give
+  this job its own order*, which starts from the services the default order
+  tries for it and can be reordered, shortened and added to from the services
+  that can do the job and have a key; the services that cannot are named. Only
+  the services listed are tried for that job. An empty list, or a photo job's
+  list with no service that reads five pages at once, is refused before it is
+  sent; anything the server refuses is shown in place, in its own words. One
+  editor is open at a time: opening another while one holds a change asks
+  first, a draft survives a look at another tab, and closing or reloading the
+  browser tab with a change asks first. Every save goes through the recent
+  sign-in guard; focus returns to the button that opened the editor.
+- **Services** lists every provider in the default order with status,
+  capabilities, masked credentials, resolved models, per-lane health, last test
+  — including the stored per-capability results, so a reload no longer reduces
+  them to a bare *Failed* — cooldown state and actions, how keys are handled,
+  and **Model versions**.
+- **Log** is every AI transaction ([Telemetry](#telemetry-and-the-log-tab)).
+- **More** holds **Verify model pins**, **Check credential access**, and the
+  note that the blog's image sources are on Blog Posts.
+
+The selected tab is not in the address: the panel's addresses name its screens,
+not their tabs. The blog's image sources (Pexels, Unsplash, Openverse) are not
+AI providers: their keys are managed in **Super Admin → Blog Posts → Image
+sources**, under the same guards
 ([`news-and-insights.md`](./news-and-insights.md#super-admin-operation)).
+
+Production serves the older one-page screen until a release: it shows and saves
+the default order only, and keeps every job's own order (both saves merge).
 
 **Check credential access** is the first thing to reach for when a provider
 reports a credential problem: it names the runtime service account in use and,
@@ -1144,7 +1185,7 @@ and close the gap in `priority`. Stored data naming it is then skipped, not an
 error (see [GitHub Models was removed](#github-models-was-removed)); its Secret
 Manager secret is left for the owner to delete.
 
-## Telemetry and the Logs tab
+## Telemetry and the Log tab
 
 ### One document per transaction
 
@@ -1173,7 +1214,7 @@ Each attempt records `providerId`, `model`, `attemptNumber`, `status`
 `outputTokens`, and `nextProviderId` — enough to say why fallback happened and
 where it went.
 
-**Super Admin → AI Integrations → Logs** renders this: one row per transaction,
+**Super Admin → AI Integrations → Log** renders this: one row per transaction,
 narrowed by feature (All / CDL / E-Docs / Articles / Connection tests), "Errors
 only", free text, and behind Filters the provider and dates. Activating a row
 opens the timeline:
@@ -1242,9 +1283,9 @@ without a policy naming it — telemetry was being kept forever.
 
 ## Emergency disable
 
-- **One provider:** AI Integrations → **Disable**. The router skips it
+- **One provider:** AI Integrations → Services → **Disable**. The router skips it
   immediately; no deploy needed.
-- **One provider's credential:** AI Integrations → **Delete**. Destroys every
+- **One provider's credential:** AI Integrations → Services → **Delete**. Destroys every
   version and marks the provider unconfigured.
 - **All AI:** disable every provider. Every AI task then returns
   `not_configured`, which the CDL and E-Doc callables surface as
@@ -1256,8 +1297,8 @@ without a policy naming it — telemetry was being kept forever.
 
 ## Provider outage recovery
 
-1. AI Integrations shows the affected provider `Degraded` or in cooldown, and
-   the recent-activity panel shows the failure category.
+1. AI Integrations shows the affected provider `Degraded` or in cooldown on
+   Services, as resting on Jobs, and the Log tab shows the failure category.
 2. The router has already been failing over. If a *later* provider is serving
    traffic, nothing is broken.
 3. When the vendor recovers, use **Test connection**. A pass clears the cooldown
@@ -1282,7 +1323,7 @@ an injected `fetchImpl`; tasks are mocked at the task boundary in feature tests.
 The two live pathways are deliberately separate, operator-invoked and outside
 CI: **Test connection** (`testAiProvider`) and **Verify model pins**
 (`diagnoseAiModelPins`). Both run server-side with the managed credential and
-neither returns, logs or echoes it. A test is written to the Logs tab as a
+neither returns, logs or echoes it. A test is written to the Log tab as a
 connection test marked `trigger: 'manual'` ("Connection test (manual)"), one
 attempt per probe; like the watcher's rows it is not a user task, so the
 watcher never counts it as an outage.
@@ -1422,10 +1463,10 @@ owner. **The feature is not fully live until they are.**
 
    A missing `secretAccessor` no longer takes AI down wholesale — the router
    records `credential_error` against that provider and continues — but the
-   affected provider is unusable until it is granted. The routing panel in AI
-   Integrations names the reason per provider, and **Check credential access**
-   reports it per secret, per generation, alongside the service account actually
-   in use. Run that before reaching for `gcloud`: it answers the same question
+   affected provider is unusable until it is granted. AI Integrations names the
+   reason per provider (Services; on Jobs, "Key can't be read"), and **Check
+   credential access** (More) reports it per secret, per generation, alongside
+   the service account actually in use. Run that before reaching for `gcloud`: it answers the same question
    from inside the runtime that is actually failing.
 
    **A new provider's secret.** A grant on the project, or on a condition
@@ -1507,8 +1548,8 @@ owner. **The feature is not fully live until they are.**
 
    Then from Super Admin → Blog Posts, the **manual publication check**
    (`runBlogPublicationNow`). It shares `publishDueSlots` with the schedule, so
-   it cannot double-publish. The per-slot `detail` is now shown, and the Logs
-   tab carries the full provider trail for that run.
+   it cannot double-publish. The per-slot `detail` is now shown, and AI
+   Integrations' Log tab carries the full provider trail for that run.
 
 ## Related files
 

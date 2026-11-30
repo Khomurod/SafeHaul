@@ -655,8 +655,8 @@ is no Settings → My profile (an old `?section=personal` address opens Profile)
 no Username field (a stored `username` is left, unread). Company profile shows the
 plan (`planType`) as one line; there is no Plan section.
 
-**Super admin operations.** Dashboard, companies (features, SMS), features
-overview, users, unified driver DB, environment vault, AI providers, blog,
+**Super admin operations.** Dashboard, companies (features, SMS), features overview, users, unified driver DB,
+environment vault, AI Integrations (Jobs: each AI job's working service and order, edited in place; Services, Log, More), blog,
 website leads, health, releases, Maintenance (writes ask first). The console reads
 every company once and shares it for two minutes (names, Features, Create);
 a feature switch, a company created or edited, or a refresh after a change reads it
@@ -1367,25 +1367,25 @@ deactivation): a switch shows or hides its menu entry and pages without a reload
   `functions/ai/` (task interface → capability-aware router → provider adapter →
   schema-validated response); `npm run check:ai-boundary` fails CI otherwise.
   Each request logs a transaction id and a per-provider timeline in
-  `ai_telemetry` (Super Admin → AI Integrations → **Logs**). **Test** probes
+  `ai_telemetry` (Super Admin → AI Integrations → **Log**). **Test** probes
   each claimed capability (throttled = untested) and logs as `manual`, never an
   outage; a full pass clears cooldowns. Health and cooldown are **per lane**
   (text / vision), each up to three versions, kept by `refreshAiModelLists`
-  (**Model versions**); a code re-pin
+  (**Services → Model versions**); a code re-pin
   wins. One gone, off the plan or rate-limited rests; the next is tried while two
   slices remain. Document reads cap each attempt and skip a vendor's pause over
   5 s while another can serve. See [`docs/ai-platform.md`](./ai-platform.md).
 - **Providers are tried in a default order, or a job's own.** Five jobs (licence
   photo, reports, company documents, E-Doc fields, blog;
-  `functions/ai/registry/jobs.js`) use the default order unless one has its own
-  (`setAiJobProviderOrder`, no screen yet): then only the providers it lists. Both
-  live in `ai_routing_config/order` and both saves merge, so the Production screen
-  keeps job orders. Health checks use the default.
+  `functions/ai/registry/jobs.js`) use the default order unless one has its own (AI
+  Integrations → **Jobs**, `setAiJobProviderOrder`): then only the providers it lists. Both
+  live in `ai_routing_config/order` and both saves merge, so the Production screen (default
+  order only) keeps job orders. Health checks use the default.
 - **Credential access differs by function generation; grant both.** 1st- and
   2nd-generation functions default to *different* runtime service accounts (App
   Engine and Compute Engine), so `roles/secretmanager.secretAccessor` is needed
   on both or one AI entry point reads a credential the other cannot. Super Admin
-  → AI Integrations → **Check credential access** asks both, names the account
+  → AI Integrations → More → **Check credential access** asks both, names the account
   in use, and reports a missing secret apart from an unreadable one.
 - **SMS settings are one rule** (`integrations/controllers/config/smsSettingsAccess.js`,
   owner decision К1): saving and verifying the provider, adding, removing, testing and
@@ -2056,7 +2056,7 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   diagnostic, connection tests, model-pin verification and manual publication
   check need a deployed environment's credentials; a green run proves none.
 - **The hourly AI watcher probes the default order only**: a job whose own
-  providers all fail raises no alert; its failures show in AI Integrations → Logs.
+  providers all fail raises no alert; its failures show in AI Integrations → Log.
 - **Known dependency advisories.** `npm audit` (root and `functions/`) gives the
   live list; a few wait on a major or upstream. `.github/dependabot.yml` raises
   weekly grouped PRs (root, `functions/`, Actions; majors apart) with a
