@@ -15,6 +15,11 @@ describe('ApplicantDetailsCard', () => {
         expect(screen.getByText('Feb 2020 to Nov 2024')).toBeInTheDocument();
     });
 
+    it('says N/A for a reported date the request does not carry', () => {
+        render(<ApplicantDetailsCard verificationData={{ applicantName: 'Pat Example', employmentStartDate: '2020-02' }} />);
+        expect(screen.getByText('Feb 2020 to N/A')).toBeInTheDocument();
+    });
+
     it('says N/A when the request carries no deadline', () => {
         render(<ApplicantDetailsCard verificationData={{ applicantName: 'Pat Example' }} />);
         expect(screen.getByText('N/A')).toBeInTheDocument();

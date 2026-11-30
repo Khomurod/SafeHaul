@@ -7,7 +7,7 @@ import { formatDate, formatStoredDate } from '@shared/utils/helpers';
  * fields and regulatory copy are unchanged.
  */
 export function ApplicantDetailsCard({ verificationData }) {
-    const reportedDates = `${formatStoredDate(verificationData?.employmentStartDate)} to ${formatStoredDate(verificationData?.employmentEndDate)}`;
+    const reportedDates = `${formatStoredDate(verificationData?.employmentStartDate) || 'N/A'} to ${formatStoredDate(verificationData?.employmentEndDate) || 'N/A'}`;
     const deadline = verificationData?.expiresAt
         ? formatDate(new Date(verificationData.expiresAt))
         : 'N/A';
