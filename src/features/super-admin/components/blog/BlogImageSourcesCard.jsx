@@ -54,18 +54,28 @@ export function BlogImageSourcesCard({ runGuarded }) {
     /** The key whose Delete went with the reload; its button takes focus if nothing has it. */
     const focusAfterReload = useRef(null);
 
+    /**
+     * The newest list request. A save's reload and a delete's reload can overlap,
+     * and the older one may answer last: its rows, error and loading state are
+     * then dropped, so it cannot bring back a key that was just deleted.
+     */
+    const latestLoad = useRef(0);
+
     const load = useCallback(async () => {
+        const request = ++latestLoad.current;
         setLoading(true);
         setLoadError(null);
         try {
             const result = await listMediaProviders();
+            if (request !== latestLoad.current) return true;
             setSources(result.providers || []);
             return true;
         } catch (error) {
+            if (request !== latestLoad.current) return false;
             setLoadError(describeImageSourceError(error, 'The image sources could not be loaded.'));
             return false;
         } finally {
-            setLoading(false);
+            if (request === latestLoad.current) setLoading(false);
         }
     }, []);
 
