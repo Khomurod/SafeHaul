@@ -244,7 +244,7 @@ describe('application PDF — agreements and signatures', () => {
     it('records each agreement\'s own acceptance evidence', async () => {
         const { text } = await render();
         expect(text).toMatch(/Origin IP: 203\.0\.113\.42/);
-        expect(text).toMatch(/Accepted: July 14, 2026 at 15:22 UTC/);
+        expect(text).toMatch(/Accepted: July 14, 2026 at 3:22 PM UTC/);
     });
 });
 

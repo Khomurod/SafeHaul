@@ -10,6 +10,7 @@
 // callers.
 
 const { maskSsn } = require('../maskSsn');
+const { formatUsTime } = require('../usDate');
 
 /** Printed where a presented question was left blank. */
 const NOT_PROVIDED = 'Not provided';
@@ -24,7 +25,7 @@ function clean(value) {
     return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-/** ISO instant → "March 14, 2026 at 09:07 UTC". Times are stated in UTC. */
+/** ISO instant → "March 14, 2026 at 9:07 AM UTC". Times are stated in UTC, on a 12-hour clock. */
 function formatInstant(iso) {
     const raw = clean(iso);
     if (!raw) return null;
@@ -32,9 +33,8 @@ function formatInstant(iso) {
     if (Number.isNaN(date.getTime())) return raw;
     const months = ['January', 'February', 'March', 'April', 'May', 'June',
         'July', 'August', 'September', 'October', 'November', 'December'];
-    const hh = String(date.getUTCHours()).padStart(2, '0');
-    const mm = String(date.getUTCMinutes()).padStart(2, '0');
-    return `${months[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()} at ${hh}:${mm} UTC`;
+    const time = formatUsTime(date, { zone: true });
+    return `${months[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()} at ${time}`;
 }
 
 /** ISO instant → "March 14, 2026". */
