@@ -41,11 +41,18 @@ function partsOf(date, timeZone, options) {
     return parts;
 }
 
-/** The instant a Date, Timestamp (or anything with its `toDate`) or epoch milliseconds holds, or null. */
+/**
+ * The instant a Date, Timestamp (or anything with its `toDate`) or epoch
+ * milliseconds holds, or null, also for a number past the range a Date can hold
+ * (`1e20`): formatting that would throw, and one stored value must never stop a
+ * caller that formats many, such as the daily PEV reminders.
+ */
 function instantOf(value) {
     let millis = typeof value === 'number' ? value : millisOf(value);
     if (millis === null && typeof value?.toDate === 'function') millis = millisOf(value.toDate());
-    return Number.isFinite(millis) ? new Date(millis) : null;
+    if (!Number.isFinite(millis)) return null;
+    const at = new Date(millis);
+    return Number.isNaN(at.getTime()) ? null : at;
 }
 
 /**

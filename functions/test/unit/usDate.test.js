@@ -41,6 +41,16 @@ describe('formatUsDate', () => {
             expect(formatUsDate(value)).toBe('');
         }
     });
+
+    it('gives nothing, and never throws, for a number past the range a Date can hold', () => {
+        // A stored employment date of 1e20 once threw here and would have stopped
+        // the daily PEV reminders for every company.
+        for (const value of [1e20, -1e20, Number.MAX_VALUE]) {
+            expect(formatUsDate(value)).toBe('');
+            expect(formatUsTime(value)).toBe('');
+            expect(formatUsDateTime(value)).toBe('');
+        }
+    });
 });
 
 describe('formatUsTime', () => {
