@@ -54,7 +54,7 @@ SafeHaul can issue is fixed in `functions/ai/tasks/` at deploy time.
 
 | Path | Responsibility |
 | --- | --- |
-| `functions/ai/registry/` | The frozen provider table and the capability vocabulary. The only authority on which vendors exist. |
+| `functions/ai/registry/` | The frozen provider table, the capability vocabulary, and the jobs an operator orders providers for (`jobs.js`). The only authority on which vendors exist. |
 | `functions/ai/providers/` | One adapter per vendor. **The only place** permitted to know a wire format, base URL, auth header or response envelope. |
 | `functions/ai/router/` | Eligibility, ordering, fallback, deadlines, error taxonomy. |
 | `functions/ai/credentials/` | Secret Manager access and the non-secret provider config document. |
@@ -466,12 +466,111 @@ one would shrink the routing order without telling the operator.
 `listAiProviders` returns the effective order alongside the rows (`rank` per
 provider, plus a `routing.lanes` summary from the router's own
 `describeRouting`), so the console can say *why* an enabled provider is being
-skipped for a given kind of task rather than only showing a number.
+skipped for a given kind of task rather than only showing a number. The lanes
+walk the default order; each job's order is in `routing.jobs` (below).
+
+### A job can have its own order
+
+The order can also be set per **job**, so licence photos can go to one provider
+first while daily articles go to another. A job is a fixed set of task types
+(`functions/ai/registry/jobs.js`), and every task type except `health_check`
+belongs to exactly one:
+
+| Job | Label | Task types | Needs | Pages at once |
+| --- | --- | --- | --- | --- |
+| `licence_photo` | Read a driver's licence photo | `cdl_extraction` | photos | up to 5 |
+| `reports` | Import PSP and MVR reports | `psp_report_extraction`, `mvr_extraction` | photos | up to 5 |
+| `company_documents` | Read company documents | `application_document_extraction`, `medical_card_extraction` | photos | up to 5 |
+| `edoc_fields` | Place fields in E-Docs | `edoc_field_placement` | photos | up to 5 |
+| `blog` | Write daily blog articles | `article_generation`, `article_fact_check`, `capability_claim_check`, `topic_selection` | text | — |
+
+The job follows the task type, not the screen that asked: a licence, PSP report
+or MVR that a carrier sends as photos is read by the licence or report task, so
+it follows `licence_photo` or `reports`, and `company_documents` covers the
+carrier's text reading and medical cards. `capability_claim_check` and
+`topic_selection` have no call site today.
+
+What a job needs is every capability its task types ask for on their smallest
+request (`TASK_NEEDS`, pinned by `aiJobs.test.js` to what the task modules
+actually send): image understanding and structured JSON for a photo job (plus
+text and long context for `company_documents`, whose text reading is in it), and
+article writing, text, structured JSON and long context for the blog, which
+Cloudflare lacks today. Every photo caller takes up to five pages in one request
+(`PHOTO_JOB_MAX_PAGES`, pinned to the callers' own limits), so a photo job's own
+order must also hold a provider that reads five at once: Gemini, Mistral or
+OpenRouter today. Groq (three at once) and Hugging Face (one) may stand beside
+one; the router skips them for a longer request, as it always has.
+
+**Storage.** The same server-only document gains an optional map
+`byJob: { <jobId>: [providerId, …] }`. Both writes merge and touch only their own
+fields: `setAiProviderPriority` writes `providerIds`, and `setAiJobProviderOrder`
+writes `byJob.<jobId>` as a nested map (Firestore's `set` stores a dotted key as
+one field name, it does not read it as a path). So the Production screen, which
+saves only the default order, keeps every job's order, and a job's save keeps the
+default order and every other job's.
+
+**What it does** (`orderProvidersForJob` in `router/order.js`, the one rule the
+router and the console use):
+
+- a job **without** its own order walks the default order, exactly as before;
+- a job **with** its own order is tried with **only** the providers it lists, in
+  that order: a provider left out of the licence-photo list is not sent a
+  licence photo. When every listed provider is off, unconfigured or resting, the
+  task fails with the answer it gives today when no provider can serve it; it
+  does not fall back to an unlisted one. The one exception is a routing document
+  the router cannot read: then every task walks the registry order, because an
+  unreadable preference must not stop AI, as for the default order;
+- ids not in the registry are ignored and a repeated id keeps its first place.
+  An own order that is missing, empty or malformed, names no current provider,
+  or no longer covers the job (none of its providers can do every task and read
+  the job's largest request: a release changed a provider, or the document was
+  edited by hand) means the default order. The document is read once per task,
+  the read cannot throw, and the router never gets an empty chain;
+- eligibility (enabled, credentials, capability, image count, cooldown, model)
+  still applies after ordering, unchanged.
+
+Test connection, the model check and **Verify model pins** target providers
+directly, and the hourly watcher's probes (`health_check`) walk the default
+order. So **a job whose listed providers all fail is not caught by the watcher's
+probe**: its failures show in the Logs tab, and in an alert's count of users'
+failures only when a probe fails too.
+
+**Changing it** goes through `setAiJobProviderOrder({ jobId, providerIds })`;
+`providerIds: null` returns the job to the default order. It has the default
+order's guards (exact Super Admin, a sign-in within 15 minutes, the mutate
+budget), validates the whole list before anything is written, and answers
+`invalid-argument` for an unknown job, a value that is not a list, an empty list
+(send `null` instead), more ids than providers, an unknown or repeated id, a
+provider that cannot do the job, which the message names ("Cerebras cannot do
+"Read a driver's licence photo": it does not offer image understanding."), or a
+list in which no provider reads the job's largest request, which names those
+that do. It
+reads the document before writing, so an unreadable one fails the save with
+nothing written. The audit record says `setting: routing-order:<jobId>` with
+`entryCount` and `providerOrder`, and `reason: default-order` for a clear. It
+returns `{ jobId, ownOrder, effectiveOrder, saved }`.
+
+**Reading it:** `listAiProviders` adds `routing.jobs`, one entry per job: `id`,
+`label`, `description`, `taskTypes`, `needs` (`photos` or `text`),
+`capabilities`, `maxPages` (0 for the blog), `capableProviderIds` (what an own
+order may list), `maxPagesProviderIds` (of which it must hold one), `ownOrder`
+(`null` when it has none) and `effectiveOrder` (the walk the job's tasks take;
+each still skips a provider it cannot use). Every field it returned before is
+unchanged. No screen uses these yet; the AI Integrations redesign will. A screen
+that does not read `routing.jobs` describes the default order only (its lanes,
+and its note that the order applies to every task), so a job's own order is
+best set from a screen that shows it.
+
+Telemetry is unchanged: each transaction already records its `taskType`, which
+names its job.
+
+### Walking the order
 
 For each request the router determines the required capability, then walks the
-effective order, skipping any provider that is incapable, disabled,
-missing a credential, missing a required non-secret setting, in cooldown, or has
-no resolvable model. The first response that passes schema validation wins.
+effective order (the task's job's own, or the default), skipping any provider
+that is incapable, disabled, missing a credential, missing a required non-secret
+setting, in cooldown, or has no resolvable model. The first response that passes
+schema validation wins.
 
 **Fails over on** timeout, network failure, provider outage, quota exhausted,
 rate limit, unavailable model, malformed response, truncated output, a request
@@ -721,8 +820,9 @@ until a reply is recorded with the first key.
 | Versions | `claude-sonnet-5-5` first and `claude-haiku-5-5`, cheaper and faster, as its spare on every lane. The catalogue is `GET /v1/models?limit=1000`, and the daily check offers only Sonnet and Haiku versions from generation 5 on |
 
 Every request to it costs money, from prepaid credit: Test connection, the
-daily model check (at most ten small requests a day while it is enabled with a
-key) and every task that reaches it in the order.
+model check (at most ten small requests per run while it is enabled with a key:
+one run a day, plus at most one every 6 hours while a lane is failing) and every
+task that reaches it in the order.
 
 Not yet seen live: what an account whose credit has run out gets. Anthropic's
 error reference names 402 `billing_error` for billing, read here as a spent
@@ -1270,7 +1370,10 @@ retrying into the limit. "A test that did not finish is not a pass" still holds 
 
 | Suite | Covers |
 | --- | --- |
-| `functions/test/unit/aiRouter.*.test.js` | One file per topic: ordering and capability gating (`routing`), every fallback trigger, terminal categories, cooldown, no-loop and credential-read failure failing over (`fallback`), version switching and rests (`versions`, `versionRest`), infrastructure failures, images and deadlines (`resilience`), telemetry secrecy and transaction timelines (`observability`), parallel config reads (`reads`) |
+| `functions/test/unit/aiRouter.*.test.js` | One file per topic: ordering and capability gating (`routing`), each task walking its job's own order or the default one, the health check untouched (`jobOrder`), every fallback trigger, terminal categories, cooldown, no-loop and credential-read failure failing over (`fallback`), version switching and rests (`versions`, `versionRest`), infrastructure failures, images and deadlines (`resilience`), telemetry secrecy and transaction timelines (`observability`), parallel config reads (`reads`) |
+| `functions/test/unit/aiJobs.test.js` | The job table: every task type but the health check in exactly one job, each task type's needs read off what its module sends, which providers can do each job |
+| `functions/test/unit/aiRoutingOrder.test.js` | The stored orders: degrading to the registry order, a job's own order (only the listed providers), reading both in one read, and the two merged writes |
+| `functions/test/unit/aiJobOrder.callable.test.js` | `setAiJobProviderOrder`'s guards, validation and audit, the default and job saves never undoing each other, and `routing.jobs` in `listAiProviders` |
 | `functions/test/unit/aiTelemetry.test.js` | Transaction shape, attempt cap, the allowlist at both levels, vendor-code validation, and explicit refusal to record prompts, images, credentials or extracted fields |
 | `functions/test/unit/aiTelemetryIndexes.test.js` | Composite indexes read out of the real query chain, and the TTL policy |
 | `functions/test/unit/aiHealthCheck.*.test.js` | Capability probes, including failing correctly: schema rejected while text works, retired vision model, an image ignored, a rubber-stamped claim (`probes`); model pins and throttled diagnostics (`pins`); stored results, a provider put back in use, secrecy (`results`) |
@@ -1408,6 +1511,8 @@ owner. **The feature is not fully live until they are.**
 
 - [`functions/ai/registry/providers.js`](../functions/ai/registry/providers.js)
 - [`functions/ai/registry/modelVersions.js`](../functions/ai/registry/modelVersions.js)
+- [`functions/ai/registry/jobs.js`](../functions/ai/registry/jobs.js)
+- [`functions/ai/router/order.js`](../functions/ai/router/order.js)
 - [`functions/ai/router/router.js`](../functions/ai/router/router.js)
 - [`functions/ai/router/providerTurn.js`](../functions/ai/router/providerTurn.js)
 - [`scripts/check-ai-provider-boundary.mjs`](../scripts/check-ai-provider-boundary.mjs)
