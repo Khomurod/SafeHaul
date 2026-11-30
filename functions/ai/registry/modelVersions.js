@@ -164,6 +164,25 @@ const MODEL_VERSIONS = {
         [STRUCTURED_JSON]: ['openai/gpt-oss-120b:fastest'],
         [VISION]: ['meta-llama/Llama-4-Scout-17B-16E-Instruct'],
     },
+    /**
+     * Claude Sonnet 5.5 leads every lane, and Claude Haiku 5.5, Anthropic's
+     * cheaper and faster model, is its spare. Both read several images, answer
+     * in a JSON schema and take the request `../providers/anthropic.js` sends,
+     * by Anthropic's documentation.
+     *
+     * Not yet verified live: the provider was added without a key, and no test
+     * may call a vendor. Test connection, Verify model pins and the daily model
+     * check are the live checks once a key is saved.
+     */
+    anthropic: {
+        [TEXT]: ['claude-sonnet-5-5', 'claude-haiku-5-5'],
+        [ARTICLE_WRITING]: ['claude-sonnet-5-5', 'claude-haiku-5-5'],
+        [SUMMARIZATION]: ['claude-sonnet-5-5', 'claude-haiku-5-5'],
+        [CLASSIFICATION]: ['claude-sonnet-5-5', 'claude-haiku-5-5'],
+        [STRUCTURED_JSON]: ['claude-sonnet-5-5', 'claude-haiku-5-5'],
+        [VISION]: ['claude-sonnet-5-5', 'claude-haiku-5-5'],
+        [MULTI_IMAGE]: ['claude-sonnet-5-5', 'claude-haiku-5-5'],
+    },
 };
 
 module.exports = { MODEL_VERSIONS, MAX_VERSIONS_PER_LANE };

@@ -8,6 +8,7 @@ const { RESULT } = require('../../ai/tasks/modelVerification');
 const { requireProvider, builtInModels } = require('../../ai/registry/providers');
 const { CAPABILITIES } = require('../../ai/registry/capabilities');
 const { MODEL_VERSIONS } = require('../../ai/registry/modelVersions');
+const { candidatesFor } = require('../../ai/registry/modelCandidates');
 
 const results = (entries) => new Map(Object.entries(entries).map(([model, result]) => [model, { model, result }]));
 
@@ -171,5 +172,94 @@ describe('checkProvider', () => {
 
         expect(out.lanes.text).toMatchObject({ status: 'skipped', reason: 'operator', models: ['my-org/my-model'] });
         expect(verify.mock.calls.map(([call]) => call.lane)).not.toContain('text');
+    });
+});
+
+/**
+ * Anthropic's model list, and which Claude versions the check may pick. The
+ * list entries follow the example in Anthropic's Models API reference.
+ */
+describe('Anthropic', () => {
+    const anthropic = requireProvider('anthropic');
+    const model = (id, line, extra = {}) => ({
+        type: 'model',
+        id,
+        display_name: id,
+        line,
+        lifecycle: 'active',
+        capabilities: { image_input: { supported: true }, structured_outputs: { supported: true } },
+        ...extra,
+    });
+    const LISTED = [
+        model('claude-fable-5-2', 'fable'),
+        model('claude-opus-5-5', 'opus'),
+        model('claude-sonnet-5-5', 'sonnet'),
+        model('claude-haiku-5-5', 'haiku'),
+        model('claude-sonnet-5', 'sonnet'),
+        model('claude-opus-5', 'opus'),
+        model('claude-sonnet-4-6', 'sonnet'),
+        model('claude-haiku-4-5-20251001', 'haiku'),
+    ];
+    const catalogue = (data) => jest.fn(async () => ({
+        ok: true, status: 200, json: async () => ({ data, has_more: false }),
+    }));
+    const passAll = () => jest.fn(async ({ model: id }) => ({ model: id, result: RESULT.PASSED }));
+    const run = (deps) => checkProvider({
+        provider: anthropic, config: {}, credentials: { values: { apiKey: 'k' } }, deadlineAt: Date.now() + 60000,
+        deps: { sleep: async () => {}, ...deps },
+    });
+
+    it('reads every model in one page, with its key and API version headers', async () => {
+        const fetchImpl = catalogue(LISTED);
+        await run({ verify: passAll(), fetchImpl });
+
+        const [url, options] = fetchImpl.mock.calls[0];
+        expect(url).toBe('https://api.anthropic.com/v1/models?limit=1000');
+        expect(options.headers).toEqual({ 'x-api-key': 'k', 'anthropic-version': '2026-10-21' });
+    });
+
+    it('never tries Opus, Fable or an older generation, only a newer Sonnet or Haiku', async () => {
+        const verify = passAll();
+        const out = await run({ verify, fetchImpl: catalogue(LISTED) });
+
+        const tried = verify.mock.calls.map(([call]) => call.model);
+        for (const excluded of ['claude-fable-5-2', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-4-6', 'claude-haiku-4-5-20251001']) {
+            expect(tried).not.toContain(excluded);
+        }
+        // The one free place in each lane goes to Sonnet 5, after the versions already there.
+        expect(out.lanes.vision.models).toEqual(['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-sonnet-5']);
+        expect(out.lanes.text.models).toEqual(['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-sonnet-5']);
+    });
+
+    it('counts a deprecated version as listed, but never offers one', async () => {
+        const verify = passAll();
+        const deprecated = LISTED.map((entry) => (
+            ['claude-haiku-5-5', 'claude-sonnet-5'].includes(entry.id) ? { ...entry, lifecycle: 'deprecated' } : entry
+        ));
+        const out = await run({ verify, fetchImpl: catalogue(deprecated) });
+
+        // Still callable, so still tested and kept.
+        expect(out.lanes.vision.models).toEqual(['claude-sonnet-5-5', 'claude-haiku-5-5']);
+        expect(verify.mock.calls.map(([call]) => call.model)).not.toContain('claude-sonnet-5');
+    });
+
+    it('offers the newest Sonnet first, then the newest Haiku, by the line the catalogue states', () => {
+        const entries = [
+            { id: 'claude-haiku-6', line: 'haiku', vision: true },
+            { id: 'claude-sonnet-6', line: 'sonnet', vision: true },
+            { id: 'claude-sonnet-6-5', line: 'sonnet', vision: true },
+            { id: 'claude-sonnet-5', line: 'sonnet', vision: true },
+            // A name the catalogue places in another line is not a candidate.
+            { id: 'claude-sonnet-7', line: 'opus', vision: true },
+            // Nor a dated snapshot, which would otherwise read as version [6, 20260301].
+            { id: 'claude-sonnet-6-20260301', line: 'sonnet', vision: true },
+            // Reads no images: offered for text only.
+            { id: 'claude-haiku-6-5', line: 'haiku', vision: false },
+        ];
+
+        expect(candidatesFor('anthropic', 'vision', entries))
+            .toEqual(['claude-sonnet-6-5', 'claude-sonnet-6', 'claude-sonnet-5', 'claude-haiku-6']);
+        expect(candidatesFor('anthropic', 'text', entries, ['claude-sonnet-5']))
+            .toEqual(['claude-sonnet-6-5', 'claude-sonnet-6', 'claude-haiku-6-5', 'claude-haiku-6']);
     });
 });

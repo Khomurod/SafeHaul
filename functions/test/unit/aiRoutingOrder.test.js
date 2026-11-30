@@ -92,10 +92,23 @@ describe('orderProviders — degrading to the registry order', () => {
 
 describe('orderProviders — applying an order', () => {
     it('puts a fully-specified order in exactly that order', () => {
-        const wanted = ['mistral', 'gemini', 'groq', 'openrouter', 'huggingface',
+        const wanted = ['mistral', 'anthropic', 'gemini', 'groq', 'openrouter', 'huggingface',
             'cloudflare', 'cerebras', 'sambanova'];
 
         expect(ids(orderProviders(PROVIDERS, wanted))).toEqual(wanted);
+    });
+
+    it('puts Anthropic after the providers an order saved before it existed names', () => {
+        // Every order saved before Anthropic was added names the other eight
+        // and not Anthropic. It needs no re-save: Anthropic follows them, and an
+        // operator can then place it anywhere.
+        const savedBefore = ['mistral', 'gemini', 'groq', 'openrouter', 'huggingface',
+            'cloudflare', 'cerebras', 'sambanova'];
+
+        expect(ids(orderProviders(PROVIDERS, savedBefore))).toEqual([...savedBefore, 'anthropic']);
+        // A partial order: the providers it does not name keep the registry
+        // order, in which Anthropic is last.
+        expect(ids(orderProviders(PROVIDERS, ['huggingface'])).at(-1)).toBe('anthropic');
     });
 
     it('promotes a partial order and leaves the rest in registry order', () => {

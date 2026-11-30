@@ -106,6 +106,45 @@ const GEMINI_TRUNCATED_RESPONSE = Object.freeze({
     usage: { total_output_tokens: 0, total_thought_tokens: 13 },
 });
 
+/**
+ * Anthropic Messages API replies, in the shape of the examples in Anthropic's
+ * API reference (platform.claude.com/docs/en/api/messages, read 2026-11-30).
+ *
+ * NOT captured live, unlike the Gemini fixtures: the provider was added without
+ * a key, and nothing in this change may call a vendor. Replace them with a
+ * recorded reply, ids trimmed, once a key exists.
+ *
+ * A `thinking` block leads, as adaptive thinking's does by default: present,
+ * with the reasoning itself left out.
+ */
+const ANTHROPIC_TEXT_RESPONSE = Object.freeze({
+    id: 'msg_018gCsTGsXkYJVqYPxTgDHBU',
+    type: 'message',
+    role: 'assistant',
+    model: 'claude-sonnet-5-5',
+    content: [
+        { type: 'thinking', thinking: '', signature: 'EqQBCgIYAhIM1gbcDa9GJwZA2b3hGgxBdjrkzLoky3dl1pkiMOYds' },
+        { type: 'text', text: 'hello', citations: null },
+    ],
+    stop_reason: 'end_turn',
+    stop_sequence: null,
+    stop_details: null,
+    usage: { input_tokens: 30, output_tokens: 309 },
+});
+
+/** A safety classifier declined: HTTP 200, `stop_reason: "refusal"`, no answer. */
+const ANTHROPIC_REFUSAL_RESPONSE = Object.freeze({
+    id: 'msg_01234',
+    type: 'message',
+    role: 'assistant',
+    model: 'claude-sonnet-5-5',
+    content: [],
+    stop_reason: 'refusal',
+    stop_sequence: null,
+    stop_details: { type: 'refusal', category: 'cyber', explanation: 'Declined for the licence of Jane Roe.' },
+    usage: { input_tokens: 100, output_tokens: 0 },
+});
+
 module.exports = {
     firebaseAdminMock,
     SCHEMA,
@@ -114,4 +153,6 @@ module.exports = {
     OPENAI_BODY,
     GEMINI_TEXT_RESPONSE,
     GEMINI_TRUNCATED_RESPONSE,
+    ANTHROPIC_TEXT_RESPONSE,
+    ANTHROPIC_REFUSAL_RESPONSE,
 };

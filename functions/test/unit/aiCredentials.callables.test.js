@@ -123,7 +123,7 @@ describe('Super Admin callables', () => {
         const response = await callables.listAiProviders(requestOf({}));
         const serialized = JSON.stringify(response);
 
-        expect(response.providers).toHaveLength(8);
+        expect(response.providers).toHaveLength(9);
         expect(serialized).not.toContain('super-secret-mistral-key');
         // Every credential field renders as the fixed mask, which reveals
         // nothing — not even the real length.
@@ -145,9 +145,9 @@ describe('Super Admin callables', () => {
         const ids = response.providers.map((row) => row.id);
 
         expect(ids).toEqual([
-            'mistral', 'gemini', 'groq', 'cloudflare', 'cerebras', 'sambanova', 'openrouter', 'huggingface',
+            'mistral', 'gemini', 'groq', 'cloudflare', 'cerebras', 'sambanova', 'openrouter', 'huggingface', 'anthropic',
         ]);
-        expect(response.providers.map((row) => row.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+        expect(response.providers.map((row) => row.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
         expect(response.routing.order).toEqual(ids);
         for (const lane of response.routing.lanes) {
             expect(lane.providers.map((row) => row.providerId)).not.toContain('github-models');
@@ -160,7 +160,7 @@ describe('Super Admin callables', () => {
         // show the real routing order, not the order the brief first specified.
         expect(response.providers.map((row) => row.id)).toEqual([
             'gemini', 'groq', 'cloudflare',
-            'mistral', 'cerebras', 'sambanova', 'openrouter', 'huggingface',
+            'mistral', 'cerebras', 'sambanova', 'openrouter', 'huggingface', 'anthropic',
         ]);
         // The default order's ranks match the registry's priorities, so no row
         // shows a "Default position" note before an operator reorders.
