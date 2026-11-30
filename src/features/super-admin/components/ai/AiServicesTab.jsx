@@ -4,7 +4,6 @@ import { DataTable } from '@/design-system/components';
 import { Stack } from '@/design-system/layouts';
 import { useIsMobile } from '@shared/hooks/useIsMobile';
 
-import { AiKeyHandlingCard } from './AiKeyHandlingCard';
 import { AiModelVersionsCard } from './AiModelVersionsCard';
 import { buildProviderColumns, buildTestDetail } from './aiProviderColumns';
 import { hasSavedKey, orderServices } from './aiProviderPresentation';
@@ -17,8 +16,8 @@ const NO_JOBS = Object.freeze([]);
  * each group in the default order. A row says what the service can do, whether
  * it works and why not, its key (masked, with Show), whether SafeHaul uses it,
  * and what can be done to it: Test, Add or Replace key, and "More" (Settings,
- * Delete key). Under the list, the models each service with a key uses, and how
- * keys are protected.
+ * Delete key). Under the list, the models each service with a key uses. How
+ * keys are protected is on the More tab.
  *
  * On a desktop the list is a table; on a phone each service is a card
  * (`DataTable` by `mobileRole`), every control a 44px target. Which service goes
@@ -71,8 +70,6 @@ export function AiServicesTab({
                 keyedIds={keyedIds}
                 keysChanged={services.keysChanged}
             />
-
-            <AiKeyHandlingCard />
         </Stack>
     );
 }

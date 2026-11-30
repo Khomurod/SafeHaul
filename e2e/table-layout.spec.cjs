@@ -125,12 +125,15 @@ const SCREENS = [
         callables: { listAiProviders: AI_PROVIDERS, getAiModelVersions: AI_MODEL_VERSIONS },
     },
     {
+        // Every result, the longest service list ("Anthropic Claude, Mistral,
+        // then Groq") and the longest line under a result, with the jobs and
+        // the services' names from their list.
         name: 'super admin ai logs',
         url: '/super-admin/ai-integrations?e2eAuth=super_admin',
         open: (page) => page.getByRole('tab', { name: 'Log' }).click(),
-        row: 'Request rejected by vendor',
-        table: 'AI transactions',
-        callables: { listAiTelemetry: AI_TELEMETRY },
+        row: 'Anthropic Claude, Mistral, then Groq',
+        table: 'AI requests',
+        callables: { listAiProviders: AI_PROVIDERS, listAiTelemetry: AI_TELEMETRY },
     },
     {
         name: 'super admin blog posts',

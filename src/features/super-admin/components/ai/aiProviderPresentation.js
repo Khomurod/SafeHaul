@@ -19,7 +19,7 @@
 import { formatDate } from '@shared/utils/helpers';
 
 import { describeService, formatRestingUntil, indexServices, joinNames } from './aiJobsPresentation';
-import { describeProbeDetail } from './aiTelemetryPresentation';
+import { describeProbeDetail } from './aiLogPresentation';
 
 /** Masked stand-in. Fixed width, so it reveals nothing about the real value. */
 export const MASKED_PLACEHOLDER = '********';
@@ -135,7 +135,7 @@ export function describeProviderState(provider, { jobs = [], testing = false, no
         // re-enter a key that is already there.
         case 'unreadable':
             return state(base.key, base.tone, base.label,
-                "Its key is saved, but SafeHaul can't read it here. Run Check credential access on the More tab.", true);
+                "Its key is saved, but SafeHaul can't read it here. Run Check key access on the More tab.", true);
         case 'not_set_up':
             return state(base.key, base.tone, base.label, notSetUpDetail(provider));
         case 'off':

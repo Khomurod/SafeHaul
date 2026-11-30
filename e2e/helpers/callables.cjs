@@ -154,30 +154,105 @@ const BLOG_IMAGE_SOURCES = Object.freeze({
 });
 
 /**
- * Three AI transactions as `listAiTelemetry` returns them: a CDL read that
- * needed two fallbacks, an E-Doc analysis the vendor refused (the longest
- * outcome label), and a fact-check that refused an article. Made up.
+ * Seven AI requests as `listAiTelemetry` returns them, for AI_PROVIDERS'
+ * services and jobs: a licence read the first service answered; an article
+ * Groq wrote while Google Gemini rested, and a PSP report it read after
+ * Anthropic Claude was busy (both done by backup); an E-Doc page Mistral
+ * refused; company paperwork three services failed (the longest service list);
+ * a fact-check that refused its article; and a connection test from the Test
+ * button. Made up.
  */
+const aiRequest = (id, taskType, minute, over) => ({
+  id, transactionId: `txn-${id}`, taskType, outcome: 'success', fallbackCount: 0, cooldownSkipped: 0,
+  timestamp: `2026-11-30T${minute}:00.000Z`, attempts: [], ...over,
+});
+const turn = (providerId, attemptNumber, over = {}) => ({
+  providerId, attemptNumber, status: 'attempted', success: true, model: 'model-a', latencyMs: 900, ...over,
+});
 const AI_TELEMETRY = Object.freeze({
   truncated: false,
-  windowSize: 3,
+  windowSize: 7,
   entries: [
-    {
-      id: 't1', transactionId: 'txn-cdl', taskType: 'cdl_extraction', providerId: 'groq', model: 'qwen/qwen3.6-27b',
-      outcome: 'success', latencyMs: 2992, fallbackCount: 2, timestamp: '2026-10-21T15:14:00.000Z', attempts: [],
-    },
-    {
-      id: 't2', transactionId: 'txn-edoc', taskType: 'edoc_field_placement', providerId: 'gemini', model: 'gemini-3.7-flash',
-      outcome: 'failure', category: 'provider_request_rejected', latencyMs: 812, fallbackCount: 3,
-      timestamp: '2026-10-21T14:02:00.000Z', attempts: [],
-    },
-    {
-      id: 't3', transactionId: 'txn-check', taskType: 'article_fact_check', providerId: 'mistral', model: 'mistral-large-latest',
-      outcome: 'success', verdict: 'unsupported', latencyMs: 15400, fallbackCount: 0,
-      timestamp: '2026-10-21T12:00:00.000Z', attempts: [],
-    },
+    aiRequest('t1', 'cdl_extraction', '16:41', {
+      providerId: 'anthropic', model: 'model-a', latencyMs: 3200, attemptedProviders: ['anthropic'],
+      requiredCapabilities: ['vision', 'structured_json'], inputSummary: '1 image (image/jpeg), 6 structured fields requested',
+      attempts: [turn('anthropic', 1, { latencyMs: 3100, schemaValid: true })],
+    }),
+    aiRequest('t2', 'article_generation', '16:38', {
+      providerId: 'groq', latencyMs: 18400, cooldownSkipped: 1, attemptedProviders: ['groq'],
+      attempts: [{ providerId: 'gemini', attemptNumber: 1, status: 'skipped', skipReason: 'cooldown', success: false }, turn('groq', 2)],
+    }),
+    aiRequest('t3', 'psp_report_extraction', '16:20', {
+      providerId: 'groq', latencyMs: 6100, fallbackCount: 1, attemptedProviders: ['anthropic', 'groq'],
+      requiredCapabilities: ['vision', 'structured_json'], inputSummary: '2 images (image/jpeg), 14 structured fields requested',
+      attempts: [
+        turn('anthropic', 1, { success: false, category: 'rate_limited', httpStatus: 429, nextProviderId: 'groq' }),
+        turn('groq', 2),
+      ],
+    }),
+    aiRequest('t4', 'edoc_field_placement', '15:55', {
+      outcome: 'failure', category: 'provider_request_rejected', latencyMs: 812, attemptedProviders: ['mistral'],
+      attempts: [turn('mistral', 1, { success: false, category: 'provider_request_rejected', httpStatus: 400, vendorCode: 'invalid_request_error' })],
+    }),
+    aiRequest('t5', 'application_document_extraction', '15:12', {
+      outcome: 'failure', category: 'all_providers_failed', latencyMs: 70000, fallbackCount: 2,
+      attemptedProviders: ['anthropic', 'mistral', 'groq'],
+      attempts: [
+        turn('anthropic', 1, { success: false, category: 'timeout', nextProviderId: 'mistral' }),
+        turn('mistral', 2, { success: false, category: 'timeout', nextProviderId: 'groq' }),
+        turn('groq', 3, { success: false, category: 'timeout' }),
+      ],
+    }),
+    aiRequest('t6', 'article_fact_check', '12:00', {
+      providerId: 'mistral', latencyMs: 15400, verdict: 'unsupported', attemptedProviders: ['mistral'],
+      attempts: [turn('mistral', 1)],
+    }),
+    aiRequest('t7', 'health_check', '11:05', {
+      trigger: 'manual', providerId: 'anthropic', latencyMs: 4200, inputSummary: '2 capability probes',
+      attempts: [turn('anthropic', 1, { probe: 'Basic text' }), turn('anthropic', 2, { probe: 'Single image' })],
+    }),
   ],
 });
+
+/**
+ * What the More tab's two checks answer: `diagnoseAiModelPins` with one model
+ * name Groq no longer offers and services it could not check; and both
+ * generations of `diagnoseAiCredentialAccess`, the 1st refused OpenRouter's
+ * key. Made up; no key, only the name of the secret that holds it.
+ */
+const modelNames = (providerId, displayName, status, pins = []) => ({ providerId, displayName, status, pins });
+const AI_MODEL_NAMES = Object.freeze({
+  providers: [
+    modelNames('anthropic', 'Anthropic Claude', 'ok', [{ model: 'model-a', capabilities: ['text', 'structured_json', 'vision'], present: true }]),
+    modelNames('groq', 'Groq', 'stale', [
+      { model: 'made-up/photo-model-17b-16e-instruct', capabilities: ['vision', 'multi_image'], present: false },
+      { model: 'made-up/text-model-20b', capabilities: ['text', 'structured_json'], present: true },
+    ]),
+    modelNames('mistral', 'Mistral', 'ok', [{ model: 'model-b', capabilities: ['text', 'vision'], present: true }]),
+    modelNames('gemini', 'Google Gemini', 'unreachable'),
+    modelNames('openrouter', 'OpenRouter', 'credential_error'),
+    modelNames('cloudflare', 'Cloudflare Workers AI', 'unsupported'),
+    modelNames('cerebras', 'Cerebras', 'unconfigured'),
+  ],
+  stalePins: 1,
+  checkedCount: 3,
+  uncheckedCount: 4,
+  complete: false,
+  generatedAt: '2026-11-30T16:45:00.000Z',
+});
+const keyAccess = (generation, serviceAccount, providers = [], counts = {}) => ({
+  generation, runtime: { serviceAccount, source: 'metadata' }, providers, unreadableCount: 0, permissionDeniedCount: 0,
+  summary: 'Made up.', checkedAt: '2026-11-30T16:45:00.000Z', ...counts,
+});
+const AI_KEY_ACCESS_V2 = Object.freeze(keyAccess('v2', 'artificial-compute@developer.gserviceaccount.com'));
+const AI_KEY_ACCESS_V1 = Object.freeze(keyAccess('v1', 'artificial-project@appspot.gserviceaccount.com', [{
+  providerId: 'openrouter',
+  displayName: 'OpenRouter',
+  secrets: [{
+    field: 'apiKey', label: 'API key', secretId: 'SAFEHAUL_AI_OPENROUTER_APIKEY', exists: null, readable: false,
+    reason: 'permission_denied',
+  }],
+}], { unreadableCount: 1, permissionDeniedCount: 1 }));
 
 /**
  * Nine AI services as `listAiProviders` returns them, with the routing beside
@@ -450,6 +525,7 @@ const ENVIRONMENT_INVENTORY = Object.freeze({
 });
 
 module.exports = {
-  AI_JOB_ORDER_SAVED, AI_MODEL_VERSIONS, AI_PROVIDERS, AI_TELEMETRY, AI_TEST_RESULT, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY,
+  AI_JOB_ORDER_SAVED, AI_KEY_ACCESS_V1, AI_KEY_ACCESS_V2, AI_MODEL_NAMES, AI_MODEL_VERSIONS, AI_PROVIDERS, AI_TELEMETRY,
+  AI_TEST_RESULT, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY,
   SMS_OPT_OUTS, TEAM_ROSTER, WEBSITE_LEADS, serveCallables,
 };

@@ -133,7 +133,7 @@ describe('the models', () => {
         // A saved key this server cannot read needs a grant, not a new key.
         const sambanova = within(rowFor('SambaNova'));
         expect(sambanova.getByText("Key can't be read")).toBeTruthy();
-        expect(sambanova.getByText(/Run Check credential access on the More tab\./)).toBeTruthy();
+        expect(sambanova.getByText(/Run Check key access on the More tab\./)).toBeTruthy();
         expect(sambanova.queryByText('Not set up')).toBeNull();
         expect(sambanova.getByText("Doesn't read photos.")).toBeTruthy();
     });

@@ -1,6 +1,6 @@
 /**
- * Keys: masking and Show, a key that cannot be read against one that is not
- * there, and the credential access check on More.
+ * Keys: masking and Show, and a key that cannot be read against one that is
+ * not there. The key access check on More is `.contract.more`.
  *
  * Part of the AiIntegrationsView contract suite, split from the original
  * single file by subject. The fixtures, callable stubs, spies and the
@@ -296,7 +296,7 @@ describe('a key that cannot be read is not a missing one', () => {
         // on the same page about this service.
         const gemini = within(serviceRow('Google Gemini'));
         expect(gemini.getByText("Key can't be read")).toBeTruthy();
-        expect(gemini.getByText(/Its key is saved, but SafeHaul can't read it here\. Run Check credential access on the More tab\./)).toBeTruthy();
+        expect(gemini.getByText(/Its key is saved, but SafeHaul can't read it here\. Run Check key access on the More tab\./)).toBeTruthy();
         // Saved, so masked, and listed with the services that have a key; with
         // no Show, because the server cannot read it either.
         expect(gemini.getByText('********')).toBeTruthy();
@@ -311,81 +311,3 @@ describe('a key that cannot be read is not a missing one', () => {
         expect(serviceRow('Cerebras').textContent).toContain('Add a key to use it.');
     });
 });
-
-
-describe('credential access check', () => {
-    it('asks both Functions generations and names the account each runs as', async () => {
-        stubCallables();
-        await renderView({ tab: 'More' });
-
-        fireEvent.click(screen.getByRole('button', { name: /Check credential access/i }));
-
-        await waitFor(() => expect(screen.getByText(/1st generation/)).toBeTruthy());
-        expect(screen.getByText(/2nd generation/)).toBeTruthy();
-        // The two accounts are the diagnosis: a grant made to one leaves the
-        // other refused, and nothing in the product could show that before.
-        expect(screen.getByText(/proj@appspot\.gserviceaccount\.com/)).toBeTruthy();
-        expect(screen.getByText(/proj-number-compute@developer\.gserviceaccount\.com/)).toBeTruthy();
-    });
-
-    it('names the refused secret and the grant to make', async () => {
-        stubCallables({
-            diagnoseAiCredentialAccessV1: vi.fn().mockResolvedValue({
-                data: {
-                    generation: 'v1',
-                    runtime: { serviceAccount: 'proj@appspot.gserviceaccount.com', source: 'metadata' },
-                    providers: [{
-                        providerId: 'gemini',
-                        displayName: 'Google Gemini',
-                        secrets: [{
-                            field: 'apiKey',
-                            label: 'API key',
-                            secretId: 'SAFEHAUL_AI_GEMINI_APIKEY',
-                            exists: null,
-                            readable: false,
-                            reason: 'permission_denied',
-                        }],
-                    }],
-                    unreadableCount: 1,
-                    permissionDeniedCount: 1,
-                    summary: '1 credential(s) refused for proj@appspot.gserviceaccount.com.'
-                        + ' Grant roles/secretmanager.secretAccessor on the named secrets to that account.',
-                },
-            }),
-        });
-        await renderView({ tab: 'More' });
-
-        fireEvent.click(screen.getByRole('button', { name: /Check credential access/i }));
-
-        await waitFor(() => expect(screen.getByText(/SAFEHAUL_AI_GEMINI_APIKEY/)).toBeTruthy());
-        expect(screen.getByText(/permission_denied/)).toBeTruthy();
-        expect(screen.getByText(/secretmanager\.secretAccessor/)).toBeTruthy();
-    });
-
-    it('still reports one generation when the other cannot be checked', async () => {
-        stubCallables({
-            diagnoseAiCredentialAccessV1: vi.fn().mockRejectedValue(
-                Object.assign(new Error('nope'), { code: 'functions/internal' }),
-            ),
-        });
-        await renderView({ tab: 'More' });
-
-        fireEvent.click(screen.getByRole('button', { name: /Check credential access/i }));
-
-        // A diagnosis that needs both halves to succeed is useless in exactly
-        // the situation it exists for.
-        await waitFor(() => expect(screen.getByText('Check did not run')).toBeTruthy());
-        expect(screen.getByText(/2nd generation/)).toBeTruthy();
-    });
-
-    it('never renders a credential value in the report', async () => {
-        stubCallables();
-        await renderView({ tab: 'More' });
-
-        fireEvent.click(screen.getByRole('button', { name: /Check credential access/i }));
-        await waitFor(() => expect(screen.getByText(/1st generation/)).toBeTruthy());
-
-        expect(document.body.innerHTML).not.toContain(REAL_SECRET);
-    });
-});
-

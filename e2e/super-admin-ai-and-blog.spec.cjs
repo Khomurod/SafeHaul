@@ -9,21 +9,24 @@
 // retry, keyboard operability, axe, and the absence of horizontal overflow at
 // four widths.
 //
-// AI Integrations' Jobs and Services tabs are seen with their lists answered at
-// the network edge (`helpers/callables.cjs`: `AI_PROVIDERS`, with
-// `routing.jobs`, and `AI_MODEL_VERSIONS`), so the jobs, the default order, a
-// job's own order, every service's row or card, its More menu and its Test are
-// seen at real widths, by axe and from the keyboard, and a change is sent as a
-// person would send it; the request is checked, not the server. So are the
-// blog's image sources. Everything else row-level (masking, one-at-a-time
-// Show, the 30-second auto-hide, typed-confirmation delete, re-authentication,
-// every editor rule, blog deletion and focus restoration) is proven by the
+// AI Integrations' four tabs are seen with their lists answered at the network
+// edge (`helpers/callables.cjs`: `AI_PROVIDERS`, with `routing.jobs`,
+// `AI_MODEL_VERSIONS`, `AI_TELEMETRY` and the More checks' answers), so the
+// jobs, the default order, a job's own order, every service's row or card, its
+// More menu and its Test, the log's requests, its filters and a request's
+// details, and both checks' answers are seen at real widths, by axe and from
+// the keyboard, and a change is sent as a person would send it; the request is
+// checked, not the server. So are the blog's image sources. Everything else
+// row-level (masking, one-at-a-time Show, the 30-second auto-hide,
+// typed-confirmation delete, re-authentication, every editor rule, blog
+// deletion and focus restoration) is proven by the
 // `AiIntegrationsView.contract.*` and `BlogPostsView.contract.*` suites, which
 // can supply rows deterministically.
 const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 const {
-  AI_JOB_ORDER_SAVED, AI_MODEL_VERSIONS, AI_PROVIDERS, AI_TEST_RESULT, BLOG_IMAGE_SOURCES, serveCallables,
+  AI_JOB_ORDER_SAVED, AI_KEY_ACCESS_V1, AI_KEY_ACCESS_V2, AI_MODEL_NAMES, AI_MODEL_VERSIONS, AI_PROVIDERS,
+  AI_TELEMETRY, AI_TEST_RESULT, BLOG_IMAGE_SOURCES, serveCallables,
 } = require('./helpers/callables.cjs');
 
 const SUPER_ADMIN_URL = '/super-admin?e2eAuth=super_admin';
@@ -70,9 +73,9 @@ test.describe('Super Admin AI Integrations', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   });
 
-  test('says how keys are protected, under the keys', async ({ page }) => {
+  test('says how keys are protected on More, beside the key check', async ({ page }) => {
     await openAi(page);
-    await page.getByRole('tab', { name: 'Services' }).click();
+    await page.getByRole('tab', { name: 'More' }).click();
     await expect(page.getByRole('heading', { name: 'How keys are protected' })).toBeVisible();
     await expect(page.getByText(/Show reveals one key at a time, after a recent sign-in/)).toBeVisible();
     await expect(page.getByText(/hides again after 30 seconds/)).toBeVisible();
@@ -158,15 +161,20 @@ test.describe('Super Admin AI Integrations', () => {
     await openAi(page);
     await page.getByRole('tab', { name: 'Log' }).click();
 
-    const features = page.getByRole('group', { name: 'Feature' });
-    for (const label of ['All', 'CDL', 'E-Docs', 'Articles', 'Connection tests']) {
-      await expect(features.getByRole('button', { name: label, exact: true })).toBeVisible();
+    const results = page.getByRole('group', { name: 'Result' });
+    for (const label of ['All', 'Done', 'Done by backup', 'Failed']) {
+      await expect(results.getByRole('button', { name: label, exact: true })).toBeVisible();
     }
-    await expect(page.getByRole('switch', { name: 'Errors only' })).toBeVisible();
-    await expect(page.getByRole('searchbox', { name: 'Search transactions' })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Search the log' })).toBeVisible();
     await page.getByRole('button', { name: 'Filters' }).click();
-    await expect(page.getByRole('combobox', { name: 'Provider' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Job' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Service' })).toBeVisible();
     await expect(page.getByLabel('From')).toBeVisible();
+    // Exactly: the table's region says "Scroll horizontally to view…".
+    await expect(page.getByLabel('To', { exact: true })).toBeVisible();
+    // Nothing answers here: the read's failure, with Retry, never "no requests".
+    await expect(page.getByText('The AI log could not be loaded.')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(/No AI requests/)).toHaveCount(0);
   });
 
   for (const { width, height, label } of WIDTHS) {
@@ -478,6 +486,210 @@ test.describe('Super Admin AI Integrations: the Services tab', () => {
     await page.getByRole('button', { name: 'More actions for OpenRouter' }).click();
     await expect(page.getByRole('menu')).toBeVisible();
     expect(await blocking()).toEqual([]);
+  });
+});
+
+test.describe('Super Admin AI Integrations: the Log tab', () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const requests = (page) => page.getByRole('table', { name: 'AI requests' });
+  /** A request's row, or its card on a phone, by the start of its name: its job, its step, its result. */
+  const request = (page, name) => requests(page).getByRole('row', { name: new RegExp(`^${escape(name)}`) });
+
+  /**
+   * The next read of the log that asks for `matches`. The stand-in server
+   * answers every read alike, so an earlier read still on its way must not be
+   * mistaken for this one.
+   */
+  const readAsking = (page, matches) => page.waitForRequest((sent) => sent.url().endsWith('/listAiTelemetry')
+    && sent.method() === 'POST' && matches(sent.postDataJSON()?.data || {}));
+
+  async function openLog(page) {
+    await serveCallables(page, { listAiProviders: AI_PROVIDERS, listAiTelemetry: AI_TELEMETRY });
+    await openAi(page);
+    await page.getByRole('tab', { name: 'Log' }).click();
+    await expect(requests(page).getByText('Anthropic Claude, Mistral, then Groq')).toBeVisible({ timeout: 30_000 });
+  }
+
+  test('lists each request with its time, job, service, result and how long it took @mobile', async ({ page }) => {
+    await openLog(page);
+    await expect(requests(page).getByRole('rowheader')).toHaveCount(7);
+
+    const licence = request(page, "Read a driver's licence photo, Done");
+    await expect(licence.getByText(/^Nov 30, 2026, \d{2}:\d{2} (AM|PM)$/)).toBeVisible();
+    await expect(licence.getByText('Anthropic Claude', { exact: true })).toBeVisible();
+    await expect(licence.getByText('3.2s')).toBeVisible();
+
+    const article = request(page, 'Write daily blog articles, Writing an article, Done by backup');
+    await expect(article.getByText('Google Gemini: resting. Groq answered.')).toBeVisible();
+    const report = request(page, 'Import PSP and MVR reports, Reading a PSP report, Done by backup');
+    await expect(report.getByText('Anthropic Claude, then Groq')).toBeVisible();
+    await expect(report.getByText('Anthropic Claude: too many requests. Groq answered.')).toBeVisible();
+
+    await expect(request(page, 'Place fields in E-Docs, Failed').getByText('Refused by the service.')).toBeVisible();
+    await expect(request(page, "Read company documents, Reading a driver's paperwork, Failed")
+      .getByText('Every service failed.')).toBeVisible();
+    await expect(request(page, 'Write daily blog articles, Fact-checking an article, Done')
+      .getByText("Found claims it couldn't back up, so the article was not published.")).toBeVisible();
+    await expect(request(page, 'Connection test, Test button, Done')).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'AI Log');
+  });
+
+  test('narrows by result, job and service, asking the server for what it can filter @mobile', async ({ page }) => {
+    await openLog(page);
+
+    let asked = readAsking(page, (data) => data.outcome === 'failure');
+    await page.getByRole('group', { name: 'Result' }).getByRole('button', { name: 'Failed', exact: true }).click();
+    expect((await asked).postDataJSON().data).toEqual({ outcome: 'failure' });
+    await expect(requests(page).getByRole('rowheader')).toHaveCount(2);
+
+    await page.getByRole('group', { name: 'Result' }).getByRole('button', { name: 'All', exact: true }).click();
+    await page.getByRole('button', { name: 'Filters' }).click();
+    // A job of several kinds of request is picked from the answer: the server takes one task type.
+    await page.getByRole('combobox', { name: 'Job' }).selectOption({ label: 'Write daily blog articles' });
+    await expect(requests(page).getByRole('rowheader')).toHaveCount(2);
+    await expect(request(page, 'Write daily blog articles, Writing an article')).toBeVisible();
+    await expect(request(page, 'Write daily blog articles, Fact-checking an article')).toBeVisible();
+
+    asked = readAsking(page, (data) => data.providerId === 'groq');
+    await page.getByRole('combobox', { name: 'Service' }).selectOption({ label: 'Groq' });
+    expect((await asked).postDataJSON().data).toEqual({ providerId: 'groq' });
+    // Only the article Groq wrote: Mistral checked the other one.
+    await expect(requests(page).getByRole('rowheader')).toHaveCount(1);
+    await expect(request(page, 'Write daily blog articles, Writing an article, Done by backup')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Filters 2 applied' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeFocused();
+    await expect(requests(page).getByRole('rowheader')).toHaveCount(7);
+    await expectNoHorizontalOverflow(page, 'AI Log narrowed');
+  });
+
+  test('opens a request\'s details from the keyboard and gives the focus back @mobile', async ({ page }) => {
+    await openLog(page);
+    const report = request(page, 'Import PSP and MVR reports, Reading a PSP report, Done by backup');
+    await report.focus();
+    await page.keyboard.press('Enter');
+
+    const dialog = page.getByRole('dialog', { name: 'Import PSP and MVR reports' });
+    const tried = dialog.getByRole('region', { name: 'Services tried, in order' });
+    await expect(tried.getByText('1. Anthropic Claude')).toBeVisible();
+    await expect(tried.getByText('Too many requests')).toBeVisible();
+    await expect(tried.getByText('Moved on to Groq')).toBeVisible();
+    await expect(tried.getByText('2. Groq')).toBeVisible();
+    await expect(dialog.getByText('Groq', { exact: true })).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'AI Log details');
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(report).toBeFocused();
+  });
+
+  for (const { width, height, label } of WIDTHS) {
+    test(`shows the log, a narrowed log and a request's details without horizontal overflow at ${label}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openLog(page);
+      await expectNoHorizontalOverflow(page, `AI Log @ ${label}`);
+      await page.getByRole('button', { name: 'Filters' }).click();
+      await page.getByRole('combobox', { name: 'Job' }).selectOption({ label: 'Read company documents' });
+      await expect(requests(page).getByRole('rowheader')).toHaveCount(1);
+      await expectNoHorizontalOverflow(page, `AI Log narrowed @ ${label}`);
+      await request(page, 'Read company documents').click();
+      await expect(page.getByRole('dialog', { name: 'Read company documents' })).toBeVisible();
+      await expectNoHorizontalOverflow(page, `AI Log details @ ${label}`);
+    });
+  }
+
+  test('@a11y the log, and a request\'s details, have no serious or critical axe violations', async ({ page }) => {
+    await openLog(page);
+    const blocking = async () => (await new AxeBuilder({ page }).analyze()).violations
+      .filter((violation) => ['serious', 'critical'].includes(violation.impact))
+      .map((violation) => `${violation.id}: ${violation.help}`);
+    expect(await blocking()).toEqual([]);
+
+    await request(page, "Read company documents").click();
+    await expect(page.getByRole('dialog', { name: 'Read company documents' })).toBeVisible();
+    expect(await blocking()).toEqual([]);
+  });
+});
+
+test.describe('Super Admin AI Integrations: the More tab', () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  async function openMore(page) {
+    await serveCallables(page, {
+      listAiProviders: AI_PROVIDERS,
+      diagnoseAiModelPins: AI_MODEL_NAMES,
+      diagnoseAiCredentialAccess: AI_KEY_ACCESS_V2,
+      diagnoseAiCredentialAccessV1: AI_KEY_ACCESS_V1,
+    });
+    await openAi(page);
+    await page.getByRole('tab', { name: 'More' }).click();
+    await expect(page.getByRole('heading', { name: 'Check model names', level: 3 })).toBeVisible();
+  }
+
+  /** A check's card: a region named by its heading. */
+  const card = (page, title) => page.getByRole('region', { name: title });
+
+  test('runs both checks and says what they found @mobile', async ({ page }) => {
+    await openMore(page);
+    const phone = page.viewportSize().width < 768;
+
+    const names = card(page, 'Check model names');
+    const checkNames = names.getByRole('button', { name: 'Check model names' });
+    expect(Math.round((await checkNames.boundingBox()).height)).toBeGreaterThanOrEqual(phone ? 44 : 36);
+    await checkNames.click();
+    await expect(names.getByText('1 name missing')).toBeVisible();
+    await expect(names.getByText('made-up/photo-model-17b-16e-instruct')).toBeVisible();
+    await expect(names.getByText("Couldn't be reached")).toBeVisible();
+    await expect(names.getByText("Key can't be read")).toBeVisible();
+
+    const access = card(page, 'Check key access');
+    await access.getByRole('button', { name: 'Check key access' }).click();
+    await expect(access.getByText('1st generation')).toBeVisible();
+    await expect(access.getByText("1 can't be read")).toBeVisible();
+    await expect(access.getByText('SAFEHAUL_AI_OPENROUTER_APIKEY')).toBeVisible();
+    await expect(access.getByText(/roles\/secretmanager\.secretAccessor/)).toBeVisible();
+    await expect(access.getByText('2nd generation')).toBeVisible();
+    await expect(access.getByText('All keys readable')).toBeVisible();
+
+    await expect(card(page, 'How keys are protected').getByText(/kept in Google Secret Manager/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open Blog Posts' })).toBeVisible();
+    await expect(page.getByRole('tabpanel')).not.toContainText(/provider|vendor|credential|capabilit|telemetry/i);
+    await expectNoHorizontalOverflow(page, 'AI More');
+  });
+
+  test('keeps the focus on a check while it runs', async ({ page }) => {
+    await openMore(page);
+    const button = page.getByRole('button', { name: 'Check key access' });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(card(page, 'Check key access').getByText('1st generation')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check key access' })).toBeFocused();
+  });
+
+  for (const { width, height, label } of WIDTHS) {
+    test(`shows both checks' answers without horizontal overflow at ${label}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openMore(page);
+      await page.getByRole('button', { name: 'Check model names' }).click();
+      await page.getByRole('button', { name: 'Check key access' }).click();
+      await expect(card(page, 'Check key access').getByText('SAFEHAUL_AI_OPENROUTER_APIKEY')).toBeVisible();
+      await expect(card(page, 'Check model names').getByText('1 name missing')).toBeVisible();
+      await expectNoHorizontalOverflow(page, `AI More @ ${label}`);
+    });
+  }
+
+  test('@a11y the More tab, with both answers, has no serious or critical axe violations', async ({ page }) => {
+    await openMore(page);
+    await page.getByRole('button', { name: 'Check model names' }).click();
+    await page.getByRole('button', { name: 'Check key access' }).click();
+    await expect(card(page, 'Check key access').getByText('All keys readable')).toBeVisible();
+    await expect(card(page, 'Check model names').getByText('1 name missing')).toBeVisible();
+    const results = await new AxeBuilder({ page }).analyze();
+    const blocking = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
+    expect(blocking.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
   });
 });
 

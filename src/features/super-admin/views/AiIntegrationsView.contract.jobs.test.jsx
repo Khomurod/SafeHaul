@@ -234,15 +234,3 @@ describe('the jobs', () => {
         expect(screen.getByRole('button', { name: /Try again/ })).toBeTruthy();
     });
 });
-
-describe('the More tab', () => {
-    it('says the blog\'s image sources moved, and links to Blog Posts', async () => {
-        await renderView({ tab: 'More' });
-
-        expect(screen.getByText('Image sources for the blog are now in Blog Posts.')).toBeTruthy();
-        expect(screen.getByRole('link', { name: 'Open Blog Posts' })).toHaveAttribute('href', '/super-admin/blog-posts');
-        // The checks it holds are today's.
-        expect(screen.getByRole('button', { name: /Verify model pins/ })).toBeTruthy();
-        expect(screen.getByRole('button', { name: /Check credential access/ })).toBeTruthy();
-    });
-});

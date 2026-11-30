@@ -44,8 +44,8 @@
 const { test, expect } = require('@playwright/test');
 const { freezeClock, settle, SHOT } = require('./settle.cjs');
 const {
-    AI_TELEMETRY, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, SMS_OPT_OUTS, TEAM_ROSTER,
-    WEBSITE_LEADS, serveCallables,
+    AI_PROVIDERS, AI_TELEMETRY, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, SMS_OPT_OUTS,
+    TEAM_ROSTER, WEBSITE_LEADS, serveCallables,
 } = require('../helpers/callables.cjs');
 const { uploadLeadFile } = require('../helpers/leadImport.cjs');
 const { APPLY_SCREEN_CODE, holdRequests } = require('../helpers/holdRequest.cjs');
@@ -197,16 +197,17 @@ const SCREENS = [
     {
         name: 'super-admin-ai-logs',
         url: '/super-admin/ai-integrations?e2eAuth=super_admin',
-        callables: { listAiTelemetry: AI_TELEMETRY },
+        // The services' list too: it names each request's job and service.
+        callables: { listAiProviders: AI_PROVIDERS, listAiTelemetry: AI_TELEMETRY },
         // On a phone the Log tab sits below the Super Admin menu, so clicking it
         // scrolls the page by a varying amount; a scrolled full-page shot draws the
         // sticky masthead where the viewport was. Back to the top before the shot.
         open: async (page) => {
             await page.getByRole('tab', { name: 'Log' }).click();
-            await page.getByText('Request rejected by vendor', { exact: true }).waitFor();
+            await page.getByText('Anthropic Claude, Mistral, then Groq', { exact: true }).waitFor();
             await page.evaluate(() => window.scrollTo(0, 0));
         },
-        ready: (page) => page.getByText('Request rejected by vendor', { exact: true }),
+        ready: (page) => page.getByText('Anthropic Claude, Mistral, then Groq', { exact: true }),
     },
     {
         name: 'super-admin-environment',

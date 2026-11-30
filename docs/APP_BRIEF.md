@@ -1385,7 +1385,7 @@ deactivation): a switch shows or hides its menu entry and pages without a reload
   2nd-generation functions default to *different* runtime service accounts (App
   Engine and Compute Engine), so `roles/secretmanager.secretAccessor` is needed
   on both or one AI entry point reads a credential the other cannot. Super Admin
-  → AI Integrations → More → **Check credential access** asks both, names the account
+  → AI Integrations → More → **Check key access** asks both, names the account
   in use, and reports a missing secret apart from an unreadable one.
 - **SMS settings are one rule** (`integrations/controllers/config/smsSettingsAccess.js`,
   owner decision К1): saving and verifying the provider, adding, removing, testing and
