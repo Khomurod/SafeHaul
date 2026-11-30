@@ -65,7 +65,12 @@ export function AiServicesTab({
                 />
             </section>
 
-            <AiModelVersionsCard runGuarded={runGuarded} onVersionsChanged={onVersionsChanged} keyedIds={keyedIds} />
+            <AiModelVersionsCard
+                runGuarded={runGuarded}
+                onVersionsChanged={onVersionsChanged}
+                keyedIds={keyedIds}
+                keysChanged={services.keysChanged}
+            />
 
             <AiKeyHandlingCard />
         </Stack>

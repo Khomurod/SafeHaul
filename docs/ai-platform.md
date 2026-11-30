@@ -1130,8 +1130,10 @@ never as empty or as zeros.
   result for each kind of work shows under its service; a stored failure does
   after a reload, so a reload never reduces it to a bare *Failed*. Reading the
   list again after a change keeps the rows and the focus. Under the list,
-  **Models** ([the daily model check](#the-daily-model-check)) and how keys are
-  protected. Production's older screen keeps its one table of providers.
+  **Models** ([the daily model check](#the-daily-model-check)), read again after
+  a key is added, replaced or deleted, and how keys are protected. A dismissed
+  password prompt leaves the key dialog open and silent, with the key still in
+  it. Production's older screen keeps its one table of providers.
 - **Log** is every AI transaction ([Telemetry](#telemetry-and-the-log-tab)).
 - **More** holds **Verify model pins**, **Check credential access**, and the
   note that the blog's image sources are on Blog Posts.
@@ -1160,7 +1162,8 @@ per-operation rate limits, one credential per reveal, value-free audit records i
 
 Reveal (**Show**) behaviour: masked as `********` (fixed width, unrelated to
 the real value), one revealed slot page-wide, cleared after 30 seconds, on a
-second press, on another reveal, when the tab is hidden, and on unmount. Never
+second press, on another reveal, when the tab is hidden, on unmount, and as soon
+as that key is replaced or deleted. Never
 written to storage, a `data-` attribute, the URL, a log, analytics or the
 clipboard.
 

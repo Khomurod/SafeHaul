@@ -19,7 +19,7 @@
  * page's services list).
  */
 
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icon, RefreshCw } from '@design-system/icons';
 import { Badge, Button, Card, Skeleton, Switch } from '@/design-system/components';
 import { ResponsiveGrid, Stack } from '@/design-system/layouts';
@@ -138,7 +138,7 @@ function ModelsSkeleton() {
     );
 }
 
-export function AiModelVersionsCard({ runGuarded, onVersionsChanged, keyedIds }) {
+export function AiModelVersionsCard({ runGuarded, onVersionsChanged, keyedIds, keysChanged = 0 }) {
     const { showSuccess, showError, showInfo } = useToast();
     const headingId = useId();
     const hintId = useId();
@@ -152,19 +152,31 @@ export function AiModelVersionsCard({ runGuarded, onVersionsChanged, keyedIds })
     const [confirmingReset, setConfirmingReset] = useState(false);
     const [resetting, setResetting] = useState(false);
 
+    // Only the latest read's answer is used: an older one that arrives last
+    // would bring back what a key change has just changed.
+    const latestLoad = useRef(0);
     const load = useCallback(async () => {
+        const request = ++latestLoad.current;
         setLoading(true);
         setLoadError(null);
         try {
-            setVersions(await getAiModelVersions());
+            const answer = await getAiModelVersions();
+            if (request === latestLoad.current) setVersions(answer);
         } catch (error) {
-            setLoadError(describeAiError(error, 'The model versions could not be loaded.'));
+            if (request === latestLoad.current) {
+                setLoadError(describeAiError(error, 'The model versions could not be loaded.'));
+            }
         } finally {
-            setLoading(false);
+            if (request === latestLoad.current) setLoading(false);
         }
     }, []);
 
     useEffect(() => { load(); }, [load]);
+
+    // A key added, replaced or deleted changes what the check can say about
+    // its service, so the versions are read again after each (`keysChanged`
+    // counts them; the first read is the one above).
+    useEffect(() => { if (keysChanged > 0) load(); }, [keysChanged, load]);
 
     // Not `disabled` while it runs: a disabled button drops the focus of the
     // person who pressed it. It refuses a second press instead.
