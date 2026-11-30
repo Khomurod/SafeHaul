@@ -48,9 +48,12 @@ export function AiOrderChain({ label, services, emptyText }) {
  * the focus of the button that moved it there, and nothing shifts. Focus
  * follows a moved row's button, and after a removal goes to the next row's
  * Remove (or the previous one's, or `fallbackFocus` once no row is left, when
- * `emptyText` shows instead).
+ * `emptyText` shows instead). While `disabled` (the order is being saved),
+ * every control is.
  */
-export function AiOrderRows({ label, rows, size, onMove, onRemove, entryRef, fallbackFocus, emptyText }) {
+export function AiOrderRows({
+    label, rows, size, onMove, onRemove, entryRef, fallbackFocus, emptyText, disabled = false,
+}) {
     const buttons = useRef(new Map());
     const refocus = useRef(null);
 
@@ -102,6 +105,7 @@ export function AiOrderRows({ label, rows, size, onMove, onRemove, entryRef, fal
                                 variant="secondary"
                                 label={`Move ${row.name} up`}
                                 aria-disabled={first || undefined}
+                                disabled={disabled}
                                 ref={register(`${row.id}:up`)}
                                 onClick={() => press(index, -1, 'up')}
                             >
@@ -112,6 +116,7 @@ export function AiOrderRows({ label, rows, size, onMove, onRemove, entryRef, fal
                                 variant="secondary"
                                 label={`Move ${row.name} down`}
                                 aria-disabled={last || undefined}
+                                disabled={disabled}
                                 ref={(node) => {
                                     register(`${row.id}:down`)(node);
                                     if (first && entryRef) entryRef(node);
@@ -125,6 +130,7 @@ export function AiOrderRows({ label, rows, size, onMove, onRemove, entryRef, fal
                                     size={size}
                                     variant="ghost"
                                     label={`Remove ${row.name}`}
+                                    disabled={disabled}
                                     ref={register(`${row.id}:remove`)}
                                     onClick={() => removeAt(index)}
                                 >
@@ -142,19 +148,33 @@ export function AiOrderRows({ label, rows, size, onMove, onRemove, entryRef, fal
 /**
  * "Add a service": a list of the services that may still join the order, and
  * Add. Pressing Add with none chosen says so and returns to the list. When no
- * service is left to add, only `emptyText` is shown.
+ * service is left to add, only `emptyText` is shown; after the last add it
+ * takes the focus that Add had. While `disabled` (the order is being saved),
+ * the list and Add are.
  */
-export function AiAddService({ options, size, onAdd, hint, emptyText, selectRef }) {
+export function AiAddService({ options, size, onAdd, hint, emptyText, selectRef, disabled = false }) {
     const selectId = useId();
     const hintId = useId();
     const problemId = useId();
     const [choice, setChoice] = useState('');
     const [problem, setProblem] = useState(null);
+    const emptyRef = useRef(null);
+    const lastAdded = useRef(false);
+
+    // The last add takes the list and Add away with it. Focus on <body> means
+    // it went with them, so it moves to the text in their place.
+    useEffect(() => {
+        const moveFocus = lastAdded.current && options.length === 0;
+        lastAdded.current = false;
+        if (moveFocus && (!document.activeElement || document.activeElement === document.body)) {
+            emptyRef.current?.focus();
+        }
+    }, [options.length]);
 
     if (options.length === 0) {
         return (
             <div className="flex flex-col gap-ds-1">
-                <p className="text-ds-sm text-ds-content-secondary">{emptyText}</p>
+                <p ref={emptyRef} tabIndex={-1} className="text-ds-sm text-ds-content-secondary">{emptyText}</p>
                 {hint && <FieldMessage>{hint}</FieldMessage>}
             </div>
         );
@@ -169,6 +189,7 @@ export function AiAddService({ options, size, onAdd, hint, emptyText, selectRef 
         }
         setProblem(null);
         setChoice('');
+        lastAdded.current = options.length === 1;
         onAdd(chosen);
     };
 
@@ -182,6 +203,7 @@ export function AiAddService({ options, size, onAdd, hint, emptyText, selectRef 
                     size={size}
                     className="min-w-0 flex-1"
                     value={chosen}
+                    disabled={disabled}
                     aria-describedby={[problem && problemId, hint && hintId].filter(Boolean).join(' ') || undefined}
                     aria-invalid={problem ? true : undefined}
                     onChange={(event) => {
@@ -194,7 +216,7 @@ export function AiAddService({ options, size, onAdd, hint, emptyText, selectRef 
                         <option key={option.id} value={option.id}>{addOptionLabel(option)}</option>
                     ))}
                 </Select>
-                <Button size={size} variant="secondary" onClick={add}>
+                <Button size={size} variant="secondary" disabled={disabled} onClick={add}>
                     <Icon icon={Plus} /> Add
                 </Button>
             </div>

@@ -151,9 +151,12 @@ export function useAiOrderEditor({ runGuarded, reload, jobsView }) {
         if (editor && !saving) close(editor.target);
     }, [close, editor, saving]);
 
+    // While an order is being saved its editor's controls are disabled, and a
+    // change that still arrives is dropped: the editor closes on what was sent.
     const edit = useCallback((change) => {
+        if (saving) return;
         setEditor((current) => (current ? { ...current, ...change(current), error: null } : current));
-    }, []);
+    }, [saving]);
 
     const setMode = useCallback((mode) => edit(() => ({ mode, announcement: '' })), [edit]);
 

@@ -189,8 +189,32 @@ describe('the default order editor', () => {
         fireEvent.change(await screen.findByLabelText(/password/i), { target: { value: 'artificial-password' } });
         fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
 
-        await waitFor(() => expect(callables.setAiProviderPriority).toHaveBeenCalledTimes(2));
-        await waitFor(() => expect(showSuccess).toHaveBeenCalled());
+        await waitFor(() => expect(screen.queryByRole('list', { name: 'Default order, editing' })).toBeNull());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Edit default order' })).toHaveFocus());
+        expect(callables.setAiProviderPriority).toHaveBeenCalledTimes(2);
+        expect(showSuccess).toHaveBeenCalledWith('Default order saved. It applies to the next AI request.');
+    });
+
+    it('disables its rows while the order saves, then closes on what was sent', async () => {
+        let finish;
+        callables.setAiProviderPriority = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+        await openDefault();
+        fireEvent.click(screen.getByRole('button', { name: 'Move Mistral up' }));
+
+        fireEvent.click(screen.getByRole('button', { name: 'Save order' }));
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Move Mistral down' })).toBeDisabled());
+        expect(screen.getByRole('button', { name: 'Move Groq down' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+
+        finish({ data: { saved: true, order: [] } });
+
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Edit default order' })).toHaveFocus());
+        expect(screen.queryByRole('list', { name: 'Default order, editing' })).toBeNull();
+        expect(callables.setAiProviderPriority).toHaveBeenCalledTimes(1);
+        // Mistral moved up one place, ahead of Cloudflare Workers AI.
+        expect(callables.setAiProviderPriority.mock.calls[0][0].providerIds.slice(0, 4))
+            .toEqual(['groq', 'gemini', 'mistral', 'cloudflare']);
     });
 
     it('reports nothing, and keeps the draft, when the password prompt is dismissed', async () => {
@@ -263,11 +287,15 @@ describe('a job\'s order editor', () => {
         )).toBeTruthy();
 
         fireEvent.change(add, { target: { value: 'huggingface' } });
-        fireEvent.click(card(LICENCE).getByRole('button', { name: 'Add' }));
+        const addButton = card(LICENCE).getByRole('button', { name: 'Add' });
+        addButton.focus();
+        fireEvent.click(addButton);
 
         expect(rowNames(`Own order for ${LICENCE}, editing`))
             .toEqual(['Groq', 'Mistral', 'OpenRouter', 'Hugging Face']);
         expect(screen.getByText('Hugging Face added at position 4. Not saved yet.')).toBeTruthy();
+        // Google Gemini can still join, so the list and Add stay, and so does focus.
+        expect(addButton).toHaveFocus();
     });
 
     it('says to choose a service when Add is pressed with none chosen', async () => {
@@ -280,6 +308,24 @@ describe('a job\'s order editor', () => {
 
         expect(card(LICENCE).getByRole('alert').textContent).toBe('Choose a service to add.');
         expect(document.activeElement).toBe(card(LICENCE).getByRole('combobox', { name: 'Add a service' }));
+    });
+
+    it('moves focus to the note in its place when the last service that can join is added', async () => {
+        await renderView();
+        openJob(LICENCE);
+        chooseOwn(LICENCE);
+        fireEvent.click(screen.getByRole('button', { name: 'Remove Hugging Face' }));
+        fireEvent.change(card(LICENCE).getByRole('combobox', { name: 'Add a service' }), { target: { value: 'huggingface' } });
+        const addButton = card(LICENCE).getByRole('button', { name: 'Add' });
+        addButton.focus();
+
+        fireEvent.click(addButton);
+
+        const note = card(LICENCE).getByText('Every service with a key that can do this job is in the order.');
+        await waitFor(() => expect(note).toHaveFocus());
+        expect(card(LICENCE).queryByRole('combobox', { name: 'Add a service' })).toBeNull();
+        expect(rowNames(`Own order for ${LICENCE}, editing`))
+            .toEqual(['Groq', 'Google Gemini', 'Mistral', 'OpenRouter', 'Hugging Face']);
     });
 
     it('saves its own order as the ids in it', async () => {
@@ -311,10 +357,12 @@ describe('a job\'s order editor', () => {
         fireEvent.click(card('Import PSP and MVR reports').getByRole('radio', { name: /Use the default order/ }));
         fireEvent.click(card('Import PSP and MVR reports').getByRole('button', { name: 'Save' }));
 
-        await waitFor(() => expect(callables.setAiJobProviderOrder)
-            .toHaveBeenCalledWith({ jobId: 'reports', providerIds: null }));
-        await waitFor(() => expect(showSuccess)
-            .toHaveBeenCalledWith('Saved. "Import PSP and MVR reports" now follows the default order.'));
+        await waitFor(() => expect(card('Import PSP and MVR reports')
+            .queryByRole('group', { name: 'Which order should this job follow?' })).toBeNull());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Change order for Import PSP and MVR reports' }))
+            .toHaveFocus());
+        expect(callables.setAiJobProviderOrder).toHaveBeenCalledWith({ jobId: 'reports', providerIds: null });
+        expect(showSuccess).toHaveBeenCalledWith('Saved. "Import PSP and MVR reports" now follows the default order.');
     });
 
     it('refuses an empty own order before sending it', async () => {
@@ -381,8 +429,37 @@ describe('a job\'s order editor', () => {
         fireEvent.change(await screen.findByLabelText(/password/i), { target: { value: 'artificial-password' } });
         fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
 
-        await waitFor(() => expect(callables.setAiJobProviderOrder).toHaveBeenCalledTimes(2));
-        await waitFor(() => expect(showSuccess).toHaveBeenCalledWith(`Saved. "${LICENCE}" now follows its own order.`));
+        await waitFor(() => expect(card(LICENCE)
+            .queryByRole('group', { name: 'Which order should this job follow?' })).toBeNull());
+        await waitFor(() => expect(screen.getByRole('button', { name: `Change order for ${LICENCE}` })).toHaveFocus());
+        expect(callables.setAiJobProviderOrder).toHaveBeenCalledTimes(2);
+        expect(showSuccess).toHaveBeenCalledWith(`Saved. "${LICENCE}" now follows its own order.`);
+    });
+
+    it('disables its controls while the order saves, then closes on what was sent', async () => {
+        let finish;
+        callables.setAiJobProviderOrder = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+        await renderView();
+        openJob(LICENCE);
+        chooseOwn(LICENCE);
+        fireEvent.click(screen.getByRole('button', { name: 'Remove Hugging Face' }));
+
+        fireEvent.click(card(LICENCE).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => expect(card(LICENCE).getByRole('radio', { name: /Use the default order/ })).toBeDisabled());
+        expect(card(LICENCE).getByRole('radio', { name: /Give this job its own order/ })).toBeDisabled();
+        expect(card(LICENCE).getByRole('button', { name: 'Move Groq down' })).toBeDisabled();
+        expect(card(LICENCE).getByRole('button', { name: 'Remove Groq' })).toBeDisabled();
+        expect(card(LICENCE).getByRole('combobox', { name: 'Add a service' })).toBeDisabled();
+        expect(card(LICENCE).getByRole('button', { name: 'Add' })).toBeDisabled();
+        expect(card(LICENCE).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+
+        const sent = ['groq', 'gemini', 'mistral', 'openrouter'];
+        finish({ data: { jobId: 'licence_photo', ownOrder: sent, effectiveOrder: sent, saved: true } });
+
+        await waitFor(() => expect(screen.getByRole('button', { name: `Change order for ${LICENCE}` })).toHaveFocus());
+        expect(callables.setAiJobProviderOrder).toHaveBeenCalledTimes(1);
+        expect(callables.setAiJobProviderOrder).toHaveBeenCalledWith({ jobId: 'licence_photo', providerIds: sent });
     });
 
     it('returns focus to "Change order" on Cancel, with the job as it was', async () => {
