@@ -917,7 +917,8 @@ What it does not do:
 **Secrets** live in Google Secret Manager under a strict SafeHaul-owned
 convention: `SAFEHAUL_AI_<PROVIDER>_<FIELD>`, for example
 `SAFEHAUL_AI_GROQ_APIKEY`, `SAFEHAUL_AI_CLOUDFLARE_APITOKEN`. Media credentials
-use `SAFEHAUL_AI_MEDIA_<PROVIDER>_<FIELD>`. The name is *derived* from the frozen
+(the blog's image sources, set in Super Admin → Blog Posts) use
+`SAFEHAUL_AI_MEDIA_<PROVIDER>_<FIELD>`. The name is *derived* from the frozen
 registry at runtime, and `assertSafehaulAiSecret` is an independent second check
 on the final string, so no request can reach a secret outside the namespace.
 
@@ -1082,9 +1083,10 @@ knowledge package, and never driver, applicant, employee or company-private data
 **Super Admin → AI Integrations** lists every provider in fallback order
 with status, capabilities, masked credentials, resolved models, per-lane health,
 last test — including the stored per-capability results, so a reload no longer
-reduces them to a bare *Failed* — cooldown state and actions. A separated
-**Research & Media** subsection manages Pexels, Unsplash and Openverse
-credentials.
+reduces them to a bare *Failed* — cooldown state and actions. The blog's image
+sources (Pexels, Unsplash, Openverse) are not AI providers: their keys are
+managed in **Super Admin → Blog Posts → Image sources**, under the same guards
+([`news-and-insights.md`](./news-and-insights.md#super-admin-operation)).
 
 **Check credential access** is the first thing to reach for when a provider
 reports a credential problem: it names the runtime service account in use and,
@@ -1480,8 +1482,9 @@ owner. **The feature is not fully live until they are.**
    account needs prepaid credit (Billing, platform.claude.com/settings/billing):
    there is no free tier.
 
-5. **Media credentials (optional).** Without Pexels or Unsplash, articles use
-   the approved local fallback image. Openverse works without a credential.
+5. **Media credentials (optional)**, in Super Admin → Blog Posts → **Image
+   sources**. Openverse works without one; when no source has a usable picture,
+   articles use the approved local fallback image.
 
 6. **Confirm the telemetry TTL policy exists.** It is declared in
    `firestore.indexes.json`, so it deploys with everything else — but confirm

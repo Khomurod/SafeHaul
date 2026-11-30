@@ -11,7 +11,9 @@
  *    nothing;
  *  - focus is restored somewhere meaningful after the row disappears;
  *  - a removed article is labelled and offers no further actions;
- *  - loading, empty and error states are all reachable.
+ *  - loading, empty and error states are all reachable;
+ *  - the image sources' keys are masked, never revealed, and added, replaced
+ *    and deleted through the same guards (`.contract.imageSources`).
  */
 
 // =====================================================================
@@ -147,6 +149,40 @@ const RUNS = [
     },
 ];
 
+/**
+ * The image sources as `listMediaProviders` returns them, in the order articles
+ * try them. No key is stored by default, so the page's only Delete controls are
+ * the articles'; a suite that needs a stored key passes `IMAGE_SOURCES_WITH_KEY`.
+ * Openverse is available without its optional token, as the server reports it.
+ */
+const IMAGE_SOURCES = [
+    {
+        id: 'pexels', displayName: 'Pexels', priority: 1, licenceName: 'Pexels License',
+        licenceUrl: 'https://www.pexels.com/license/', allowsHosting: true,
+        attributionRequired: false, requiresCredential: true, configured: false,
+        credentialFields: [{ name: 'apiKey', label: 'API key', description: 'Pexels API key from pexels.com/api.', configured: false, maskedValue: '********' }],
+    },
+    {
+        id: 'unsplash', displayName: 'Unsplash', priority: 2, licenceName: 'Unsplash License',
+        licenceUrl: 'https://unsplash.com/license', allowsHosting: false,
+        attributionRequired: true, requiresCredential: true, configured: false,
+        credentialFields: [{ name: 'accessKey', label: 'Access key', description: 'Unsplash application access key.', configured: false, maskedValue: '********' }],
+    },
+    {
+        id: 'openverse', displayName: 'Openverse', priority: 3, licenceName: null,
+        licenceUrl: null, allowsHosting: false, attributionRequired: true,
+        requiresCredential: false, configured: true,
+        credentialFields: [{ name: 'accessToken', label: 'Access token (optional)', description: 'Openverse API token; raises the anonymous rate limit.', configured: false, maskedValue: '********' }],
+    },
+];
+
+/** The same list with a Pexels key and an Openverse token stored. */
+const IMAGE_SOURCES_WITH_KEY = IMAGE_SOURCES.map((source) => (source.id === 'unsplash' ? source : {
+    ...source,
+    configured: true,
+    credentialFields: source.credentialFields.map((field) => ({ ...field, configured: true })),
+}));
+
 function stubCallables(overrides = {}) {
     callables.listBlogPosts = vi.fn().mockResolvedValue({
         data: { posts: POSTS, generatedAt: '2026-08-02T18:00:00Z' },
@@ -158,6 +194,9 @@ function stubCallables(overrides = {}) {
     callables.listBlogRuns = vi.fn().mockResolvedValue({
         data: { runs: RUNS, truncated: false, unavailable: false, retentionDays: 30 },
     });
+    callables.listMediaProviders = vi.fn().mockResolvedValue({ data: { providers: IMAGE_SOURCES } });
+    callables.saveMediaCredential = vi.fn().mockResolvedValue({ data: { saved: true } });
+    callables.deleteMediaCredential = vi.fn().mockResolvedValue({ data: { deleted: true } });
     Object.assign(callables, overrides);
 }
 
@@ -178,6 +217,8 @@ export function resetHarness() {
 export {
     POSTS,
     RUNS,
+    IMAGE_SOURCES,
+    IMAGE_SOURCES_WITH_KEY,
     stubCallables,
     renderView,
 };

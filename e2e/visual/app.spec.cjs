@@ -44,8 +44,8 @@
 const { test, expect } = require('@playwright/test');
 const { freezeClock, settle, SHOT } = require('./settle.cjs');
 const {
-    AI_TELEMETRY, API_KEYS, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, SMS_OPT_OUTS, TEAM_ROSTER, WEBSITE_LEADS,
-    serveCallables,
+    AI_TELEMETRY, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, SMS_OPT_OUTS, TEAM_ROSTER,
+    WEBSITE_LEADS, serveCallables,
 } = require('../helpers/callables.cjs');
 const { uploadLeadFile } = require('../helpers/leadImport.cjs');
 const { APPLY_SCREEN_CODE, holdRequests } = require('../helpers/holdRequest.cjs');
@@ -187,8 +187,12 @@ const SCREENS = [
     {
         name: 'super-admin-blog-posts',
         url: '/super-admin/blog-posts?e2eAuth=super_admin',
-        callables: { listBlogPosts: BLOG_POSTS, listBlogRuns: BLOG_RUNS },
-        ready: (page) => page.getByText('Why drivers stay: five retention habits', { exact: true }),
+        callables: { listBlogPosts: BLOG_POSTS, listBlogRuns: BLOG_RUNS, listMediaProviders: BLOG_IMAGE_SOURCES },
+        // The articles and the image sources card load on their own.
+        ready: (page) => [
+            page.getByText('Why drivers stay: five retention habits', { exact: true }),
+            page.getByRole('button', { name: 'Add Unsplash Access key' }),
+        ],
     },
     {
         name: 'super-admin-ai-logs',

@@ -128,6 +128,32 @@ const BLOG_POSTS = Object.freeze({
 const BLOG_RUNS = Object.freeze({ runs: [], truncated: false, unavailable: false, retentionDays: 30 });
 
 /**
+ * The blog's image sources as `listMediaProviders` returns them: Pexels with a
+ * stored key (masked), Unsplash without one, and Openverse, which answers
+ * without its optional token. Keys are never sent, only `********`.
+ */
+const imageSource = (id, displayName, priority, field, over) => ({
+  id, displayName, priority, licenceName: null, licenceUrl: null, allowsHosting: false,
+  attributionRequired: true, requiresCredential: true, configured: false,
+  credentialFields: [{ description: `${displayName} key.`, configured: false, maskedValue: '********', ...field }],
+  ...over,
+});
+const BLOG_IMAGE_SOURCES = Object.freeze({
+  providers: [
+    imageSource('pexels', 'Pexels', 1, { name: 'apiKey', label: 'API key', configured: true }, {
+      licenceName: 'Pexels License', licenceUrl: 'https://www.pexels.com/license/', allowsHosting: true,
+      attributionRequired: false, configured: true,
+    }),
+    imageSource('unsplash', 'Unsplash', 2, { name: 'accessKey', label: 'Access key' }, {
+      licenceName: 'Unsplash License', licenceUrl: 'https://unsplash.com/license',
+    }),
+    imageSource('openverse', 'Openverse', 3, { name: 'accessToken', label: 'Access token (optional)' }, {
+      requiresCredential: false, configured: true,
+    }),
+  ],
+});
+
+/**
  * Three AI transactions as `listAiTelemetry` returns them: a CDL read that
  * needed two fallbacks, an E-Doc analysis the vendor refused (the longest
  * outcome label), and a fact-check that refused an article. Made up.
@@ -202,6 +228,6 @@ const ENVIRONMENT_INVENTORY = Object.freeze({
 });
 
 module.exports = {
-  AI_TELEMETRY, API_KEYS, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, SMS_OPT_OUTS, TEAM_ROSTER, WEBSITE_LEADS,
-  serveCallables,
+  AI_TELEMETRY, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, SMS_OPT_OUTS, TEAM_ROSTER,
+  WEBSITE_LEADS, serveCallables,
 };

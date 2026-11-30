@@ -157,21 +157,6 @@ const PROVIDERS = [
     provider('huggingface', 'Hugging Face', 8),
 ];
 
-const MEDIA_PROVIDERS = [
-    {
-        id: 'pexels', displayName: 'Pexels', priority: 1, licenceName: 'Pexels License',
-        licenceUrl: 'https://www.pexels.com/license/', allowsHosting: true,
-        attributionRequired: false, requiresCredential: true, configured: false,
-        credentialFields: [{ name: 'apiKey', label: 'API key', description: 'Pexels key.', configured: false, maskedValue: '********' }],
-    },
-    {
-        id: 'openverse', displayName: 'Openverse', priority: 3, licenceName: null,
-        licenceUrl: null, allowsHosting: false, attributionRequired: true,
-        requiresCredential: false, configured: true,
-        credentialFields: [{ name: 'accessToken', label: 'Access token (optional)', description: 'Openverse token.', configured: false, maskedValue: '********' }],
-    },
-];
-
 const REAL_SECRET = 'gsk-do-not-render-this-value';
 
 /**
@@ -230,7 +215,6 @@ function stubCallables(overrides = {}) {
             generatedAt: '2026-08-02T12:00:00Z',
         },
     });
-    callables.listMediaProviders = vi.fn().mockResolvedValue({ data: { providers: MEDIA_PROVIDERS } });
     callables.revealAiCredential = vi.fn().mockResolvedValue({
         data: { providerId: 'groq', field: 'apiKey', value: REAL_SECRET, unavailableReason: null },
     });
@@ -259,8 +243,6 @@ function stubCallables(overrides = {}) {
             ],
         },
     });
-    callables.saveMediaCredential = vi.fn().mockResolvedValue({ data: { saved: true } });
-    callables.deleteMediaCredential = vi.fn().mockResolvedValue({ data: { deleted: true } });
     callables.listAiTelemetry = vi.fn().mockResolvedValue({
         data: { entries: [], truncated: false, windowSize: 0 },
     });
@@ -337,7 +319,6 @@ export {
     versionsFor,
     provider,
     PROVIDERS,
-    MEDIA_PROVIDERS,
     REAL_SECRET,
     routingFor,
     stubCallables,

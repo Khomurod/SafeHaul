@@ -1,5 +1,5 @@
 /**
- * Listing: every provider on screen, the Research & Media subsection, and the page's heading structure.
+ * Listing: every provider on screen, the blog's image sources gone to Blog Posts, and the page's heading structure.
  *
  * Part of the AiIntegrationsView contract suite, split from the original
  * single file by subject. The fixtures, callable stubs, spies and the
@@ -21,6 +21,7 @@ vi.mock('@shared/components/feedback', async () => (await import('./AiIntegratio
 import { AiIntegrationsView } from './AiIntegrationsView';
 import {
     PROVIDERS,
+    httpsCallable,
     stubCallables,
     renderView,
     resetHarness,
@@ -84,37 +85,19 @@ describe('provider listing', () => {
         await waitFor(() => expect(screen.getByText(/could not be loaded/i)).toBeTruthy());
         expect(screen.getByRole('button', { name: /try again/i })).toBeTruthy();
     });
-
-    it('keeps the AI table usable when the media list fails', async () => {
-        stubCallables({
-            listMediaProviders: vi.fn().mockRejectedValue({ code: 'functions/internal' }),
-        });
-        await renderView();
-        expect(screen.getAllByText('Groq').length).toBeGreaterThan(0);
-    });
 });
 
 
-describe('Research & Media subsection', () => {
-    it('lists the image providers with masked credentials', async () => {
+describe('the blog image sources', () => {
+    // They are not AI providers: their keys are on Blog Posts
+    // (`BlogPostsView.contract.imageSources.test.jsx`).
+    it('are neither loaded nor shown here', async () => {
         await renderView();
 
-        expect(screen.getByText('Research & Media')).toBeTruthy();
-        expect(screen.getByText('Pexels')).toBeTruthy();
-        expect(screen.getByText('Openverse')).toBeTruthy();
-    });
-
-    it('says which providers need a credential and which may be hosted', async () => {
-        await renderView();
-
-        expect(screen.getByText(/Requires an API credential\./)).toBeTruthy();
-        expect(screen.getByText(/Works without a credential/)).toBeTruthy();
-        expect(screen.getByText(/must be hotlinked, per the provider terms/)).toBeTruthy();
-    });
-
-    it('explains the fallback when nothing is configured', async () => {
-        await renderView();
-        expect(screen.getByText(/approved SafeHaul illustration rather than an unlicensed image/)).toBeTruthy();
+        expect(screen.queryByText('Research & Media')).toBeNull();
+        expect(screen.queryByText('Pexels')).toBeNull();
+        expect(screen.queryByText(/approved SafeHaul illustration/)).toBeNull();
+        expect(httpsCallable.mock.calls.map(([, name]) => name)).not.toContain('listMediaProviders');
     });
 });
 
