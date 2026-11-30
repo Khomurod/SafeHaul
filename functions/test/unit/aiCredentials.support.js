@@ -146,9 +146,14 @@ const firebaseAdminMock = () => ({
                     exists: mockConfigDocs.has(`${name}/${id}`),
                     data: () => mockConfigDocs.get(`${name}/${id}`),
                 }),
-                set: async (patch) => {
+                // Without `merge`, Firestore replaces the whole document. A
+                // double that always merged would pass a write that drops the
+                // rest of a shared document, which is what the routing order's
+                // two writers must not do (`aiJobOrder.callable.test.js`).
+                set: async (patch, options) => {
                     const key = `${name}/${id}`;
-                    mockConfigDocs.set(key, mergeLikeFirestore(mockConfigDocs.get(key) || {}, patch));
+                    const current = options?.merge ? (mockConfigDocs.get(key) || {}) : {};
+                    mockConfigDocs.set(key, mergeLikeFirestore(current, patch));
                 },
             }),
             get: async () => ({

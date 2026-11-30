@@ -1374,6 +1374,12 @@ deactivation): a switch shows or hides its menu entry and pages without a reload
   wins. One gone, off the plan or rate-limited rests; the next is tried while two
   slices remain. Document reads cap each attempt and skip a vendor's pause over
   5 s while another can serve. See [`docs/ai-platform.md`](./ai-platform.md).
+- **Providers are tried in a default order, or a job's own.** Five jobs (licence
+  photo, reports, company documents, E-Doc fields, blog;
+  `functions/ai/registry/jobs.js`) use the default order unless one has its own
+  (`setAiJobProviderOrder`, no screen yet): then only the providers it lists. Both
+  live in `ai_routing_config/order` and both saves merge, so the Production screen
+  keeps job orders. Health checks use the default.
 - **Credential access differs by function generation; grant both.** 1st- and
   2nd-generation functions default to *different* runtime service accounts (App
   Engine and Compute Engine), so `roles/secretmanager.secretAccessor` is needed
@@ -2048,6 +2054,8 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
 - **The AI live-credential checks cannot run in CI**: the credential-access
   diagnostic, connection tests, model-pin verification and manual publication
   check need a deployed environment's credentials; a green run proves none.
+- **The hourly AI watcher probes the default order only**: a job whose own
+  providers all fail raises no alert; its failures show in AI Integrations → Logs.
 - **Known dependency advisories.** `npm audit` (root and `functions/`) gives the
   live list; a few wait on a major or upstream. `.github/dependabot.yml` raises
   weekly grouped PRs (root, `functions/`, Actions; majors apart) with a

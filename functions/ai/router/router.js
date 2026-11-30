@@ -6,10 +6,12 @@
  * returns the first response that survives validation.
  *
  * The order is the registry's `priority` unless a Super Admin has stored an
- * override in `ai_routing_config/order`; see ./order.js, which degrades to the
- * registry order rather than disabling AI if that document is absent or
- * corrupt. Ordering is applied *before* eligibility, so nothing below changes:
- * promoting a provider cannot make it serve a task it is not capable of.
+ * override in `ai_routing_config/order`, either the default order or one job's
+ * own (only the providers it lists, for that job's task types); see ./order.js,
+ * which degrades to the registry order rather than disabling AI if that
+ * document is absent or corrupt. Ordering is applied *before* eligibility, so
+ * nothing below changes: promoting a provider cannot make it serve a task it is
+ * not capable of.
  *
  * The rules it enforces, in the order it enforces them:
  *
@@ -62,7 +64,7 @@ const { runProviderTurn } = require('./providerTurn');
  *
  * @param {object} task normalized task contract (see ../tasks/contract.js)
  * @param {object} [deps] injection seam:
- *   `{ client, fetchImpl, now, providers, providerOrder }`
+ *   `{ client, fetchImpl, now, providers, providerOrder, jobOrders }`
  * @returns {Promise<{ output: *, providerId: string, model: string, latencyMs: number,
  *   fallbackCount: number, credentialSource: string }>}
  */
@@ -101,8 +103,11 @@ async function runAiTask(task, deps = {}) {
     };
 
     // Two independent reads on every call, so neither waits for the other.
-    // Neither throws: each answers with its fallback.
-    const [providers, configs] = await Promise.all([resolveProviderOrder(deps), resolveConfigs()]);
+    // Neither throws: each answers with its fallback. The order is this task's
+    // job's own when an operator set one, otherwise the default order.
+    const [providers, configs] = await Promise.all([
+        resolveProviderOrder(deps, task.taskType), resolveConfigs(),
+    ]);
     const now = typeof deps.now === 'number' ? deps.now : Date.now();
     // `null` means config could not be read and this instance has no cached
     // copy, so it cannot tell which providers an operator disabled. See
@@ -303,6 +308,10 @@ async function runAiTask(task, deps = {}) {
  * photographs?"* The answer is `incapable`, and it comes from the same
  * `evaluateProvider` the router itself uses rather than a second copy of the
  * rules that could drift from it.
+ *
+ * It walks the default order: a capability set is a kind of request, not a job,
+ * so a job's own order is not applied here (the console reads that from
+ * `listAiProviders().routing.jobs`).
  *
  * @param {string[]} capabilities the task's capability set
  * @param {object} [deps] injection seam. `configs` lets a caller that has

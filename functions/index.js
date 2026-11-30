@@ -295,6 +295,8 @@ function exportFunctions(wanted) {
   if (wanted('deleteAiCredential')) exports.deleteAiCredential = require('./ai/callables').deleteAiCredential;
   if (wanted('setAiProviderEnabled')) exports.setAiProviderEnabled = require('./ai/callables').setAiProviderEnabled;
   if (wanted('setAiProviderPriority')) exports.setAiProviderPriority = require('./ai/callables').setAiProviderPriority;
+  // One job's own provider order (licence photos, PSP/MVR reports, ...), beside the default order above.
+  if (wanted('setAiJobProviderOrder')) exports.setAiJobProviderOrder = require('./ai/callables').setAiJobProviderOrder;
   if (wanted('updateAiProviderConfig')) exports.updateAiProviderConfig = require('./ai/callables').updateAiProviderConfig;
   if (wanted('testAiProvider')) exports.testAiProvider = require('./ai/callables').testAiProvider;
   if (wanted('diagnoseAiModelPins')) exports.diagnoseAiModelPins = require('./ai/callables').diagnoseAiModelPins;

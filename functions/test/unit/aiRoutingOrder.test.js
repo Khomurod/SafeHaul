@@ -19,7 +19,7 @@ const mockDoc = jest.fn(() => ({ get: mockGet, set: mockSet }));
 const mockCollection = jest.fn(() => ({ doc: mockDoc }));
 
 jest.mock('../../firebaseAdmin', () => ({
-    admin: { firestore: { FieldValue: { serverTimestamp: () => 'ts' } } },
+    admin: { firestore: { FieldValue: { serverTimestamp: () => 'ts', delete: () => 'delete-field' } } },
     db: { collection: (...args) => mockCollection(...args) },
 }));
 
@@ -27,12 +27,19 @@ const {
     COLLECTION,
     ORDER_DOC,
     MAX_STORED_IDS,
+    jobOwnOrder,
+    loadRoutingOrders,
     orderProviders,
+    orderProvidersForJob,
     readProviderOrder,
+    readRoutingOrders,
+    sanitizeJobOrders,
     sanitizeOrder,
+    writeJobProviderOrder,
     writeProviderOrder,
 } = require('../../ai/router/order');
 const { PROVIDERS, DEFAULT_FALLBACK_ORDER } = require('../../ai/registry/providers');
+const { JOBS } = require('../../ai/registry/jobs');
 
 const ids = (providers) => providers.map((provider) => provider.id);
 
@@ -225,5 +232,231 @@ describe('writeProviderOrder', () => {
         await expect(writeProviderOrder([' mistral ', 5, ''], null)).resolves.toEqual(['mistral']);
         expect(mockSet.mock.calls[0][0].providerIds).toEqual(['mistral']);
         expect(mockSet.mock.calls[0][0].updatedBy).toBeNull();
+    });
+
+    it("merges, and leaves every job's own order out of the write", async () => {
+        // The Production screen saves only this. Merged and without `byJob`,
+        // Firestore keeps every job's order as it is.
+        await writeProviderOrder(['mistral'], 'uid-1');
+
+        const [data, options] = mockSet.mock.calls[0];
+        expect(data).not.toHaveProperty('byJob');
+        expect(options).toEqual({ merge: true });
+    });
+});
+
+describe("orderProvidersForJob — a job's own order", () => {
+    it('walks only the providers the job lists, in its order', () => {
+        // Nothing unlisted is appended: who may do this job is the operator's
+        // choice, unlike the default order, which keeps everyone behind it.
+        expect(ids(orderProvidersForJob(PROVIDERS, ['gemini'], ['groq', 'mistral']))).toEqual(['groq', 'mistral']);
+    });
+
+    it.each([
+        ['absent', undefined],
+        ['null', null],
+        ['empty', []],
+        ['a string', 'groq,mistral'],
+        ['an object', { 0: 'groq' }],
+        ['an array of blanks and non-strings', ['', '  ', null, 7, {}]],
+        ['only ids the registry does not have', ['github-models', 'openai']],
+    ])('walks the default order when the own order is %s', (_label, own) => {
+        expect(ids(orderProvidersForJob(PROVIDERS, ['mistral', 'gemini'], own)))
+            .toEqual(ids(orderProviders(PROVIDERS, ['mistral', 'gemini'])));
+        expect(ids(orderProvidersForJob(PROVIDERS, [], own))).toEqual(DEFAULT_FALLBACK_ORDER);
+    });
+
+    it('ignores ids the registry does not have, and keeps the rest in order', () => {
+        expect(ids(orderProvidersForJob(PROVIDERS, [], ['github-models', 'mistral', 'gone', 'groq'])))
+            .toEqual(['mistral', 'groq']);
+    });
+
+    it('keeps a repeated id at its first place, once', () => {
+        expect(ids(orderProvidersForJob(PROVIDERS, [], ['groq', 'mistral', 'groq', ' groq '])))
+            .toEqual(['groq', 'mistral']);
+    });
+
+    it('never returns an empty list from a non-empty registry, whatever it is given', () => {
+        const hostile = [undefined, null, false, 0, '', 'groq', {}, [], [''], [null], ['nope'], [[]], new Array(500).fill('x')];
+        for (const own of hostile) {
+            for (const defaultOrder of hostile) {
+                expect(orderProvidersForJob(PROVIDERS, defaultOrder, own).length).toBeGreaterThan(0);
+            }
+        }
+        expect(orderProvidersForJob([], [], ['groq'])).toEqual([]);
+        expect(orderProvidersForJob(null, [], ['groq'])).toEqual([]);
+    });
+
+    it('does not mutate the registry array it was given', () => {
+        const before = ids(PROVIDERS);
+        orderProvidersForJob(PROVIDERS, ['huggingface'], ['sambanova', 'groq']);
+        expect(ids(PROVIDERS)).toEqual(before);
+    });
+});
+
+describe('orderProvidersForJob — an own order must still cover its job', () => {
+    const job = (id) => JOBS.find((entry) => entry.id === id);
+
+    it('keeps an own order in which one provider can do the whole job', () => {
+        // Cerebras cannot read a photo and Groq reads three pages of five, but
+        // Gemini does both, so the list is the operator's to keep, as listed.
+        expect(ids(orderProvidersForJob(PROVIDERS, [], ['cerebras', 'groq', 'gemini'], job('licence_photo'))))
+            .toEqual(['cerebras', 'groq', 'gemini']);
+    });
+
+    it.each([
+        ['licence_photo', ['cerebras', 'sambanova'], 'none of them reads a photo'],
+        ['edoc_fields', ['groq'], 'it reads three pages of the five it can be sent'],
+        ['reports', ['huggingface', 'groq'], 'neither reads five pages at once'],
+        ['blog', ['cloudflare'], 'it has no long context'],
+    ])('drops a %s order of %p, as %s', (jobId, own) => {
+        expect(ids(orderProvidersForJob(PROVIDERS, ['mistral'], own, job(jobId))))
+            .toEqual(ids(orderProviders(PROVIDERS, ['mistral'])));
+        expect(jobOwnOrder(PROVIDERS, own, job(jobId))).toBeNull();
+    });
+
+    it('asks nothing of the providers without a job', () => {
+        expect(ids(orderProvidersForJob(PROVIDERS, [], ['cerebras']))).toEqual(['cerebras']);
+    });
+});
+
+describe('jobOwnOrder', () => {
+    it('is the registry ids an own order names, or null when it names none', () => {
+        expect(jobOwnOrder(PROVIDERS, ['groq', 'gone', 'groq', 'gemini'])).toEqual(['groq', 'gemini']);
+        for (const none of [undefined, null, [], ['gone'], 'groq']) {
+            expect(jobOwnOrder(PROVIDERS, none)).toBeNull();
+        }
+    });
+
+    it('is null for an own order that no longer covers its job', () => {
+        const licence = JOBS.find((entry) => entry.id === 'licence_photo');
+        expect(jobOwnOrder(PROVIDERS, ['groq', 'gemini'], licence)).toEqual(['groq', 'gemini']);
+        expect(jobOwnOrder(PROVIDERS, ['groq'], licence)).toBeNull();
+    });
+});
+
+describe('sanitizeJobOrders', () => {
+    it('keeps each known job with a plausible list', () => {
+        expect(sanitizeJobOrders({ licence_photo: [' groq ', 'gemini'], blog: ['mistral'] }))
+            .toEqual({ licence_photo: ['groq', 'gemini'], blog: ['mistral'] });
+    });
+
+    it('leaves behind keys that name no job, and lists with nothing in them', () => {
+        expect(sanitizeJobOrders({
+            licence: ['groq'], 'byJob.licence_photo': ['groq'], reports: [], blog: 'mistral', edoc_fields: [null, ''],
+        })).toEqual({});
+    });
+
+    it.each([
+        ['undefined', undefined], ['null', null], ['a string', 'licence_photo'],
+        ['a number', 4], ['an array', [['groq']]],
+    ])('reads %s as no job orders', (_label, value) => {
+        expect(sanitizeJobOrders(value)).toEqual({});
+    });
+
+    it('reads only its own keys, never an inherited one', () => {
+        const inherited = Object.create({ licence_photo: ['groq'] });
+        expect(sanitizeJobOrders(inherited)).toEqual({});
+        expect(sanitizeJobOrders(JSON.parse('{"__proto__": {"blog": ["groq"]}}'))).toEqual({});
+    });
+
+    it('caps how much one job can hand the router', () => {
+        expect(sanitizeJobOrders({ blog: new Array(500).fill('groq') }).blog).toHaveLength(MAX_STORED_IDS);
+    });
+});
+
+describe('readRoutingOrders', () => {
+    it('reads the default order and every job order from the one document, once', async () => {
+        mockGet.mockResolvedValue({
+            exists: true,
+            data: () => ({ providerIds: ['mistral'], byJob: { licence_photo: ['groq'], unknown_job: ['gemini'] } }),
+        });
+
+        await expect(readRoutingOrders()).resolves.toEqual({
+            providerIds: ['mistral'],
+            byJob: { licence_photo: ['groq'] },
+        });
+        expect(mockGet).toHaveBeenCalledTimes(1);
+        expect(mockCollection).toHaveBeenCalledWith(COLLECTION);
+        expect(mockDoc).toHaveBeenCalledWith(ORDER_DOC);
+    });
+
+    it('reports an absent document as no override for anyone', async () => {
+        mockGet.mockResolvedValue({ exists: false, data: () => undefined });
+        await expect(readRoutingOrders()).resolves.toEqual({ providerIds: [], byJob: {} });
+    });
+
+    it('reads a document saved before job orders existed', async () => {
+        mockGet.mockResolvedValue({ exists: true, data: () => ({ providerIds: ['groq', 'gemini'] }) });
+        await expect(readRoutingOrders()).resolves.toEqual({ providerIds: ['groq', 'gemini'], byJob: {} });
+    });
+
+    it('reports a malformed job map as no job orders, keeping the default order', async () => {
+        mockGet.mockResolvedValue({ exists: true, data: () => ({ providerIds: ['groq'], byJob: ['licence_photo'] }) });
+        await expect(readRoutingOrders()).resolves.toEqual({ providerIds: ['groq'], byJob: {} });
+    });
+
+    it('reports an unreadable document as no override instead of throwing', async () => {
+        mockGet.mockRejectedValue(new Error('permission denied'));
+        await expect(readRoutingOrders()).resolves.toEqual({ providerIds: [], byJob: {} });
+        expect(console.warn).toHaveBeenCalled();
+    });
+
+    it('still gives readProviderOrder the default order alone', async () => {
+        mockGet.mockResolvedValue({ exists: true, data: () => ({ providerIds: ['mistral'], byJob: { blog: ['groq'] } }) });
+        await expect(readProviderOrder()).resolves.toEqual(['mistral']);
+    });
+});
+
+describe('loadRoutingOrders', () => {
+    it('throws when the document cannot be read, for a save that must not guess', async () => {
+        mockGet.mockRejectedValue(new Error('unavailable'));
+        await expect(loadRoutingOrders()).rejects.toThrow('unavailable');
+    });
+});
+
+describe('writeJobProviderOrder', () => {
+    it("writes the job's entry only, as a nested map, merged", async () => {
+        await expect(writeJobProviderOrder('licence_photo', ['groq', 'gemini'], 'uid-1'))
+            .resolves.toEqual(['groq', 'gemini']);
+
+        expect(mockSet).toHaveBeenCalledTimes(1);
+        // Exactly this, so neither `providerIds` nor another job's entry is in
+        // the write: Firestore's merge then changes `byJob.licence_photo` alone.
+        expect(mockSet).toHaveBeenCalledWith({
+            byJob: { licence_photo: ['groq', 'gemini'] },
+            updatedAt: 'ts',
+            updatedBy: 'uid-1',
+        }, { merge: true });
+    });
+
+    it.each([['null', null], ['an empty list', []], ['a list of blanks', ['', ' ']]])(
+        'deletes the job\'s entry when given %s, so the job walks the default order',
+        async (_label, providerIds) => {
+            await expect(writeJobProviderOrder('blog', providerIds, null)).resolves.toBeNull();
+            expect(mockSet).toHaveBeenCalledWith({
+                byJob: { blog: 'delete-field' },
+                updatedAt: 'ts',
+                updatedBy: null,
+            }, { merge: true });
+        },
+    );
+
+    it('sanitizes what it is asked to store', async () => {
+        await expect(writeJobProviderOrder('reports', [' groq ', 5, ''], 'uid-1')).resolves.toEqual(['groq']);
+        expect(mockSet.mock.calls[0][0].byJob).toEqual({ reports: ['groq'] });
+    });
+
+    it.each(['licence', '', '__proto__', 'byJob.licence_photo', null, 7])(
+        'refuses a job that does not exist (%p) and writes nothing',
+        async (jobId) => {
+            await expect(writeJobProviderOrder(jobId, ['groq'], 'uid-1')).rejects.toThrow('Unknown AI job');
+            expect(mockSet).not.toHaveBeenCalled();
+        },
+    );
+
+    it('accepts every job in the table', async () => {
+        for (const job of JOBS) await writeJobProviderOrder(job.id, ['gemini'], null);
+        expect(mockSet.mock.calls.map(([data]) => Object.keys(data.byJob))).toEqual(JOBS.map((job) => [job.id]));
     });
 });

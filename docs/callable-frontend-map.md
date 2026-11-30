@@ -163,7 +163,7 @@ record to `environment_audit_log`. See
 
 ## Super Admin AI Integrations
 
-Fifteen narrow callables back Super Admin -> AI Integrations. They reuse the
+Seventeen narrow callables back Super Admin -> AI Integrations. They reuse the
 environment vault's guards and audit trail rather than a parallel security model,
 so exact `globalRole === "super_admin"`, 15-minute recent authentication for every
 reveal and mutation, fail-closed rate limits and value-free `environment_audit_log`
@@ -173,12 +173,14 @@ no request can name an arbitrary Secret Manager resource.
 
 | Callable | Caller | Purpose |
 | --- | --- | --- |
-| `listAiProviders` | [`AiIntegrationsView.jsx`](../src/features/super-admin/views/AiIntegrationsView.jsx) | Every provider, masked. No plaintext in the response. |
+| `listAiProviders` | [`AiIntegrationsView.jsx`](../src/features/super-admin/views/AiIntegrationsView.jsx) | Every provider, masked. No plaintext in the response. `routing.jobs` (no screen reads it yet) gives each job's needs, the providers able to do it and those that read its largest request, its own order or `null`, and the order its tasks walk. |
 | `listAiTelemetry` | same | Filtered AI transactions for the Logs tab. `ai_telemetry` is server-only in the rules, so this is the only read path. |
 | `revealAiCredential` | same | Exactly one credential per request, audited. |
 | `saveAiCredential` | same | Add or replace one credential. |
 | `deleteAiCredential` | same | Destroy every version; typed confirmation re-checked server-side. |
 | `setAiProviderEnabled` | same | Include or exclude a provider from routing. |
+| `setAiProviderPriority` | same | The default provider order, `{ providerIds }`: an unknown or repeated id refuses the whole list. Merged into `ai_routing_config/order`, so it keeps every job's own order. |
+| `setAiJobProviderOrder` | none yet (the AI Integrations redesign will call it) | One job's own provider order, `{ jobId, providerIds }`, or `providerIds: null` for the default order again. A job with its own order is tried with only the providers it lists. `invalid-argument` for an unknown job, an empty list, an unknown or repeated id, a provider that cannot do the job (named in the message), or a list in which no provider reads the job's largest request (five pages for a photo job). Merged, so it keeps the default order and every other job's. Returns `{ jobId, ownOrder, effectiveOrder, saved }`. See [`docs/ai-platform.md`](./ai-platform.md#a-job-can-have-its-own-order). |
 | `updateAiProviderConfig` | same | Non-secret settings only; registry-validated. |
 | `testAiProvider` | same | Per-capability connection test: text, structured JSON, single and multi-image vision, and the article shapes. Synthetic prompts and generated images only. |
 | `diagnoseAiModelPins` | same | Reconciles every registry model pin against the vendor's live catalogue. Server-side; no credential is returned. |
