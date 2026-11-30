@@ -180,6 +180,119 @@ const AI_TELEMETRY = Object.freeze({
 });
 
 /**
+ * Nine AI services as `listAiProviders` returns them, with the routing beside
+ * them (`functions/ai/callables/list.js`): Anthropic Claude, Groq and Mistral
+ * working, Google Gemini resting, OpenRouter's key unreadable, four without a
+ * key; the default order puts Claude first; the licence photo and the blog have
+ * their own orders. Made up; no key is ever sent, only `********`.
+ */
+const PHOTOS = ['text', 'structured_json', 'vision', 'multi_image', 'long_context'];
+const LONG_TEXT = ['text', 'structured_json', 'long_context'];
+const CAPABILITY_LABELS = {
+  text: 'Text generation', structured_json: 'Structured JSON output', vision: 'Image understanding',
+  multi_image: 'Multiple images', long_context: 'Long context',
+};
+/** Where the registry lists each service, before any order is saved. */
+const REGISTRY_PRIORITY = {
+  gemini: 1, groq: 2, cloudflare: 3, mistral: 4, cerebras: 5, sambanova: 6, openrouter: 7, huggingface: 8, anthropic: 9,
+};
+const aiService = (id, displayName, capabilities, over = {}) => ({
+  id, displayName, priority: REGISTRY_PRIORITY[id], rank: REGISTRY_PRIORITY[id], docsUrl: `https://example.test/${id}`,
+  capabilities: capabilities.map((capability) => ({ id: capability, label: CAPABILITY_LABELS[capability] })),
+  credentialFields: [{
+    name: 'apiKey', label: 'API key', description: `${displayName} key.`, required: true, configured: true,
+    maskedValue: '********',
+  }],
+  configFields: [], defaultModels: {}, resolvedModels: {}, configured: true, missingCredentials: [],
+  unreadableCredentials: [], credentialAccess: 'ok', missingConfig: [], credentialSource: 'secret-manager',
+  enabled: true, health: 'healthy', laneHealth: { text: 'healthy', vision: 'healthy' },
+  laneFailures: { text: 0, vision: 0 }, consecutiveFailures: 0,
+  cooldown: { active: false, until: null, reason: null }, lastTest: null, lastSuccessAt: null,
+  ...over,
+});
+const noKey = (field) => ({
+  configured: false, missingCredentials: ['apiKey'], credentialSource: null, health: 'unconfigured',
+  credentialFields: [{ ...field, configured: false }],
+});
+const AI_SERVICES = [
+  aiService('anthropic', 'Anthropic Claude', PHOTOS),
+  aiService('gemini', 'Google Gemini', PHOTOS, {
+    health: 'quota', cooldown: { active: true, until: Date.parse('2026-11-30T16:52:00Z'), reason: 'quota' },
+  }),
+  aiService('groq', 'Groq', PHOTOS),
+  aiService('mistral', 'Mistral', PHOTOS),
+  aiService('openrouter', 'OpenRouter', PHOTOS, {
+    configured: false, credentialAccess: 'unreadable', unreadableCredentials: ['apiKey'], health: 'credential_error',
+  }),
+  aiService('cloudflare', 'Cloudflare Workers AI', ['text', 'structured_json']),
+  aiService('cerebras', 'Cerebras', LONG_TEXT),
+  aiService('sambanova', 'SambaNova', LONG_TEXT),
+  aiService('huggingface', 'Hugging Face', ['text', 'structured_json', 'vision', 'long_context']),
+].map((row, index) => ({
+  ...row,
+  ...(['cloudflare', 'cerebras', 'sambanova', 'huggingface'].includes(row.id) ? noKey(row.credentialFields[0]) : {}),
+  rank: index + 1,
+}));
+const AI_ORDER = AI_SERVICES.map((row) => row.id);
+const laneRow = (row, capable) => {
+  let reason = null;
+  if (!capable) reason = 'incapable';
+  else if (row.credentialAccess === 'unreadable') reason = 'credential_error';
+  else if (!row.configured) reason = 'unconfigured';
+  else if (!row.enabled) reason = 'disabled';
+  else if (row.cooldown.active) reason = 'cooldown';
+  return { providerId: row.id, eligible: reason === null, reason, model: reason ? null : 'model-a' };
+};
+const SEES = AI_SERVICES.filter((row) => row.capabilities.some((capability) => capability.id === 'vision')).map((row) => row.id);
+const READS_LONG = AI_SERVICES.filter((row) => row.capabilities.some((capability) => capability.id === 'long_context'))
+  .map((row) => row.id);
+const FIVE_PAGES = ['anthropic', 'gemini', 'mistral', 'openrouter'];
+const OWN_ORDERS = { licence_photo: ['anthropic', 'mistral'], blog: ['gemini', 'groq', 'anthropic'] };
+const aiJob = (id, label, description, taskTypes, needs, capabilities) => {
+  const capable = needs === 'photos' ? SEES : READS_LONG;
+  return {
+    id, label, description, taskTypes, needs, capabilities, maxPages: needs === 'photos' ? 5 : 0,
+    capableProviderIds: capable, maxPagesProviderIds: needs === 'photos' ? FIVE_PAGES : capable,
+    ownOrder: OWN_ORDERS[id] || null, effectiveOrder: OWN_ORDERS[id] || AI_ORDER,
+  };
+};
+const AI_PROVIDERS = Object.freeze({
+  providers: AI_SERVICES,
+  routing: {
+    order: AI_ORDER,
+    usingDefaultOrder: false,
+    lanes: [
+      { id: 'text', label: 'Text and structured output', description: '', providers: AI_SERVICES.map((row) => laneRow(row, true)) },
+      { id: 'vision', label: 'Document images', description: '', providers: AI_SERVICES.map((row) => laneRow(row, SEES.includes(row.id))) },
+    ],
+    jobs: [
+      aiJob('licence_photo', "Read a driver's licence photo",
+        "CDL auto-fill in a driver's application, and a licence a carrier sends as photos.",
+        ['cdl_extraction'], 'photos', ['vision', 'structured_json']),
+      aiJob('reports', 'Import PSP and MVR reports',
+        "An applicant's own PSP report or MVR, and one a carrier sends as photos.",
+        ['psp_report_extraction', 'mvr_extraction'], 'photos', ['vision', 'structured_json']),
+      aiJob('company_documents', 'Read company documents',
+        "A carrier's attached paperwork read as text, and medical cards sent as photos.",
+        ['application_document_extraction', 'medical_card_extraction'], 'photos',
+        ['text', 'structured_json', 'long_context', 'vision']),
+      aiJob('edoc_fields', 'Place fields in E-Docs', "The AI Field Assistant's signer-field placement on E-Doc pages.",
+        ['edoc_field_placement'], 'photos', ['vision', 'structured_json']),
+      aiJob('blog', 'Write daily blog articles', 'Writing and fact-checking News & Insights articles.',
+        ['article_generation', 'article_fact_check', 'capability_claim_check', 'topic_selection'], 'text',
+        ['article_writing', 'structured_json', 'long_context', 'text']),
+    ],
+  },
+  telemetry: [],
+  generatedAt: '2026-11-30T16:41:00.000Z',
+});
+
+/** What `setAiJobProviderOrder` answers once a job's order is saved. */
+const AI_JOB_ORDER_SAVED = Object.freeze({
+  jobId: 'reports', ownOrder: ['mistral', 'anthropic'], effectiveOrder: ['mistral', 'anthropic'], saved: true,
+});
+
+/**
  * Four rows as `listEnvironmentAndIntegrations` returns them: a configured
  * secret that needs a deployment (two status badges), a company credential
  * that can be edited, a missing optional value, and a CI secret that cannot be
@@ -228,6 +341,6 @@ const ENVIRONMENT_INVENTORY = Object.freeze({
 });
 
 module.exports = {
-  AI_TELEMETRY, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, SMS_OPT_OUTS, TEAM_ROSTER,
-  WEBSITE_LEADS, serveCallables,
+  AI_JOB_ORDER_SAVED, AI_PROVIDERS, AI_TELEMETRY, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY,
+  SMS_OPT_OUTS, TEAM_ROSTER, WEBSITE_LEADS, serveCallables,
 };

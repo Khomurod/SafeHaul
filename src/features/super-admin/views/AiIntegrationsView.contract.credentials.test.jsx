@@ -39,7 +39,7 @@ afterEach(() => {
 
 describe('credential masking and reveal', () => {
     it('masks every credential and puts no plaintext in the initial DOM', async () => {
-        const { container } = await renderView();
+        const { container } = await renderView({ tab: 'Services' });
 
         expect(screen.getAllByText('********').length).toBeGreaterThan(0);
         expect(container.innerHTML).not.toContain(REAL_SECRET);
@@ -47,7 +47,7 @@ describe('credential masking and reveal', () => {
     });
 
     it('reveals one credential for one provider on request', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(revealButton('Groq'));
 
@@ -57,7 +57,7 @@ describe('credential masking and reveal', () => {
     });
 
     it('announces the remaining time beside the revealed value', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         fireEvent.click(revealButton('Groq'));
 
         await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
@@ -69,7 +69,7 @@ describe('credential masking and reveal', () => {
     });
 
     it('hides the value when the same control is pressed again', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         fireEvent.click(revealButton('Groq'));
         await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
 
@@ -87,7 +87,7 @@ describe('credential masking and reveal', () => {
                 unavailableReason: null,
             },
         }));
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(revealButton('Groq'));
         await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
@@ -101,7 +101,7 @@ describe('credential masking and reveal', () => {
 
     it('clears the value after 30 seconds', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(revealButton('Groq'));
         await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
@@ -112,7 +112,7 @@ describe('credential masking and reveal', () => {
     });
 
     it('clears the value when the tab is hidden', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         fireEvent.click(revealButton('Groq'));
         await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
 
@@ -124,7 +124,7 @@ describe('credential masking and reveal', () => {
     });
 
     it('clears the value on unmount, such as a view change or sign-out', async () => {
-        const { unmount, container } = await renderView();
+        const { unmount, container } = await renderView({ tab: 'Services' });
         fireEvent.click(revealButton('Groq'));
         await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
 
@@ -134,7 +134,7 @@ describe('credential masking and reveal', () => {
     });
 
     it('never writes a revealed value to storage or a data attribute', async () => {
-        const { container } = await renderView();
+        const { container } = await renderView({ tab: 'Services' });
         fireEvent.click(revealButton('Groq'));
         await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
 
@@ -163,7 +163,7 @@ describe('credential masking and reveal', () => {
                 data: { providerId, field: 'apiKey', value: 'mistral-only-value', unavailableReason: null },
             });
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(revealButton('Groq'));
         fireEvent.click(revealButton('Mistral'));
@@ -179,7 +179,7 @@ describe('credential masking and reveal', () => {
         callables.revealAiCredential = vi.fn().mockResolvedValue({
             data: { providerId: 'groq', field: 'apiKey', value: null, unavailableReason: 'This credential is not configured.' },
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(revealButton('Groq'));
 
@@ -187,7 +187,7 @@ describe('credential masking and reveal', () => {
     });
 
     it('does not offer a reveal for an unconfigured credential', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         expect(revealButton('Cerebras').disabled).toBe(true);
     });
 });
@@ -215,10 +215,10 @@ describe('an unreadable credential is not a missing one', () => {
             }),
         });
 
-        await renderView();
+        await renderView({ tab: 'Services' });
 
-        // Named in both the configuration table and the routing-order list, which
-        // is the point: the page used to contradict itself about this provider.
+        // Named in the configuration table, which used to contradict the
+        // routing panel on the same page about this provider.
         expect(screen.getAllByText('Credential unreadable').length).toBeGreaterThan(0);
         expect(screen.getAllByText(/cannot read it/i).length).toBeGreaterThan(0);
 
@@ -239,7 +239,7 @@ describe('an unreadable credential is not a missing one', () => {
 describe('credential access check', () => {
     it('asks both Functions generations and names the account each runs as', async () => {
         stubCallables();
-        await renderView();
+        await renderView({ tab: 'More' });
 
         fireEvent.click(screen.getByRole('button', { name: /Check credential access/i }));
 
@@ -276,7 +276,7 @@ describe('credential access check', () => {
                 },
             }),
         });
-        await renderView();
+        await renderView({ tab: 'More' });
 
         fireEvent.click(screen.getByRole('button', { name: /Check credential access/i }));
 
@@ -291,7 +291,7 @@ describe('credential access check', () => {
                 Object.assign(new Error('nope'), { code: 'functions/internal' }),
             ),
         });
-        await renderView();
+        await renderView({ tab: 'More' });
 
         fireEvent.click(screen.getByRole('button', { name: /Check credential access/i }));
 
@@ -303,7 +303,7 @@ describe('credential access check', () => {
 
     it('never renders a credential value in the report', async () => {
         stubCallables();
-        await renderView();
+        await renderView({ tab: 'More' });
 
         fireEvent.click(screen.getByRole('button', { name: /Check credential access/i }));
         await waitFor(() => expect(screen.getByText(/1st generation/)).toBeTruthy());

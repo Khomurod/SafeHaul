@@ -147,13 +147,13 @@ export function describeAttempt(attempt) {
 }
 
 /**
- * Why the router passed a provider over.
+ * Why the router passed a provider over during that request, in a timeline.
  *
- * Kept separate from `describeSkipReason` in `aiProviderPresentation.js`: that
- * one answers "why is this provider ineligible right now" in the routing panel,
- * this one answers "why was it passed over during that request" in a timeline.
- * Same vocabulary, different tense, and collapsing them would make one of the
- * two read oddly.
+ * Kept separate from `describeServiceForJob` in `aiJobsPresentation.js`: that
+ * one answers "can this service answer this job right now" on the Jobs tab,
+ * this one answers "why was it passed over during that request". Same
+ * vocabulary, different tense, and collapsing them would make one of the two
+ * read oddly.
  */
 function describeSkip(reason) {
     switch (reason) {

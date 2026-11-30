@@ -1,10 +1,10 @@
 /**
- * The diagnostics cards of the AI Integrations screen: the model versions table
- * (`AiModelVersionsCard`, which loads and keeps its own state), model pins
- * reconciled against each vendor's live catalogue, and credential access
+ * The diagnostics cards of the AI Integrations screen, on its More tab: model
+ * pins reconciled against each vendor's live catalogue, and credential access
  * asked of BOTH Functions generations (the two generations run as different
  * service accounts, so one answer proves nothing — the comments below carry
- * the full reasoning). The pins and access cards were extracted verbatim from
+ * the full reasoning). The model versions table (`AiModelVersionsCard`) is on
+ * the Services tab. The pins and access cards were extracted verbatim from
  * `AiIntegrationsView.jsx`; their state and handlers stay with the view, so
  * tab switches keep their results exactly as before.
  */
@@ -19,11 +19,8 @@ import { Stack } from '@/design-system/layouts';
 import {
     describePinStatus,
 } from './aiTelemetryPresentation';
-import { AiModelVersionsCard } from './AiModelVersionsCard';
 
 export function AiDiagnosticsCards({
-    runGuarded,
-    onVersionsChanged,
     pinDiagnosis,
     diagnosingPins,
     handleDiagnosePins,
@@ -33,8 +30,6 @@ export function AiDiagnosticsCards({
 }) {
     return (
         <>
-            <AiModelVersionsCard runGuarded={runGuarded} onVersionsChanged={onVersionsChanged} />
-
             {/* Model pins, reconciled against each vendor's live catalogue.
                 A pin is only a string until a request is made with it, so this
                 is the one check that can catch a vendor retiring a model. */}

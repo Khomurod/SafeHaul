@@ -1,5 +1,5 @@
 /**
- * Listing: every provider on screen, the blog's image sources gone to Blog Posts, and the page's heading structure.
+ * Listing: every provider on the Services tab, the blog's image sources gone to Blog Posts, and the page's heading structure.
  *
  * Part of the AiIntegrationsView contract suite, split from the original
  * single file by subject. The fixtures, callable stubs, spies and the
@@ -10,7 +10,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('firebase/functions', async () => (await import('./AiIntegrationsView.contract.support')).firebaseFunctionsMock());
@@ -23,6 +23,7 @@ import {
     PROVIDERS,
     httpsCallable,
     stubCallables,
+    renderInRouter,
     renderView,
     resetHarness,
 } from './AiIntegrationsView.contract.support';
@@ -37,27 +38,27 @@ afterEach(() => {
 
 describe('provider listing', () => {
     it('lists every supported provider', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         for (const row of PROVIDERS) {
             expect(screen.getAllByText(row.displayName).length).toBeGreaterThan(0);
         }
     });
 
     it('shows each provider its position in the fallback order', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         expect(screen.getByText('Fallback position 1')).toBeTruthy();
         expect(screen.getByText('Fallback position 8')).toBeTruthy();
     });
 
     it('renders providers in registry priority order, not alphabetically', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         const rendered = screen.getAllByText(/^Fallback position \d$/)
             .map((node) => Number(node.textContent.replace(/\D/g, '')));
         expect(rendered).toEqual([...rendered].sort((a, b) => a - b));
     });
 
     it('distinguishes configured, unconfigured, disabled and cooldown states in text', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         // Several fixture providers are healthy, so these are "at least one".
         expect(screen.getAllByText('Healthy').length).toBeGreaterThan(0);
         expect(screen.getAllByText('Not configured').length).toBeGreaterThan(0);
@@ -66,12 +67,12 @@ describe('provider listing', () => {
     });
 
     it('names the missing credential rather than just saying unconfigured', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         expect(screen.getByText(/Needs API key/)).toBeTruthy();
     });
 
     it('lists the capabilities each provider supports', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         expect(screen.getAllByText('Text generation').length).toBeGreaterThan(0);
         expect(screen.getAllByText('Structured JSON output').length).toBeGreaterThan(0);
     });
@@ -80,10 +81,16 @@ describe('provider listing', () => {
         stubCallables({
             listAiProviders: vi.fn().mockRejectedValue({ code: 'functions/internal' }),
         });
-        render(<AiIntegrationsView />);
-
+        renderInRouter(<AiIntegrationsView />);
         await waitFor(() => expect(screen.getByText(/could not be loaded/i)).toBeTruthy());
-        expect(screen.getByRole('button', { name: /try again/i })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Services' }));
+
+        // The table's own failure, with its own Retry, under the header row.
+        const card = screen.getByRole('table', { name: 'AI provider configuration' }).closest('.ds-data-table');
+        expect(within(card).getByRole('alert').textContent).toMatch(/could not be loaded/i);
+        expect(within(card).getByRole('button', { name: 'Retry' })).toBeTruthy();
+        expect(screen.queryByText('No AI providers are registered.')).toBeNull();
     });
 });
 
@@ -110,8 +117,8 @@ describe('page structure', () => {
         expect(screen.getByRole('heading', { level: 2, name: 'AI Integrations' })).toBeTruthy();
     });
 
-    it('explains the credential-handling guarantees on the page itself', async () => {
-        await renderView();
+    it('explains the credential-handling guarantees beside the keys', async () => {
+        await renderView({ tab: 'Services' });
 
         expect(screen.getByText(/masked by default and revealed one at a time/i)).toBeTruthy();
         expect(screen.getByText(/clears after 30 seconds/i)).toBeTruthy();
@@ -119,7 +126,7 @@ describe('page structure', () => {
     });
 
     it('gives every reveal control a name that identifies its provider and field', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         // A page of identical "Reveal" buttons is unusable with a screen reader.
         const names = screen.getAllByRole('button', { name: /^Reveal / })

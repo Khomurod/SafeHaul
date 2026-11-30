@@ -1,8 +1,8 @@
 import React from 'react';
-import { useHref, useLinkClickHandler, useLocation } from 'react-router-dom';
-import { Card, Link } from '@/design-system/components';
+import { Card } from '@/design-system/components';
 import { Stack } from '@/design-system/layouts';
-import { SUPER_ADMIN_VIEWS, superAdminPathFor } from '../config/views';
+import { SUPER_ADMIN_VIEWS } from '../config/views';
+import { ScreenLink } from './ScreenLink';
 import { EmployerBackfillCard } from './EmployerBackfillCard';
 import { PublicProfileSyncCard } from './PublicProfileSyncCard';
 import { HistoricalMigrationPanel } from './HistoricalMigrationPanel';
@@ -49,7 +49,7 @@ export function MaintenanceView({ onDataUpdate }) {
                 <ul className="space-y-ds-2 text-ds-sm text-ds-content-secondary">
                     <li>
                         <ScreenLink view={SUPER_ADMIN_VIEWS.AI_INTEGRATIONS}>AI Integrations</ScreenLink>
-                        {' '}— Model versions: check the AI versions now, or go back to the built-in ones.
+                        {' '}— Services, Model versions: check the AI versions now, or go back to the built-in ones.
                     </li>
                     <li>
                         <ScreenLink view={SUPER_ADMIN_VIEWS.BLOG_POSTS}>Blog Posts</ScreenLink>
@@ -63,17 +63,4 @@ export function MaintenanceView({ onDataUpdate }) {
             </Card>
         </Stack>
     );
-}
-
-/**
- * A link to another panel screen: a real `href` (open in a new tab, copy the
- * address), and an ordinary click opens the screen in place, as the rail does.
- * The query string goes with it, which is how the browser tests sign in.
- */
-function ScreenLink({ view, children }) {
-    const { search } = useLocation();
-    const to = { pathname: superAdminPathFor(view), search };
-    const href = useHref(to);
-    const handleClick = useLinkClickHandler(to);
-    return <Link href={href} onClick={handleClick}>{children}</Link>;
 }

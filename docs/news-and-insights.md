@@ -228,7 +228,7 @@ manual:
 | `slotKey`, `themeId`, `publicationDate`, `trigger` | which slot, and whether the schedule or an operator started it |
 | `detail` | the safe reason, bounded |
 | `slug` | present when something published |
-| `generationTransactionId`, `verificationTransactionId` | join keys into the Logs tab |
+| `generationTransactionId`, `verificationTransactionId` | join keys into AI Integrations' Log tab |
 | `verificationSupported`, `unsupportedClaimCount` | the fact-check's own answer, separate from its transaction succeeding |
 | `providerId`, `model`, `fallbackCount` | who served the generation |
 | `createdAt`, `expiresAt` | 30-day TTL, following the `ai_telemetry` precedent |

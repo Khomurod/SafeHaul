@@ -281,7 +281,7 @@ The reverse directions are prohibited — including any `@shared` import inside
   no toolbar or sorting take the heading, the rows and the cards: Referral
   Links, Settings → API Keys (each settings section's `PageHeader` is its
   `<h1>`) and Super Admin's Website Leads, Blog Posts and Features
-  (`PageHeader level={2}`). AI Logs and Environment & Integrations keep the card
+  (`PageHeader level={2}`). AI Integrations' Log and Environment & Integrations keep the card
   strip, no count. Temporary exception: `ListToolbar`'s segments are its own
   `aria-pressed` buttons, not `SegmentedControl`. Tablets: `e2e/list-page-tablet.spec.cjs`.
 - **A page that saves on a button shows `SaveBar` only while it is dirty**
@@ -377,7 +377,7 @@ instead.
 
 | Gap | Status | Call sites, and why the nearest primitive does not fit |
 |---|---|---|
-| **Tinted icon tile** | Open — the largest un-owned shape | A rounded **square** carrying a brand or domain glyph on a brand or status tint: about two dozen sites, 32–80px, e.g. `ReviewChangePortal` (a shield on `bg-ds-action-primary`), `PaywallMessage`, `BrandingSection` (frame-sized glyph), `SettingsMenu`, the E-Docs attention rows and template cards. Every rule misses it because each uses correct roles. A status-tinted **circle** around a glyph is `StatusMedallion` today — migrate those. It is also why `Notice`'s `accent`/`neutral` glyph defaults stay recorded guesses |
+| **Tinted icon tile** | Open — the largest un-owned shape | A rounded **square** carrying a brand or domain glyph on a brand or status tint: about two dozen sites, 32–80px, e.g. `ReviewChangePortal` (a shield on `bg-ds-action-primary`), `PaywallMessage`, `BrandingSection` (frame-sized glyph), `SettingsMenu`, the E-Docs attention rows and template cards, AI Integrations' job cards (`AiOrderCards.jsx`). Every rule misses it because each uses correct roles. A status-tinted **circle** around a glyph is `StatusMedallion` today — migrate those. It is also why `Notice`'s `accent`/`neutral` glyph defaults stay recorded guesses |
 | **Combobox / Listbox** | Open | `EmployerNameAutocomplete.jsx` hand-builds the full ARIA combobox (`role="combobox"` with `aria-expanded`, `aria-controls`, `aria-activedescendant` over a `role="listbox"`), correctly; nothing owns a text input that filters a list. Worth promoting |
 | **Step indicator (read, not operated)** | Open | `BulkUploadSteps.jsx` (`<li>`: Import leads' header, the upload dialog) and `SendTemplateWizard.jsx` (`<span>`) carry `aria-current="step"` on a progress display a person reads; Settings' `StepMarker.jsx` and Referral Links' numbered discs wait on it too. `SelectableCard` is for picking and `SectionNavigation` is a navigation rail; `hand-rolled-current` is scoped to `<button>`, so it leaves them alone |
 | **"Badge does not size its glyph"** | Open | `Badge` sizes a glyph passed through its `icon` prop but has no rule for one passed as a child, so `EnvelopeHistory` keeps `size="xs"`; `DataTable` and `SectionNavigation` carry no `> svg` rule either |
@@ -410,7 +410,7 @@ are fully approved, §7 is permanent.
 | Employers sign the verification portal by drawing or typing | `SignatureInput` (`shared/components/signature`) wraps the pad in a `SegmentedControl` Draw \| Type choice, Draw by default; a typed name is stored as `TEXT_SIGNATURE:<name>` and never rasterised; the method travels with the response and the server refuses a mislabelled one; the DQ-file PDF prints a typed name in an oblique face under "(typed)"; switching method clears the mark |
 | Editable matrices and tables on phones | The §3 table rule; the SMS recruiter matrix is one card per row under 768px and a table with its name column pinned above it |
 | Work lists on phones | `DataTable` `mobilePresentation="cards"`, laid out by `mobileRole`, for rows worked one at a time and never compared: the candidate lists (Company Leads with its checkboxes, under "Select all" and "Sort by"), Unfinished applications, Referral Links, E-Docs Sent Documents and the settings lists. A cell's label is its column's `mobileLabel` (without roles, else its header); `''` gives an actions cell the card's width |
-| AI Integrations → Logs (`AiLogsPanel.jsx`) | A list page in its tab: `ListToolbar` (feature segments, "Errors only", search, Filters for provider and dates), `DataTable embedded` at `density="compact"`, cards on a phone; full detail in a dialog reached by activating the row; status column `xl` (a non-wrapping `Badge` plus detail text) |
+| AI Integrations → Log (`AiLogsPanel.jsx`) | A list page in its tab: `ListToolbar` (feature segments, "Errors only", search, Filters for provider and dates), `DataTable embedded` at `density="compact"`, cards on a phone; full detail in a dialog reached by activating the row; status column `xl` (a non-wrapping `Badge` plus detail text) |
 | Guided tour removed (owner) | A reintroduced tour must first answer the dialog question — a blocking backdrop needs `role="dialog"`, a focus move and Escape — starting from a named close control and step progress announced in text |
 | Facebook Integrations flag stays off (owner) | The visible "not production-ready" notice stays with it; `scripts/audit-facebook-lead-tenancy.mjs` is a read-only report |
 | `Modal` and `ConfirmDialog` live in `design-system/patterns/modal` | Import them from `@design-system/patterns`; the `shared` barrel does not re-export them. The domain modals (`CallOutcomeModal`, `CompanyChooserModal`, `FeatureLockedModal`) stay in `shared` |
@@ -495,7 +495,7 @@ read them.
 - No rule replaces the old hand-composed notice and avatar-disc checks: a
   tinted block or a hand-drawn initials disc passes lint.
 - `e2e/table-layout.spec.cjs` measures real records on each of its 17 screens
-  (on the AI Providers tab, the model versions table only).
+  (on AI Integrations' Services tab, the model versions table only).
   Tables no fixture renders are not measured at all (campaign results and
   report, the SMS line wallet and number matrix); some
   screens have no baseline at all, e.g. the campaign editor and the schema

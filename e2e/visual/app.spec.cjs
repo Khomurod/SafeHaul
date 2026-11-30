@@ -198,7 +198,14 @@ const SCREENS = [
         name: 'super-admin-ai-logs',
         url: '/super-admin/ai-integrations?e2eAuth=super_admin',
         callables: { listAiTelemetry: AI_TELEMETRY },
-        open: (page) => page.getByRole('tab', { name: 'Logs' }).click(),
+        // On a phone the Log tab sits below the Super Admin menu, so clicking it
+        // scrolls the page by a varying amount; a scrolled full-page shot draws the
+        // sticky masthead where the viewport was. Back to the top before the shot.
+        open: async (page) => {
+            await page.getByRole('tab', { name: 'Log' }).click();
+            await page.getByText('Request rejected by vendor', { exact: true }).waitFor();
+            await page.evaluate(() => window.scrollTo(0, 0));
+        },
         ready: (page) => page.getByText('Request rejected by vendor', { exact: true }),
     },
     {

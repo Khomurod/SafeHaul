@@ -53,7 +53,7 @@ describe('per-lane health', () => {
             }),
         });
 
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         // The state a single badge could not express: articles fine, document
         // images broken. A successful article used to turn the whole row green.
@@ -86,7 +86,7 @@ describe('what a failed capability says', () => {
                 },
             }),
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(screen.getAllByRole('button', { name: /Test connection/i })[0]);
 
@@ -119,7 +119,7 @@ describe('what a failed capability says', () => {
                 },
             }),
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(screen.getAllByRole('button', { name: /Test connection/i })[0]);
 
@@ -164,7 +164,7 @@ describe('what a failed capability says', () => {
             }),
         });
 
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         // Without persistence this row showed a bare "Failed" after any reload —
         // which is when an operator comes back to look.
