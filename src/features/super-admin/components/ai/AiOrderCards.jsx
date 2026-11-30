@@ -101,6 +101,7 @@ export function AiDefaultOrderCard({ view, orders, size }) {
                                     size={size}
                                     onMove={orders.move}
                                     entryRef={orders.entryRef}
+                                    disabled={orders.saving}
                                 />
                                 <AiEditorFooter
                                     editor={editor}
@@ -147,7 +148,12 @@ function JobEditor({ job, view, orders, size }) {
 
     return (
         <div className="flex flex-col gap-ds-4 border-t border-ds-border pt-ds-4">
-            <ChoiceGroup legend="Which order should this job follow?" appearance="card" orientation="horizontal">
+            <ChoiceGroup
+                legend="Which order should this job follow?"
+                appearance="card"
+                orientation="horizontal"
+                disabled={orders.saving}
+            >
                 <Radio
                     ref={own ? undefined : orders.entryRef}
                     name={name}
@@ -178,6 +184,7 @@ function JobEditor({ job, view, orders, size }) {
                         onRemove={orders.remove}
                         fallbackFocus={selectRef}
                         emptyText="No service is in this order yet."
+                        disabled={orders.saving}
                     />
                     <AiAddService
                         options={addable}
@@ -186,6 +193,7 @@ function JobEditor({ job, view, orders, size }) {
                         selectRef={selectRef}
                         hint={[cannot, 'Services without a key are not listed; add keys in Services.'].filter(Boolean).join(' ')}
                         emptyText="Every service with a key that can do this job is in the order."
+                        disabled={orders.saving}
                     />
                     <p className="text-ds-sm font-medium text-ds-content">Only these services will be tried for this job.</p>
                 </div>

@@ -1110,7 +1110,8 @@ never as empty or as zeros.
   editor is open at a time: opening another while one holds a change asks
   first, a draft survives a look at another tab, and closing or reloading the
   browser tab with a change asks first. Every save goes through the recent
-  sign-in guard; focus returns to the button that opened the editor.
+  sign-in guard, and the editor's controls are disabled until it answers;
+  focus returns to the button that opened the editor.
 - **Services** lists every provider in the default order with status,
   capabilities, masked credentials, resolved models, per-lane health, last test
   — including the stored per-capability results, so a reload no longer reduces
