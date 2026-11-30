@@ -998,7 +998,9 @@ It is asked of **both** generations —`diagnoseAiCredentialAccess` (2nd) and
 `diagnoseAiCredentialAccessV1` (1st) — and the two answers are shown side by
 side, because a per-generation difference is the fault being looked for. The
 browser calls them with `Promise.allSettled`, so one generation failing still
-shows the other.
+shows the other. A grant is asked for only for a key refused with
+`permission_denied`; any other reason is shown as Secret Manager gave it, with no
+grant.
 
 `exists` is `null`, not `false`, when the runtime is refused permission to check:
 "we could not look" is an honest answer and reporting it as absence is how this
@@ -1294,8 +1296,9 @@ answer itself for the rest (`aiLogQuery.js`): a job of several task types, which
 the callable cannot take; *Done* against *Done by backup*; and a service the
 request only passed over, which the server's match includes. When the page is a
 window the response reports `truncated` and the UI says so rather than implying
-completeness. A read that fails is said to, with Retry, never shown as an empty
-log; but `readTelemetry` itself answers a Firestore failure with an empty page,
+completeness. A changed filter shows the log as loading at once, and an answer
+to filters that have since changed is dropped. A read that fails is said to, with
+Retry, never shown as an empty log; but `readTelemetry` itself answers a Firestore failure with an empty page,
 which no screen can tell from an empty log.
 
 ### What is never recorded

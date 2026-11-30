@@ -254,11 +254,20 @@ describe('a request\'s details', () => {
     });
 
     it('describes one row for the table, its card and its details', () => {
-        const row = describeLogEntry({
-            id: 't1', taskType: 'article_generation', outcome: 'success', providerId: 'groq', latencyMs: 18400,
-            fallbackCount: 0, cooldownSkipped: 1, attemptedProviders: ['groq'],
-            attempts: [skipped('gemini', 'cooldown'), answered('groq')], timestamp: '2026-11-30T22:38:00.000Z',
-        }, { jobsByTask: BY_TASK, nameOf });
+        // The time is written on this computer's clock: pinned, so it reads the same anywhere.
+        const zone = process.env.TZ;
+        process.env.TZ = 'UTC';
+        let row;
+        try {
+            row = describeLogEntry({
+                id: 't1', taskType: 'article_generation', outcome: 'success', providerId: 'groq', latencyMs: 18400,
+                fallbackCount: 0, cooldownSkipped: 1, attemptedProviders: ['groq'],
+                attempts: [skipped('gemini', 'cooldown'), answered('groq')], timestamp: '2026-11-30T22:38:00.000Z',
+            }, { jobsByTask: BY_TASK, nameOf });
+        } finally {
+            if (zone === undefined) delete process.env.TZ;
+            else process.env.TZ = zone;
+        }
         expect(row).toMatchObject({
             id: 't1',
             work: { job: 'Write daily blog articles', step: 'Writing an article' },
@@ -266,7 +275,7 @@ describe('a request\'s details', () => {
             services: 'Groq',
             took: '18.4s',
         });
-        expect(row.time).toMatch(/^Nov 30, 2026, \d{2}:38 (AM|PM)$/);
+        expect(row.time).toBe('Nov 30, 2026, 10:38 PM');
         expect(row.label).toBe(`Write daily blog articles, Writing an article, Done by backup, ${row.time}`);
         expect(describeLogEntry({ id: 't2', taskType: 'cdl_extraction', outcome: 'failure' }).label)
             .toBe('Reading a licence photo, Failed, time unknown');

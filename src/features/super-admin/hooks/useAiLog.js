@@ -57,7 +57,12 @@ export function useAiLog(jobs) {
         }
     }, []);
 
+    // A new request makes any answer still on its way out of date, and the rows
+    // on screen belong to the old one (the search and the dates are not checked
+    // here): the log shows the wait as loading, and drops that answer.
     useEffect(() => {
+        latest.current += 1;
+        setLoading(true);
         const timer = setTimeout(() => read(JSON.parse(request)), SETTLE_MS);
         return () => clearTimeout(timer);
     }, [request, read]);
