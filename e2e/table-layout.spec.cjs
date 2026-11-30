@@ -144,6 +144,7 @@ const SCREENS = [
     {
         name: 'super admin ai integrations',
         url: '/super-admin/ai-integrations?e2eAuth=super_admin',
+        open: (page) => page.getByRole('tab', { name: 'Services' }).click(),
         row: 'Google Gemini',
         table: 'AI model versions',
         callables: { getAiModelVersions: AI_MODEL_VERSIONS },
@@ -151,7 +152,7 @@ const SCREENS = [
     {
         name: 'super admin ai logs',
         url: '/super-admin/ai-integrations?e2eAuth=super_admin',
-        open: (page) => page.getByRole('tab', { name: 'Logs' }).click(),
+        open: (page) => page.getByRole('tab', { name: 'Log' }).click(),
         row: 'Request rejected by vendor',
         table: 'AI transactions',
         callables: { listAiTelemetry: AI_TELEMETRY },

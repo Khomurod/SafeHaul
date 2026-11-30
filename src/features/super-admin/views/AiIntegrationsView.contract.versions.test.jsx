@@ -87,7 +87,7 @@ afterEach(() => {
 
 describe('the table', () => {
     it('shows each service\'s versions for photos and for text, with what the last check found', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(within(versionsTable()).getByText('gemini-3.7-flash')).toBeTruthy());
 
         const gemini = within(rowFor('Google Gemini'));
@@ -101,7 +101,7 @@ describe('the table', () => {
     });
 
     it('says what the operator must do about the account, and why a service is not checked', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Groq')).toBeTruthy());
 
         expect(within(rowFor('Groq')).getByText('Key refused')).toBeTruthy();
@@ -121,7 +121,7 @@ describe('the table', () => {
         // A saved key this server cannot read needs a grant, not a new key.
         const sambanova = within(rowFor('SambaNova'));
         expect(sambanova.getByText('Credential unreadable')).toBeTruthy();
-        expect(sambanova.getByText(/Run Check credential access below\./)).toBeTruthy();
+        expect(sambanova.getByText(/Run Check credential access on the More tab\./)).toBeTruthy();
         expect(sambanova.queryByText('Not set up')).toBeNull();
     });
 
@@ -133,7 +133,7 @@ describe('the table', () => {
             return { data: versionsFor(ROWS) };
         });
         stubCallables({ getAiModelVersions: load });
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         // The failure is drawn under the header row, inside the table's own card.
         const versionsCard = () => versionsTable().closest('.ds-data-table');
@@ -155,7 +155,7 @@ describe('Check versions now', () => {
             getAiModelVersions: vi.fn().mockResolvedValue({ data: versionsFor(ROWS) }),
             checkAiModelVersionsNow: vi.fn().mockResolvedValue({ data: { ...versionsFor(after), skipped: null, checkedCount: 2 } }),
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
 
         fireEvent.click(screen.getByRole('button', { name: 'Check versions now' }));
@@ -173,7 +173,7 @@ describe('Check versions now', () => {
             getAiModelVersions: vi.fn().mockResolvedValue({ data: versionsFor(ROWS) }),
             checkAiModelVersionsNow: vi.fn().mockResolvedValue({ data: { ...versionsFor(ROWS), skipped: null, checkedCount: 1, failedCount: 1 } }),
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
 
         fireEvent.click(screen.getByRole('button', { name: 'Check versions now' }));
@@ -190,7 +190,7 @@ describe('Check versions now', () => {
             getAiModelVersions: vi.fn().mockResolvedValue({ data: versionsFor(ROWS) }),
             checkAiModelVersionsNow: vi.fn().mockResolvedValue({ data: { ...versionsFor(ROWS), skipped: null, checkedCount: 0, failedCount: 2 } }),
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
 
         fireEvent.click(screen.getByRole('button', { name: 'Check versions now' }));
@@ -205,7 +205,7 @@ describe('Check versions now', () => {
             getAiModelVersions: vi.fn().mockResolvedValue({ data: versionsFor(ROWS) }),
             checkAiModelVersionsNow: vi.fn().mockResolvedValue({ data: { ...versionsFor(ROWS, { running: true }), skipped: 'running', checkedCount: 0 } }),
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
 
         fireEvent.click(screen.getByRole('button', { name: 'Check versions now' }));
@@ -223,7 +223,7 @@ describe('Check versions now', () => {
             checkAiModelVersionsNow: staleOnce({ ...versionsFor(ROWS), skipped: null, checkedCount: 1 }),
         });
         reauthenticateWithCredential.mockResolvedValue({});
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
 
         fireEvent.click(screen.getByRole('button', { name: 'Check versions now' }));
@@ -239,7 +239,7 @@ describe('Check versions now', () => {
             getAiModelVersions: vi.fn().mockResolvedValue({ data: versionsFor(ROWS) }),
             checkAiModelVersionsNow: staleOnce({ ...versionsFor(ROWS), skipped: null, checkedCount: 1 }),
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
 
         fireEvent.click(screen.getByRole('button', { name: 'Check versions now' }));
@@ -258,7 +258,7 @@ describe('the auto-select switch', () => {
             ? { ...row, lanes: [row.lanes[0], lane('text', ['gemini-3.5-flash-lite'], { suggested: ['gemini-3.8-flash'] })] }
             : row));
         stubCallables({ getAiModelVersions: vi.fn().mockResolvedValue({ data: versionsFor(suggesting, { autoSelect: false }) }) });
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         await waitFor(() => expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('false'));
         // The ids sit in their own span, so they may break anywhere while the words do not.
@@ -274,7 +274,7 @@ describe('the auto-select switch', () => {
             setAiModelAutoSelect: staleOnce(versionsFor(ROWS, { autoSelect: false })),
         });
         reauthenticateWithCredential.mockResolvedValue({});
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('true'));
 
         fireEvent.click(autoSelectSwitch());
@@ -299,7 +299,7 @@ describe('Use built-in versions', () => {
             getAiModelVersions: vi.fn().mockResolvedValue({ data: versionsFor(ROWS) }),
             resetAiModelLists: vi.fn().mockResolvedValue({ data: { ...versionsFor(after), skipped: null } }),
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
 
         fireEvent.click(resetButton());
@@ -319,7 +319,7 @@ describe('Use built-in versions', () => {
     });
 
     it('changes nothing when the operator keeps the current versions', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
 
         fireEvent.click(resetButton());
@@ -334,7 +334,7 @@ describe('Use built-in versions', () => {
             getAiModelVersions: vi.fn().mockResolvedValue({ data: versionsFor(ROWS) }),
             resetAiModelLists: vi.fn().mockResolvedValue({ data: { ...versionsFor(ROWS, { running: true }), skipped: 'running' } }),
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
 
         fireEvent.click(resetButton());
@@ -350,7 +350,7 @@ describe('Use built-in versions', () => {
             getAiModelVersions: vi.fn().mockResolvedValue({ data: versionsFor(ROWS) }),
             resetAiModelLists: vi.fn().mockRejectedValue(Object.assign(new Error('internal'), { code: 'functions/internal' })),
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
         await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
 
         fireEvent.click(resetButton());

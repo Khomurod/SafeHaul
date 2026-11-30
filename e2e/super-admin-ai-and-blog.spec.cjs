@@ -3,23 +3,27 @@
 //
 // Under `VITE_E2E_TEST_MODE=1` the app is pointed at a placeholder Firebase
 // project and Firestore is deliberately unreachable, so the list callables
-// cannot succeed. What is reachable — and what this spec asserts — is the pages
-// themselves: navigation, headings, the security notice, the summary cards, the
-// announced load failure with a working retry, keyboard operability, axe, and
-// the absence of horizontal overflow at four widths.
+// cannot succeed unless a test answers them. What is reachable without that —
+// and what the first tests assert — is the pages themselves: navigation,
+// headings, the security notice, the announced load failure with a working
+// retry, keyboard operability, axe, and the absence of horizontal overflow at
+// four widths.
 //
-// Row-level behaviour (masking, one-at-a-time reveal, the 30-second auto-hide,
-// typed-confirmation delete, re-authentication, reordering the routing order by
-// drag and by keyboard, blog deletion and focus restoration) is proven by
-// `AiIntegrationsView.contract.test.jsx` and `BlogPostsView.contract.test.jsx`,
-// which can supply rows deterministically. Asserting it here would require a
-// backend this environment must never have. The one exception is the blog's
-// image sources, whose list is answered at the network edge
-// (`helpers/callables.cjs`), so their rows are seen at real widths, by axe and
-// from the keyboard; saving or deleting a key is still the contract tests' job.
+// AI Integrations' Jobs tab is seen with its list answered at the network edge
+// (`helpers/callables.cjs`: `AI_PROVIDERS`, with `routing.jobs`), so the jobs,
+// the default order and a job's own order are seen at real widths, by axe and
+// from the keyboard, and a job's order is saved as a person would save it;
+// the request is checked, not the server. So are the blog's image sources.
+// Everything else row-level (masking, one-at-a-time reveal, the 30-second
+// auto-hide, typed-confirmation delete, re-authentication, every editor rule,
+// blog deletion and focus restoration) is proven by the
+// `AiIntegrationsView.contract.*` and `BlogPostsView.contract.*` suites, which
+// can supply rows deterministically.
 const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
-const { BLOG_IMAGE_SOURCES, serveCallables } = require('./helpers/callables.cjs');
+const {
+  AI_JOB_ORDER_SAVED, AI_PROVIDERS, BLOG_IMAGE_SOURCES, serveCallables,
+} = require('./helpers/callables.cjs');
 
 const SUPER_ADMIN_URL = '/super-admin?e2eAuth=super_admin';
 
@@ -65,28 +69,36 @@ test.describe('Super Admin AI Integrations', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   });
 
-  test('states up front how credentials are handled', async ({ page }) => {
+  test('states how credentials are handled beside the keys', async ({ page }) => {
     await openAi(page);
+    await page.getByRole('tab', { name: 'Services' }).click();
     await expect(page.getByRole('heading', { name: 'How credentials are handled' })).toBeVisible();
     await expect(page.getByText(/masked by default and revealed one at a time/)).toBeVisible();
     await expect(page.getByText(/clears after 30 seconds/)).toBeVisible();
     await expect(page.getByText(/take effect without a deployment/)).toBeVisible();
   });
 
-  test('shows the provider summary cards', async ({ page }) => {
+  test('opens on Jobs, under a title that says what the page is for', async ({ page }) => {
     await openAi(page);
-    const summary = page.getByLabel('AI provider summary');
-    for (const label of ['Supported providers', 'Configured', 'Active in routing', 'In cooldown']) {
-      await expect(summary.getByText(label, { exact: true })).toBeVisible();
-    }
+    await expect(page.getByText('Choose which AI service does each job, and in what order.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Jobs' })).toHaveAttribute('aria-selected', 'true');
+    // Counters for an unloaded list would read as facts; there are none.
+    await expect(page.getByLabel('AI provider summary')).toHaveCount(0);
   });
 
-  test('leaves the blog image sources to Blog Posts', async ({ page }) => {
+  test('leaves the blog image sources to Blog Posts, and links there', async ({ page }) => {
     await openAi(page);
-    // The Providers tab is drawn: the section used to sit under this table.
+    await page.getByRole('tab', { name: 'Services' }).click();
+    // The section used to sit under this table.
     await expect(page.getByRole('table', { name: 'AI provider configuration' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Research & Media' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Image sources' })).toHaveCount(0);
+
+    await page.getByRole('tab', { name: 'More' }).click();
+    await expect(page.getByText('Image sources for the blog are now in Blog Posts.')).toBeVisible();
+    await page.getByRole('link', { name: 'Open Blog Posts' }).click();
+    await expect(page.getByRole('heading', { name: 'Blog Posts', level: 2 })).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(/\/super-admin\/blog-posts\?e2eAuth=super_admin$/);
   });
 
   test('announces the load failure and offers a retry when the backend is unreachable', async ({ page }) => {
@@ -98,18 +110,17 @@ test.describe('Super Admin AI Integrations', () => {
     await expect(page.getByRole('heading', { name: 'AI Integrations', level: 2 })).toBeVisible();
   });
 
-  test('offers no routing-order control when the provider list could not load', async ({ page }) => {
+  test('offers no order to change when the list could not load', async ({ page }) => {
     await openAi(page);
     await expect(page.getByRole('button', { name: /Try again/i }).first())
       .toBeVisible({ timeout: 60_000 });
 
-    // The reorder control is the one thing on this page that writes routing
-    // configuration. With no rows there is nothing to order, and an empty list
-    // with a live "Save routing order" button would let an operator store an
-    // order they were never shown. It must be absent, not empty.
-    await expect(page.getByRole('list', { name: 'AI provider routing order' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Save routing order/i })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Routing order' })).toHaveCount(0);
+    // The order editors are what write routing configuration. With no list
+    // there is nothing to order, and a live Save would let an operator store
+    // an order they were never shown. They must be absent, not empty.
+    await expect(page.getByRole('list', { name: 'Default order' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Edit default order|Change order/ })).toHaveCount(0);
+    await expect(page.getByText(/jobs are working/)).toHaveCount(0);
   });
 
   test('never renders anything resembling a credential', async ({ page }) => {
@@ -121,27 +132,30 @@ test.describe('Super Admin AI Integrations', () => {
     expect(body).not.toMatch(/Bearer\s+\S/);
   });
 
-  test('splits Providers and Logs into a keyboard-operable tablist', async ({ page }) => {
+  test('splits Jobs, Services, Log and More into a keyboard-operable tablist', async ({ page }) => {
     await openAi(page);
 
     const tablist = page.getByRole('tablist', { name: 'AI Integrations sections' });
     await expect(tablist).toBeVisible();
+    await expect(tablist.getByRole('tab')).toHaveText(['Jobs', 'Services', 'Log', 'More']);
 
-    const providers = page.getByRole('tab', { name: 'Providers' });
-    const logs = page.getByRole('tab', { name: 'Logs' });
-    await expect(providers).toHaveAttribute('aria-selected', 'true');
+    const jobs = page.getByRole('tab', { name: 'Jobs' });
+    const services = page.getByRole('tab', { name: 'Services' });
+    await expect(jobs).toHaveAttribute('aria-selected', 'true');
 
     // Roving focus: a tablist must answer arrow keys, not only clicks. jsdom
     // cannot prove this — focus and key handling are browser behaviour.
-    await providers.focus();
+    await jobs.focus();
     await page.keyboard.press('ArrowRight');
-    await expect(logs).toHaveAttribute('aria-selected', 'true');
-    await expect(logs).toBeFocused();
+    await expect(services).toHaveAttribute('aria-selected', 'true');
+    await expect(services).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(page.getByRole('tab', { name: 'More' })).toBeFocused();
   });
 
   test('offers the log filters an operator actually reaches for', async ({ page }) => {
     await openAi(page);
-    await page.getByRole('tab', { name: 'Logs' }).click();
+    await page.getByRole('tab', { name: 'Log' }).click();
 
     const features = page.getByRole('group', { name: 'Feature' });
     for (const label of ['All', 'CDL', 'E-Docs', 'Articles', 'Connection tests']) {
@@ -158,15 +172,15 @@ test.describe('Super Admin AI Integrations', () => {
     test(`shows the logs table without horizontal overflow at ${label}px`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await openAi(page);
-      await page.getByRole('tab', { name: 'Logs' }).click();
-      await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
+      await page.getByRole('tab', { name: 'Log' }).click();
+      await expect(page.getByRole('tab', { name: 'Log' })).toHaveAttribute('aria-selected', 'true');
       await expectNoHorizontalOverflow(page, `AI Logs @ ${label}`);
     });
   }
 
-  test('@a11y the Logs tab has no serious or critical axe violations', async ({ page }) => {
+  test('@a11y the Log tab has no serious or critical axe violations', async ({ page }) => {
     await openAi(page);
-    await page.getByRole('tab', { name: 'Logs' }).click();
+    await page.getByRole('tab', { name: 'Log' }).click();
     const results = await new AxeBuilder({ page }).analyze();
     const blocking = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
     expect(blocking.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
@@ -196,6 +210,104 @@ test.describe('Super Admin AI Integrations', () => {
 
   test('@a11y has no serious or critical axe violations', async ({ page }) => {
     await openAi(page);
+    const results = await new AxeBuilder({ page }).analyze();
+    const blocking = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
+    expect(blocking.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
+  });
+});
+
+test.describe('Super Admin AI Integrations: the Jobs tab', () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  async function openJobs(page) {
+    await serveCallables(page, { listAiProviders: AI_PROVIDERS, setAiJobProviderOrder: AI_JOB_ORDER_SAVED });
+    await openAi(page);
+    await expect(page.getByRole('list', { name: 'Default order' })).toBeVisible({ timeout: 30_000 });
+  }
+
+  test('shows each job, its order and who answers first @mobile', async ({ page }) => {
+    await openJobs(page);
+    await expect(page.getByText('All 5 jobs are working.')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Default order' }).getByRole('listitem')).toHaveCount(5);
+    await expect(page.getByRole('article')).toHaveCount(5);
+
+    const licence = page.getByRole('article', { name: "Read a driver's licence photo" });
+    await expect(licence.getByText('Own order')).toBeVisible();
+    await expect(licence.getByText('Anthropic Claude answers first.')).toBeVisible();
+    await expect(licence.getByRole('list', { name: "Order for Read a driver's licence photo" }).getByRole('listitem'))
+      .toHaveCount(2);
+    await expectNoHorizontalOverflow(page, 'AI Jobs');
+  });
+
+  test('gives a job its own order from the keyboard and saves it @mobile', async ({ page }) => {
+    await openJobs(page);
+    const card = page.getByRole('article', { name: 'Import PSP and MVR reports' });
+    const change = card.getByRole('button', { name: 'Change order for Import PSP and MVR reports' });
+    await change.focus();
+    await page.keyboard.press('Enter');
+
+    // Focus lands on the order the job follows; the arrow keys choose.
+    const useDefault = card.getByRole('radio', { name: /Use the default order/ });
+    await expect(useDefault).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(card.getByRole('radio', { name: /Give this job its own order/ })).toBeChecked();
+    await expect(card.getByText('Only these services will be tried for this job.')).toBeVisible();
+
+    // Every editor control is a real target on a phone as on a desktop.
+    const moveUp = card.getByRole('button', { name: 'Move Groq up' });
+    const box = await moveUp.boundingBox();
+    expect(Math.round(box.height)).toBeGreaterThanOrEqual(page.viewportSize().width < 768 ? 44 : 36);
+
+    await moveUp.focus();
+    await page.keyboard.press('Enter');
+    await expect(moveUp).toBeFocused();
+    await card.getByRole('button', { name: 'Remove OpenRouter' }).click();
+
+    const saved = page.waitForRequest('**/setAiJobProviderOrder');
+    await card.getByRole('button', { name: 'Save', exact: true }).click();
+    const request = await saved;
+    expect(request.postDataJSON().data).toEqual({
+      jobId: 'reports', providerIds: ['anthropic', 'groq', 'gemini', 'mistral'],
+    });
+    // Closed on the list read back, with focus back on "Change order".
+    await expect(change).toBeFocused();
+    await expectNoHorizontalOverflow(page, 'AI Jobs after a save');
+  });
+
+  test('reorders the default order without a pointer, and cancels back @mobile', async ({ page }) => {
+    await openJobs(page);
+    const edit = page.getByRole('button', { name: 'Edit default order' });
+    await edit.focus();
+    await page.keyboard.press('Enter');
+
+    const rows = page.getByRole('list', { name: 'Default order, editing' }).getByRole('listitem');
+    await expect(rows).toHaveCount(5);
+    await expect(page.getByRole('button', { name: 'Move Anthropic Claude down' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(rows.first()).toContainText('Google Gemini');
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(edit).toBeFocused();
+    await expect(page.getByRole('list', { name: 'Default order' }).getByRole('listitem').first())
+      .toContainText('Anthropic Claude');
+  });
+
+  for (const { width, height, label } of WIDTHS) {
+    test(`shows the jobs and an open editor without horizontal overflow at ${label}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openJobs(page);
+      await expectNoHorizontalOverflow(page, `AI Jobs @ ${label}`);
+      await page.getByRole('button', { name: 'Change order for Write daily blog articles' }).click();
+      await expect(page.getByRole('list', { name: 'Own order for Write daily blog articles, editing' })).toBeVisible();
+      await expectNoHorizontalOverflow(page, `AI Jobs editor @ ${label}`);
+    });
+  }
+
+  test('@a11y the jobs, with a job\'s editor open, have no serious or critical axe violations', async ({ page }) => {
+    await openJobs(page);
+    await page.getByRole('button', { name: 'Change order for Write daily blog articles' }).click();
+    await expect(page.getByRole('combobox', { name: 'Add a service' })).toBeVisible();
     const results = await new AxeBuilder({ page }).analyze();
     const blocking = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
     expect(blocking.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);

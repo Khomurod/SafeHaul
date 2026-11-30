@@ -40,7 +40,7 @@ afterEach(() => {
 
 describe('mutations', () => {
     it('opens an empty field when replacing a credential', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(screen.getAllByRole('button', { name: /Replace api key/i })[0]);
 
@@ -52,7 +52,7 @@ describe('mutations', () => {
     });
 
     it('saves a replacement credential', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         fireEvent.click(screen.getAllByRole('button', { name: /Replace api key/i })[0]);
 
         const input = await screen.findByLabelText(/New api key/i);
@@ -65,7 +65,7 @@ describe('mutations', () => {
     });
 
     it('refuses to submit an empty credential', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         fireEvent.click(screen.getAllByRole('button', { name: /Replace api key/i })[0]);
         const input = await screen.findByLabelText(/New api key/i);
 
@@ -83,7 +83,7 @@ describe('mutations', () => {
     });
 
     it('reports an empty value if the form is submitted programmatically', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         fireEvent.click(screen.getAllByRole('button', { name: /Replace api key/i })[0]);
         const input = await screen.findByLabelText(/New api key/i);
 
@@ -96,7 +96,7 @@ describe('mutations', () => {
     });
 
     it('requires the provider name typed back before deleting', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         fireEvent.click(screen.getByRole('button', { name: 'Delete Groq API key' }));
 
         const dialog = await screen.findByRole('dialog');
@@ -117,7 +117,7 @@ describe('mutations', () => {
     });
 
     it('names each delete control after the credential it removes', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         const names = screen.getAllByRole('button', { name: /^Delete / })
             .map((button) => button.getAttribute('aria-label'));
@@ -127,7 +127,7 @@ describe('mutations', () => {
     });
 
     it('enables and disables a provider', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(screen.getAllByRole('button', { name: 'Disable' })[0]);
 
@@ -137,7 +137,7 @@ describe('mutations', () => {
     });
 
     it('runs a connection test and reports the result', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(screen.getAllByRole('button', { name: /Test connection/i })[0]);
 
@@ -150,7 +150,7 @@ describe('mutations', () => {
         // The state that used to read as healthy: text fine, every structured
         // request rejected. One verdict cannot express that, and it is the
         // difference between "the key works" and "the product works".
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(screen.getAllByRole('button', { name: /Test connection/i })[0]);
 
@@ -165,7 +165,7 @@ describe('mutations', () => {
         callables.testAiProvider = vi.fn().mockResolvedValue({
             data: { success: false, message: 'The AI service rejected SafeHaul credentials.' },
         });
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(screen.getAllByRole('button', { name: /Test connection/i })[0]);
 
@@ -174,14 +174,14 @@ describe('mutations', () => {
     });
 
     it('does not offer a test for an unconfigured provider', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
         const buttons = screen.getAllByRole('button', { name: /Test connection/i });
         // Cerebras is unconfigured in the fixture, so at least one is disabled.
         expect(buttons.some((button) => button.disabled)).toBe(true);
     });
 
     it('saves a non-secret setting through the config callable', async () => {
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.change(screen.getByLabelText(/Account ID/i), { target: { value: 'b'.repeat(32) } });
         fireEvent.click(screen.getByRole('button', { name: /Save settings/i }));
@@ -210,7 +210,7 @@ describe('re-authentication', () => {
     it('prompts for the password and retries the reveal once', async () => {
         stubCallables({ revealAiCredential: staleOnce('reveal') });
         reauthenticateWithCredential.mockResolvedValue({});
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(revealButton('Groq'));
 
@@ -228,7 +228,7 @@ describe('re-authentication', () => {
 
     it('reveals nothing when the prompt is dismissed', async () => {
         stubCallables({ revealAiCredential: staleOnce('reveal') });
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(revealButton('Groq'));
         await screen.findByLabelText(/password/i);
@@ -243,7 +243,7 @@ describe('re-authentication', () => {
 
     it('does not report success for a mutation whose prompt was dismissed', async () => {
         stubCallables({ setAiProviderEnabled: staleOnce('enabled') });
-        await renderView();
+        await renderView({ tab: 'Services' });
 
         fireEvent.click(screen.getAllByRole('button', { name: 'Disable' })[0]);
         await screen.findByLabelText(/password/i);

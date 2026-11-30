@@ -198,7 +198,7 @@ const SCREENS = [
         name: 'super-admin-ai-logs',
         url: '/super-admin/ai-integrations?e2eAuth=super_admin',
         callables: { listAiTelemetry: AI_TELEMETRY },
-        open: (page) => page.getByRole('tab', { name: 'Logs' }).click(),
+        open: (page) => page.getByRole('tab', { name: 'Log' }).click(),
         ready: (page) => page.getByText('Request rejected by vendor', { exact: true }),
     },
     {

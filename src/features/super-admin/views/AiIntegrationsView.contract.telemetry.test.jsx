@@ -1,5 +1,5 @@
 /**
- * Telemetry: AI activity's one place (the Logs tab), the Providers and Logs tabs, and article transactions in the log.
+ * Telemetry: AI activity's one place (the Log tab), the page's four tabs, and article transactions in the log.
  *
  * Part of the AiIntegrationsView contract suite, split from the original
  * single file by subject. The fixtures, callable stubs, spies and the
@@ -10,7 +10,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('firebase/functions', async () => (await import('./AiIntegrationsView.contract.support')).firebaseFunctionsMock());
@@ -24,6 +24,7 @@ import {
     PROVIDERS,
     REAL_SECRET,
     stubCallables,
+    renderInRouter,
     renderView,
     resetHarness,
 } from './AiIntegrationsView.contract.support';
@@ -36,11 +37,11 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-describe('AI activity has one place: the Logs tab', () => {
-    it('shows no activity summary on the Providers tab, even when the server sends recent transactions', async () => {
+describe('AI activity has one place: the Log tab', () => {
+    it('shows no activity summary on the Jobs tab, even when the server sends recent transactions', async () => {
         // The provider list still carries `telemetry` (a site on an earlier
         // release reads it), but a count with an "Open logs" jump beside the
-        // Logs tab would be a second place for the same answer.
+        // Log tab would be a second place for the same answer.
         stubCallables({
             listAiProviders: vi.fn().mockResolvedValue({
                 data: {
@@ -53,16 +54,16 @@ describe('AI activity has one place: the Logs tab', () => {
                 },
             }),
         });
-        render(<AiIntegrationsView />);
+        renderInRouter(<AiIntegrationsView />);
 
         await waitFor(() => expect(screen.getAllByText('Groq').length).toBeGreaterThan(0));
-        expect(screen.getByRole('tab', { name: /providers/i })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', { name: 'Jobs' })).toHaveAttribute('aria-selected', 'true');
         expect(screen.queryByText('Recent AI activity')).toBeNull();
         expect(screen.queryByText(/recent transactions? recorded/)).toBeNull();
         expect(screen.queryByRole('button', { name: /open logs/i })).toBeNull();
     });
 
-    it('still lists the transactions on the Logs tab', async () => {
+    it('still lists the transactions on the Log tab', async () => {
         stubCallables({
             listAiTelemetry: vi.fn().mockResolvedValue({
                 data: {
@@ -77,7 +78,7 @@ describe('AI activity has one place: the Logs tab', () => {
             }),
         });
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
 
         const table = await screen.findByRole('table', { name: /AI transactions/i });
         await waitFor(() => expect(within(table).getByText('CDL extraction')).toBeTruthy());
@@ -85,8 +86,8 @@ describe('AI activity has one place: the Logs tab', () => {
     });
 });
 
-describe('Providers and Logs tabs', () => {
-    /** The transaction the Logs tab renders in these tests. */
+describe('the page\'s tabs, and the Log tab', () => {
+    /** The transaction the Log tab renders in these tests. */
     const TRANSACTION = {
         id: 't1',
         transactionId: '6f2a-1111',
@@ -126,7 +127,7 @@ describe('Providers and Logs tabs', () => {
     }
 
     /**
-     * Opens the Logs tab and waits for the table to actually hold the rows.
+     * Opens the Log tab and waits for the table to actually hold the rows.
      *
      * Waiting on the text "CDL extraction" alone is not enough: the feature
      * filter renders it as an <option> immediately, so the wait resolves before
@@ -136,27 +137,29 @@ describe('Providers and Logs tabs', () => {
     async function openLogs() {
         stubWithLogs();
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
         const table = await screen.findByRole('table', { name: /AI transactions/i });
         await waitFor(() => expect(within(table).getByText('CDL extraction')).toBeTruthy());
         return table;
     }
 
-    it('exposes both sections as a keyboard-operable tablist', async () => {
+    it('exposes the four sections as a keyboard-operable tablist, Jobs first', async () => {
         stubWithLogs();
         await renderView();
 
         const tablist = screen.getByRole('tablist', { name: /AI Integrations sections/i });
         const tabs = within(tablist).getAllByRole('tab');
-        expect(tabs.map((tab) => tab.textContent)).toEqual(['Providers', 'Logs']);
+        expect(tabs.map((tab) => tab.textContent)).toEqual(['Jobs', 'Services', 'Log', 'More']);
 
         // Roving focus: only the selected tab is in the tab order.
         expect(tabs[0].getAttribute('aria-selected')).toBe('true');
         expect(tabs[0].getAttribute('tabindex')).toBe('0');
-        expect(tabs[1].getAttribute('tabindex')).toBe('-1');
+        expect(tabs.slice(1).map((tab) => tab.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1']);
 
         fireEvent.keyDown(tablist, { key: 'ArrowRight' });
         await waitFor(() => expect(tabs[1].getAttribute('aria-selected')).toBe('true'));
+        fireEvent.keyDown(tablist, { key: 'End' });
+        await waitFor(() => expect(tabs[3].getAttribute('aria-selected')).toBe('true'));
     });
 
     it('lists one row per transaction, showing the fallback count without opening it', async () => {
@@ -205,7 +208,7 @@ describe('Providers and Logs tabs', () => {
             ],
         }]);
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
         const table = await screen.findByRole('table', { name: /AI transactions/i });
         await waitFor(() => expect(within(table).getByText('CDL extraction')).toBeTruthy());
 
@@ -228,7 +231,7 @@ describe('Providers and Logs tabs', () => {
             ],
         }]);
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
         const table = await screen.findByRole('table', { name: /AI transactions/i });
         await waitFor(() => expect(within(table).getByText('CDL extraction')).toBeTruthy());
 
@@ -251,7 +254,7 @@ describe('Providers and Logs tabs', () => {
     it('sends the chosen filters to the server', async () => {
         stubWithLogs();
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
         await waitFor(() => expect(callables.listAiTelemetry).toHaveBeenCalled());
 
         fireEvent.click(screen.getByRole('switch', { name: 'Errors only' }));
@@ -265,7 +268,7 @@ describe('Providers and Logs tabs', () => {
     it('combines "Errors only" with a feature, as one request', async () => {
         stubWithLogs();
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
         await waitFor(() => expect(callables.listAiTelemetry).toHaveBeenCalled());
 
         fireEvent.click(screen.getByRole('button', { name: 'CDL' }));
@@ -281,7 +284,7 @@ describe('Providers and Logs tabs', () => {
     it('lists connection tests under their own segment', async () => {
         stubWithLogs();
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
         await waitFor(() => expect(callables.listAiTelemetry).toHaveBeenCalled());
 
         fireEvent.click(screen.getByRole('button', { name: 'Connection tests' }));
@@ -300,7 +303,7 @@ describe('Providers and Logs tabs', () => {
         const watcher = { ...probe, id: 't3', transactionId: '8c4d-3333', trigger: undefined };
         stubWithLogs([probe, watcher]);
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
         const table = await screen.findByRole('table', { name: /AI transactions/i });
 
         await waitFor(() => expect(within(table).getByText('Connection test (manual)')).toBeTruthy());
@@ -317,7 +320,7 @@ describe('Providers and Logs tabs', () => {
     it('narrows by provider behind Filters, and Clear filters keeps the feature and the search', async () => {
         stubWithLogs();
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
         await waitFor(() => expect(callables.listAiTelemetry).toHaveBeenCalled());
 
         fireEvent.click(screen.getByRole('button', { name: 'CDL' }));
@@ -342,7 +345,7 @@ describe('Providers and Logs tabs', () => {
     it('distinguishes an empty log from a filtered one', async () => {
         stubWithLogs([]);
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
 
         await waitFor(() => expect(
             screen.getByText('No AI requests have been recorded yet.'),
@@ -362,7 +365,7 @@ describe('Providers and Logs tabs', () => {
             }),
         });
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
 
         // Presenting a partial list as complete is worse than admitting the
         // window, because the operator draws a conclusion from what is absent.
@@ -428,7 +431,7 @@ describe('article transactions in the log', () => {
             }),
         });
         await renderView();
-        fireEvent.click(screen.getByRole('tab', { name: /logs/i }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
         const table = await screen.findByRole('table', { name: /AI transactions/i });
         await waitFor(() => expect(within(table).getByText('Article generation')).toBeTruthy());
         return table;

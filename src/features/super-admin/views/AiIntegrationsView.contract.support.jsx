@@ -39,7 +39,8 @@
    an HMR module; nothing here renders outside vitest. */
 
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, vi } from 'vitest';
 
 export const callables = {};
@@ -159,12 +160,88 @@ const PROVIDERS = [
 
 const REAL_SECRET = 'gsk-do-not-render-this-value';
 
+/** Those the registry gives image understanding, in the fixture's order. */
+const PHOTO_SERVICES = ['groq', 'gemini', 'mistral', 'openrouter', 'huggingface'];
+/** Of those, the ones that read five pages at once. */
+const FIVE_PAGE_SERVICES = ['gemini', 'mistral', 'openrouter'];
+
+/**
+ * The five AI jobs as `listAiProviders` describes them in `routing.jobs`
+ * (`functions/ai/registry/jobs.js`), without their orders.
+ */
+const JOBS = Object.freeze([
+    {
+        id: 'licence_photo',
+        label: "Read a driver's licence photo",
+        description: "CDL auto-fill in a driver's application, and a licence a carrier sends as photos.",
+        taskTypes: ['cdl_extraction'],
+        needs: 'photos',
+        capabilities: ['vision', 'structured_json'],
+        maxPages: 5,
+    },
+    {
+        id: 'reports',
+        label: 'Import PSP and MVR reports',
+        description: "An applicant's own PSP report or MVR, and one a carrier sends as photos.",
+        taskTypes: ['psp_report_extraction', 'mvr_extraction'],
+        needs: 'photos',
+        capabilities: ['vision', 'structured_json'],
+        maxPages: 5,
+    },
+    {
+        id: 'company_documents',
+        label: 'Read company documents',
+        description: "A carrier's attached paperwork read as text, and medical cards sent as photos.",
+        taskTypes: ['application_document_extraction', 'medical_card_extraction'],
+        needs: 'photos',
+        capabilities: ['text', 'structured_json', 'long_context', 'vision'],
+        maxPages: 5,
+    },
+    {
+        id: 'edoc_fields',
+        label: 'Place fields in E-Docs',
+        description: "The AI Field Assistant's signer-field placement on E-Doc pages.",
+        taskTypes: ['edoc_field_placement'],
+        needs: 'photos',
+        capabilities: ['vision', 'structured_json'],
+        maxPages: 5,
+    },
+    {
+        id: 'blog',
+        label: 'Write daily blog articles',
+        description: 'Writing and fact-checking News & Insights articles.',
+        taskTypes: ['article_generation', 'article_fact_check', 'capability_claim_check', 'topic_selection'],
+        needs: 'text',
+        capabilities: ['article_writing', 'structured_json', 'long_context', 'text'],
+        maxPages: 0,
+    },
+]);
+
+/**
+ * `routing.jobs` for an order: each job with the services that can do it, its
+ * own order from `own` (`null` without one) and the walk its tasks take.
+ */
+function jobsFor(order, own = {}) {
+    return JOBS.map((job) => {
+        const capable = job.needs === 'photos'
+            ? PHOTO_SERVICES
+            : order.filter((id) => id !== 'cloudflare');
+        return {
+            ...job,
+            capableProviderIds: capable,
+            maxPagesProviderIds: job.maxPages > 1 ? FIVE_PAGE_SERVICES : capable,
+            ownOrder: own[job.id] || null,
+            effectiveOrder: own[job.id] || order,
+        };
+    });
+}
+
 /**
  * The routing summary the server returns alongside the rows: the effective
- * order, whether it is the shipped default, and per kind of task which
- * providers would actually be reached.
+ * order, whether it is the shipped default, per kind of task which providers
+ * would actually be reached, and each job's order.
  */
-function routingFor(providers, { usingDefaultOrder = true } = {}) {
+function routingFor(providers, { usingDefaultOrder = true, own = {} } = {}) {
     const laneRow = (row, capable) => ({
         providerId: row.id,
         eligible: capable && row.configured && row.enabled && !row.cooldown.active,
@@ -178,11 +255,9 @@ function routingFor(providers, { usingDefaultOrder = true } = {}) {
         model: 'model-a',
     });
 
-    // Only these four declare vision in the registry.
-    const VISION = new Set(['gemini', 'mistral', 'openrouter', 'huggingface']);
-
+    const order = providers.map((row) => row.id);
     return {
-        order: providers.map((row) => row.id),
+        order,
         usingDefaultOrder,
         lanes: [
             {
@@ -195,9 +270,10 @@ function routingFor(providers, { usingDefaultOrder = true } = {}) {
                 id: 'vision',
                 label: 'Document images',
                 description: 'CDL auto-fill and e-document field placement.',
-                providers: providers.map((row) => laneRow(row, VISION.has(row.id))),
+                providers: providers.map((row) => laneRow(row, PHOTO_SERVICES.includes(row.id))),
             },
         ],
+        jobs: jobsFor(order, own),
     };
 }
 
@@ -224,6 +300,9 @@ function stubCallables(overrides = {}) {
     callables.setAiProviderPriority = vi.fn().mockResolvedValue({
         data: { saved: true, order: PROVIDERS.map((row) => row.id) },
     });
+    callables.setAiJobProviderOrder = vi.fn(async ({ jobId, providerIds }) => ({
+        data: { jobId, ownOrder: providerIds, effectiveOrder: providerIds || PROVIDERS.map((row) => row.id), saved: true },
+    }));
     callables.updateAiProviderConfig = vi.fn().mockResolvedValue({ data: { settings: {} } });
     callables.testAiProvider = vi.fn().mockResolvedValue({
         // Mirrors the real callable's response, `capabilities` included. A stub
@@ -281,24 +360,27 @@ function stubCallables(overrides = {}) {
     Object.assign(callables, overrides);
 }
 
-async function renderView() {
-    const { AiIntegrationsView } = await import('./AiIntegrationsView');
-    const utils = render(<AiIntegrationsView />);
-    // `getAllByText`: a provider is named in the routing-order list, in the
-    // per-task eligibility cards and in the configuration table. All three are
-    // the point of the page, so its name is legitimately on screen more than
-    // once.
-    await waitFor(() => expect(screen.getAllByText('Groq').length).toBeGreaterThan(0));
-    return utils;
+/**
+ * The view inside a router, as the panel renders it: the More tab links to
+ * Blog Posts with the panel's own link (`ScreenLink`), which needs one.
+ */
+function renderInRouter(ui) {
+    return render(<MemoryRouter initialEntries={['/super-admin/ai-integrations']}>{ui}</MemoryRouter>);
 }
 
-/** The routing-order list, which is where reordering happens. */
-const orderList = () => screen.getByRole('list', { name: 'AI provider routing order' });
-
-/** The provider names in the routing-order list, top to bottom. */
-const orderedNames = () => within(orderList())
-    .getAllByRole('listitem')
-    .map((item) => item.querySelector('.font-semibold')?.textContent);
+/**
+ * Renders the page, waits for the list to arrive (the Jobs tab, first, draws
+ * the default order from it), then opens `tab` when one is named: "Services"
+ * holds the provider table and the model versions, "Log" the transactions and
+ * "More" the checks.
+ */
+async function renderView({ tab } = {}) {
+    const { AiIntegrationsView } = await import('./AiIntegrationsView');
+    const utils = renderInRouter(<AiIntegrationsView />);
+    await waitFor(() => expect(screen.getAllByText('Groq').length).toBeGreaterThan(0));
+    if (tab) fireEvent.click(screen.getByRole('tab', { name: tab }));
+    return utils;
+}
 
 /** The eye control for one provider's credential field. */
 function revealButton(providerName, fieldLabel = 'API key') {
@@ -322,8 +404,7 @@ export {
     REAL_SECRET,
     routingFor,
     stubCallables,
+    renderInRouter,
     renderView,
-    orderList,
-    orderedNames,
     revealButton,
 };

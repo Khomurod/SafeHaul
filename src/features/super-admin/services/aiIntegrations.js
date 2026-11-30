@@ -1,6 +1,6 @@
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '@lib/firebase';
-import { callableErrorText } from './callableErrorText';
+import { callableErrorText, serverMessage } from './callableErrorText';
 
 /**
  * Client for the Super Admin AI Integrations callables.
@@ -96,6 +96,30 @@ export async function setAiProviderPriority(providerIds) {
     const call = httpsCallable(functions, 'setAiProviderPriority');
     const result = await call({ providerIds });
     return result.data;
+}
+
+/**
+ * Gives one AI job its own order, or (`providerIds: null`) sends it back to the
+ * default order. The server refuses the whole list when an id is unknown or
+ * repeated, a service cannot do the job, or none reads the job's largest
+ * request, and says why.
+ */
+export async function setAiJobProviderOrder(jobId, providerIds) {
+    const call = httpsCallable(functions, 'setAiJobProviderOrder');
+    const result = await call({ jobId, providerIds });
+    return result.data;
+}
+
+/**
+ * Text for a refused job order. The server's own sentence, whole: it names the
+ * service and the job, and its colons are part of it, where `describeAiError`
+ * would cut everything before the first one.
+ */
+export function describeJobOrderError(error, fallback = 'That order could not be saved.') {
+    return callableErrorText(error, fallback, {
+        'invalid-argument': serverMessage,
+        'not-found': 'That job or service is not recognised.',
+    });
 }
 
 export async function updateAiProviderConfig(providerId, settings) {
