@@ -11,6 +11,7 @@ No feature talks to a vendor directly, and
 - [Capability matrix](#capability-matrix)
 - [Fallback order and behaviour](#fallback-order-and-behaviour)
 - [GitHub Models was removed](#github-models-was-removed)
+- [Anthropic Claude: the Messages API](#anthropic-claude-the-messages-api)
 - [Credential storage](#credential-storage)
 - [Groq's key](#groqs-key)
 - [Current AI call sites](#current-ai-call-sites)
@@ -96,6 +97,7 @@ Three properties make it load-bearing rather than decorative:
 | SambaNova | ✅ | ✅ | — | — | ✅ | OpenAI `json_object` |
 | OpenRouter | ✅ | ✅ | ✅ | ✅ | ✅ | OpenAI `json_schema` |
 | Hugging Face | ✅ | ✅ | ✅ | — | ✅ | OpenAI `json_object` |
+| Anthropic Claude | ✅ | ✅ | ✅ | ✅ | ✅ | Messages `output_config.format`, limits it refuses restated in descriptions |
 
 Text-capable providers also declare summarization, classification and
 article-writing. `prompt-carried` and `json_object` modes cannot enforce a schema
@@ -122,7 +124,8 @@ produced a 400 on every CDL photograph. A capability flag is a claim about the
 resolved model *and* the request shape SafeHaul sends it.
 
 Consequence worth stating: a CDL or E-Doc image task is eligible for Gemini,
-Groq, Mistral, OpenRouter and — for single images only — Hugging Face.
+Groq, Mistral, OpenRouter, Anthropic Claude and — for single images only —
+Hugging Face.
 Cloudflare, Cerebras and SambaNova are skipped for image work by construction,
 not by configuration, and no amount of reordering changes that.
 
@@ -296,7 +299,10 @@ photos and structured text (it rejects the article request with a 400, and
 `gemini-3.5-flash` answered 503 to every check that day, so neither is an
 article spare); Groq adds `openai/gpt-oss-120b` to every text lane, articles
 included; Mistral adds `ministral-8b-2512` and, last, `mistral-medium-latest`
-for a paid plan.
+for a paid plan. Anthropic Claude, added on 2026-11-30, lists
+`claude-sonnet-5-5` then `claude-haiku-5-5` on every lane, articles included,
+from Anthropic's documentation alone: no live check has run on them yet (see
+[Anthropic Claude](#anthropic-claude-the-messages-api)).
 
 ### Where a lane's versions come from
 
@@ -335,8 +341,9 @@ serve, and never a lane an operator chose a model for by hand.
 For each lane (`ai/tasks/modelCheck.js`):
 
 1. The vendor's catalogue (`ai/tasks/modelCatalogue.js`, shared with the
-   model-pin diagnostic; Gemini is read with `pageSize=1000`) says which of the
-   lane's versions still exist. One it no longer lists is out without a test.
+   model-pin diagnostic; Gemini is read with `pageSize=1000`, Anthropic with
+   `limit=1000`) says which of the lane's versions still exist. One it no
+   longer lists is out without a test.
 2. Each remaining version takes the lane's test through its adapter, not the
    router, so the check moves no health, cooldown or rest
    (`ai/tasks/modelVerification.js`). **Photos:** the licence read exactly as a
@@ -347,7 +354,10 @@ For each lane (`ai/tasks/modelCheck.js`):
    a plain one-colour page first, the licence second. **Text:** the structured-JSON probe.
 3. While the lane has room (three at most), new names from the catalogue are
    tried, two per lane per run, in the order of `registry/modelCandidates.js`:
-   stable names only, never a preview or a `-latest` alias.
+   stable names only, never a preview or a `-latest` alias. For Anthropic, only
+   the Sonnet and Haiku lines from generation 5 on, by the line its catalogue
+   states, so the check never moves Claude to the pricier Opus, Fable or Mythos
+   lines.
 4. The list is decided (`decideLane`). A version leaves only for a reason about
    itself: gone, read the licence wrong, refused the request. A busy vendor, a
    refused key or a spent allowance keeps it in place. A version joins only by
@@ -408,12 +418,18 @@ The **default** order, derived from `priority` so it lives in one place:
 6. SambaNova
 7. OpenRouter
 8. Hugging Face
+9. Anthropic Claude
 
 Gemini leads and Groq is the fallback. The original brief specified Groq first;
 the owner reversed it on 2026-08-03 after measurement — on the free tiers Groq's
 model writes 175–213 word articles against Gemini's 311–417, while Gemini's
 20-request cap makes it the less *available* of the two. Gemini for quality,
 Groq for availability.
+
+Anthropic Claude, added on 2026-11-30, comes last: it has no free tier, so
+every request it serves is paid. An order an operator saved before then does
+not name it, so it follows the providers that order names (next section) until
+an operator moves it; no re-save is needed for it to be tried.
 
 ### An operator can change the order
 
@@ -683,6 +699,39 @@ submits it in an order is refused like any unknown id, and logs from before the
 removal still show its skipped turn (as "passed over"). Bringing it back would
 be [adding a provider](#adding-or-removing-a-provider).
 
+## Anthropic Claude: the Messages API
+
+Added on 2026-11-30 from Anthropic's documentation (platform.claude.com/docs,
+read that day), without a key: **nothing here has been checked against the live
+API yet.** Once a key is saved, run **Test connection** and **Verify model
+pins** before relying on it. The adapter's test fixtures follow the examples in
+Anthropic's API reference, not a recorded reply, which breaks the rule in
+[Why the tests did not catch any of this](#why-the-tests-did-not-catch-any-of-this)
+until a reply is recorded with the first key.
+
+| What | How `providers/anthropic.js` does it |
+| --- | --- |
+| Request | `POST /v1/messages` with the `x-api-key` and `anthropic-version: 2026-10-21` headers. One user turn: the images first, as base64 blocks (`image/jpg` sent as `image/jpeg`, the type Anthropic takes), then the text; the instructions as `system` |
+| Sampling | No `temperature`. Sonnet 5.5 and Haiku 5.5 answer a non-default value with a 400, and API version `2026-10-21` refuses any value on every model |
+| Thinking | Adaptive thinking is on by default and counts toward `max_tokens`, so the adapter adds 2,048 tokens of headroom, as Gemini's does, and sends `output_config.effort: "low"` to keep the thinking short. `max_tokens` does not count against Anthropic's output rate limit |
+| Structured output | `output_config.format = { type: 'json_schema', schema }`, with no beta header. Anthropic answers a 400 to `minLength`, `maxLength`, `minimum`, `maximum`, `maxItems`, `minItems` above 1 and string formats outside its list, so the adapter sends a copy without them and restates each in the field's description (`{minLength: 20}`), as Anthropic's own SDKs do, and marks every object `additionalProperties: false`. The router still validates the answer against the task's whole schema, so a reply that breaks a restated limit fails over |
+| Stop reasons | `max_tokens` or `model_context_window_exceeded` → `output_truncated`, even with part of an answer. `refusal`, a safety classifier declining the request → `provider_request_rejected` with vendor code `refusal`: the next version, then the next provider, is asked, and nothing rests |
+| HTTP errors | 401 and 403 → `unauthorized`. 404 → `model_unavailable`: a model that does not exist and one the account may not use answer alike. 429 `rate_limit_error` → `rate_limited`, its pause sized by `retry-after`; a spend-cap 429 states none and earns the full 30 minutes. 402 `billing_error` → `quota_exceeded`. 529 `overloaded_error` and other 5xx → `provider_unavailable`. 400 → `provider_request_rejected` |
+| Usage | `input_tokens` and `output_tokens`, as for Groq. Anthropic counts cached input apart, but SafeHaul asks for no caching |
+| Versions | `claude-sonnet-5-5` first and `claude-haiku-5-5`, cheaper and faster, as its spare on every lane. The catalogue is `GET /v1/models?limit=1000`, and the daily check offers only Sonnet and Haiku versions from generation 5 on |
+
+Every request to it costs money, from prepaid credit: Test connection, the
+daily model check (at most ten small requests a day while it is enabled with a
+key) and every task that reaches it in the order.
+
+Not yet seen live: what an account whose credit has run out gets. Anthropic's
+error reference names 402 `billing_error` for billing, read here as a spent
+allowance (a pause, and the model check tells the owner). Should it answer with
+a 400 instead, that reads as a rejected request: Claude is asked and passed over
+on each task, with two quick refusals and no pause, until the credit is topped
+up. A body's wording is deliberately not read for this (see
+[A body marker must not outrank a status code](#a-body-marker-must-not-outrank-a-status-code)).
+
 ## Gemini: the Interactions API shapes, and how they were got wrong
 
 Gemini's `/v1beta/interactions` surface does **not** follow the
@@ -915,6 +964,16 @@ What a provider keeps on its own side is a separate matter, and SafeHaul claims
 nothing about it beyond one setting: Gemini is asked not to store the request or
 the answer ([`store: false`](#google-is-asked-not-to-keep-the-request)).
 
+Anthropic has no such setting to send, so for Claude SafeHaul only reports what
+Anthropic states. Its Commercial Terms (effective 2025-06-17) say it may not
+train models on content sent through the API, as does its Privacy Center
+(article dated 2026-08-18). Its API data-retention page (read 2026-11-30) says
+prompts and answers are not kept by default, except for the models it calls
+Covered Models (the Fable and Mythos lines, which SafeHaul never pins or picks)
+and content its safety systems flag, which it may keep for up to two years.
+None of that is a Zero Data Retention arrangement. There is no free tier: the
+account runs on prepaid credit.
+
 Blog generation receives public internet material plus the approved SafeHaul
 knowledge package, and never driver, applicant, employee or company-private data.
 
@@ -959,15 +1018,21 @@ easier to reason about than two. It is a stricter posture, not a weaker one.
 
 To add one:
 
-1. Add a row to `functions/ai/registry/providers.js` with its capabilities,
-   credential fields, models, timeout and quota detection.
+1. Add a row to `functions/ai/registry/providerTable.js` with its capabilities,
+   credential fields, timeout and quota detection, and its model versions to
+   `registry/modelVersions.js`. A new way of asking for JSON is a new
+   `STRUCTURED_MODE`.
 2. Add an adapter in `functions/ai/providers/`. If the vendor speaks the OpenAI
    `/chat/completions` shape, `createOpenAiCompatibleAdapter` needs only a
    header builder.
 3. Register the adapter in `functions/ai/providers/index.js`.
 4. Add adapter tests to `functions/test/unit/aiProviders.vendors.test.js` (failures in `aiProviders.failures.test.js`).
-5. Grant the runtime service account access to the new secret name (see
-   [Manual actions](#manual-actions-required)).
+5. For **Verify model pins** and the daily model check to read its catalogue,
+   an entry in `tasks/modelCatalogue.js` (without one it reports
+   "unsupported"); for the check to try new versions, rules in
+   `registry/modelCandidates.js` (without them it re-tests the listed ones).
+6. Grant the runtime service accounts access to the new secret name, if the
+   grant is made secret by secret (see [Manual actions](#manual-actions-required)).
 
 Nothing else changes. The environment-vault inventory row, the console row, the
 capability gating and the fallback position are all derived.
@@ -1258,6 +1323,28 @@ owner. **The feature is not fully live until they are.**
    in use. Run that before reaching for `gcloud`: it answers the same question
    from inside the runtime that is actually failing.
 
+   **A new provider's secret.** A grant on the project, or on a condition
+   matching the `SAFEHAUL_AI_` prefix, covers a new secret the moment AI
+   Integrations creates it. A grant made secret by secret does not: a secret
+   gets its own policy only once it exists. Anthropic Claude's is
+   `SAFEHAUL_AI_ANTHROPIC_APIKEY`, created when its key is first saved. Save the
+   key, then run **Check credential access**; if either generation reports
+   `permission_denied` for that secret, grant both accounts:
+
+   ```bash
+   for account in truckerapp-system@appspot.gserviceaccount.com \
+       725898258453-compute@developer.gserviceaccount.com; do
+     gcloud secrets add-iam-policy-binding SAFEHAUL_AI_ANTHROPIC_APIKEY \
+       --project truckerapp-system --member "serviceAccount:$account" \
+       --role roles/secretmanager.secretAccessor
+   done
+   ```
+
+   If saving the key itself fails with a permission error, the 2nd-generation
+   account also lacks the version roles on the new secret: grant it
+   `roles/secretmanager.secretVersionManager` on that secret the same way, then
+   save again.
+
 2. **Cloud Scheduler.** `publishScheduledBlogPosts` creates its job on first
    functions deploy. Confirm it exists, runs hourly at minute 15, and is pinned
    to `America/Chicago`:
@@ -1285,7 +1372,10 @@ owner. **The feature is not fully live until they are.**
 
 4. **Provider credentials.** No AI provider ships with a key. Until at least one
    capable provider is configured in AI Integrations, AI features return
-   `failed-precondition` and the blog publishes nothing.
+   `failed-precondition` and the blog publishes nothing. Anthropic Claude's key
+   comes from the Claude Console (platform.claude.com/settings/keys), and the
+   account needs prepaid credit (Billing, platform.claude.com/settings/billing):
+   there is no free tier.
 
 5. **Media credentials (optional).** Without Pexels or Unsplash, articles use
    the approved local fallback image. Openverse works without a credential.

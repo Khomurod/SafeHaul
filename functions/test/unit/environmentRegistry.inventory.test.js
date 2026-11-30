@@ -219,8 +219,9 @@ describe('environment registry — coverage of each required area', () => {
         ));
 
         expect([...registered].sort()).toEqual([...expected].sort());
-        // Eight supported providers, each with at least one credential field.
-        expect(AI_PROVIDERS).toHaveLength(8);
+        // Nine supported providers, each with at least one credential field.
+        expect(AI_PROVIDERS).toHaveLength(9);
+        expect(registered.has('SAFEHAUL_AI_ANTHROPIC_APIKEY')).toBe(true);
     });
 
     it('keeps AI credentials read-only in this console, since AI Integrations owns them', () => {

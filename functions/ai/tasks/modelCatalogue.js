@@ -11,11 +11,15 @@
  *
  * `chat` and `vision` are `null` where the vendor does not say; `alias` marks a
  * moving name (Mistral's `-latest`) that counts as present but is never a
- * version to pin, because it can change under us without a word.
+ * version to pin, because it can change under us without a word. Anthropic's
+ * entries also carry `line` (`sonnet`, `haiku`, `opus` …), which its catalogue
+ * states and its candidate rule reads.
  *
  * A catalogue error body is still a vendor error body, so a failure is
  * reported by status alone.
  */
+
+const { anthropicHeaders } = require('../providers/anthropic');
 
 const CATALOGUE_TIMEOUT_MS = 15000;
 
@@ -84,6 +88,21 @@ const CATALOGUES = Object.freeze({
         url: (provider) => `${provider.apiBaseUrl}/models`,
         headers: (credentials) => ({ Authorization: `Bearer ${credentials.apiKey}` }),
         entries: openAiShape,
+    },
+    anthropic: {
+        // Every model in one page (`limit` goes up to 1,000; the default is 20).
+        // The list holds active and deprecated models; a retired one is left out,
+        // so a pin naming it reads as gone.
+        url: (provider) => `${provider.apiBaseUrl}/models?limit=1000`,
+        headers: (credentials) => anthropicHeaders(credentials.apiKey),
+        entries: (body) => (body?.data || []).map((model) => {
+            const imageInput = model?.capabilities?.image_input?.supported;
+            return entry(model?.id, {
+                vision: typeof imageInput === 'boolean' ? imageInput : null,
+                deprecated: model?.lifecycle === 'deprecated' || model?.lifecycle === 'retired',
+                line: typeof model?.line === 'string' ? model.line : null,
+            });
+        }),
     },
 });
 

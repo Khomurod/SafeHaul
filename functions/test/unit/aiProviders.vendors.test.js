@@ -1,6 +1,6 @@
 /**
- * Gemini, Cloudflare Workers AI and the OpenAI-compatible adapters, and that
- * GitHub Models is no longer one.
+ * Gemini, Cloudflare Workers AI, Anthropic and the OpenAI-compatible adapters,
+ * and that GitHub Models is no longer one.
  *
  * Part of the `aiProviders` suite. The injected `fetch`, the adapter context
  * builder and the fixtures are in `aiProviders.support.js`. The `jest.mock`
@@ -13,9 +13,10 @@ jest.mock('../../firebaseAdmin', () => require('./aiProviders.support').firebase
 const { ADAPTERS, getAdapter } = require('../../ai/providers');
 const { getProvider, STRUCTURED_MODE } = require('../../ai/registry/providers');
 const { requireModel: requireCloudflareModel } = require('../../ai/providers/cloudflare');
+const { THINKING_HEADROOM_TOKENS: CLAUDE_THINKING_HEADROOM } = require('../../ai/providers/anthropic');
 const {
     SCHEMA, fetchReturning, contextFor, OPENAI_BODY, GEMINI_TEXT_RESPONSE,
-    GEMINI_TRUNCATED_RESPONSE,
+    GEMINI_TRUNCATED_RESPONSE, ANTHROPIC_TEXT_RESPONSE, ANTHROPIC_REFUSAL_RESPONSE,
 } = require('./aiProviders.support');
 
 describe('Gemini adapter', () => {
@@ -371,5 +372,219 @@ describe('OpenAI-compatible adapters', () => {
             { type: 'text', text: 'What is the answer?' },
             { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
         ]);
+    });
+});
+
+describe('Anthropic adapter', () => {
+    const run = (overrides) => getAdapter(getProvider('anthropic'))
+        .execute(contextFor('anthropic', { model: 'claude-sonnet-5-5', ...overrides }));
+    const replyWith = (changes) => fetchReturning({ ...ANTHROPIC_TEXT_RESPONSE, ...changes });
+
+    it('posts to the Messages endpoint with its key header and API version', async () => {
+        const fetchImpl = fetchReturning(ANTHROPIC_TEXT_RESPONSE);
+
+        const result = await run({ fetchImpl });
+
+        expect(fetchImpl.calls[0].url).toBe('https://api.anthropic.com/v1/messages');
+        const { headers } = fetchImpl.calls[0].options;
+        expect(headers['x-api-key']).toBe('test-key');
+        expect(headers['anthropic-version']).toBe('2026-10-21');
+        // An API key goes in its own header; a bearer token is another kind of credential.
+        expect(headers.Authorization).toBeUndefined();
+        // Structured output is no longer a beta.
+        expect(headers['anthropic-beta']).toBeUndefined();
+        expect(result).toMatchObject({ text: 'hello', model: 'claude-sonnet-5-5' });
+    });
+
+    it('sends one user turn and the instructions as a system string, and no sampling values', async () => {
+        const fetchImpl = fetchReturning(ANTHROPIC_TEXT_RESPONSE);
+
+        await run({ fetchImpl, temperature: 0.4 });
+
+        const { body } = fetchImpl.calls[0];
+        expect(body.model).toBe('claude-sonnet-5-5');
+        expect(body.system).toBe('Be terse.');
+        expect(body.messages).toEqual([{ role: 'user', content: [{ type: 'text', text: 'What is the answer?' }] }]);
+        // Sonnet 5.5 and Haiku 5.5 answer a non-default temperature with a 400,
+        // and API version 2026-10-21 refuses any value on every model.
+        for (const sampling of ['temperature', 'top_p', 'top_k']) expect(body).not.toHaveProperty(sampling);
+    });
+
+    it('leaves out the system field when there are no instructions', async () => {
+        const fetchImpl = fetchReturning(ANTHROPIC_TEXT_RESPONSE);
+
+        await run({ fetchImpl, systemInstructions: '' });
+
+        expect(fetchImpl.calls[0].body).not.toHaveProperty('system');
+    });
+
+    it('grants thinking room on top of the caller\'s budget, and keeps the thinking short', async () => {
+        // Adaptive thinking is on by default and counts toward max_tokens: a
+        // 16-token probe with no headroom would end before it answered.
+        const fetchImpl = fetchReturning(ANTHROPIC_TEXT_RESPONSE);
+
+        await run({ fetchImpl, maxOutputTokens: 16 });
+
+        const { body } = fetchImpl.calls[0];
+        expect(body.max_tokens).toBe(16 + CLAUDE_THINKING_HEADROOM);
+        expect(CLAUDE_THINKING_HEADROOM).toBeGreaterThan(0);
+        expect(body.output_config).toEqual({ effort: 'low' });
+        // `disabled` is a 400 on Sonnet 5.5: thinking stays on, at low effort.
+        expect(body).not.toHaveProperty('thinking');
+    });
+
+    it('sends the images first, as base64 blocks without the data: prefix, then the text', async () => {
+        const fetchImpl = fetchReturning(ANTHROPIC_TEXT_RESPONSE);
+
+        await run({
+            fetchImpl,
+            images: [{ dataUrl: 'data:image/jpeg;base64,QUJD' }, { dataUrl: 'data:image/png;base64,REVG' }],
+        });
+
+        const [turn] = fetchImpl.calls[0].body.messages;
+        expect(turn.content).toEqual([
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' } },
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'REVG' } },
+            { type: 'text', text: 'What is the answer?' },
+        ]);
+        expect(JSON.stringify(turn)).not.toContain('data:image');
+    });
+
+    it('names a .jpg photo image/jpeg, the JPEG type Anthropic accepts', async () => {
+        // SafeHaul's callers admit `data:image/jpg`; Anthropic takes jpeg, png, gif and webp.
+        const fetchImpl = fetchReturning(ANTHROPIC_TEXT_RESPONSE);
+
+        await run({ fetchImpl, images: [{ dataUrl: 'data:image/jpg;base64,QUJD' }] });
+
+        expect(fetchImpl.calls[0].body.messages[0].content[0].source.media_type).toBe('image/jpeg');
+    });
+
+    it('refuses an image that is not a base64 data URL as its own turn, without a request', async () => {
+        const fetchImpl = fetchReturning(ANTHROPIC_TEXT_RESPONSE);
+
+        await expect(run({ fetchImpl, images: [{ dataUrl: 'https://example.com/photo.png' }] }))
+            .rejects.toMatchObject({ category: 'provider_request_rejected', providerId: 'anthropic' });
+        expect(fetchImpl.calls).toHaveLength(0);
+    });
+
+    it('asks for JSON through output_config.format, and leaves the schema out of the prompt', async () => {
+        const fetchImpl = replyWith({ content: [{ type: 'text', text: '{"answer":"42"}' }] });
+
+        const result = await run({ fetchImpl, schema: SCHEMA });
+
+        const { body } = fetchImpl.calls[0];
+        expect(body.output_config).toEqual({ effort: 'low', format: { type: 'json_schema', schema: SCHEMA } });
+        expect(body.messages[0].content.at(-1).text).toBe('What is the answer?');
+        expect(getProvider('anthropic').structuredMode).toBe(STRUCTURED_MODE.ANTHROPIC_OUTPUT_FORMAT);
+        expect(result.text).toBe('{"answer":"42"}');
+    });
+
+    it('moves the limits Anthropic does not enforce into descriptions, and leaves the task\'s schema alone', async () => {
+        // Each of these is a 400 from Anthropic's structured outputs; the router
+        // still validates the answer against the whole schema.
+        const schema = {
+            type: 'object',
+            properties: {
+                title: { type: 'string', minLength: 20, maxLength: 300, description: 'Headline.' },
+                level: { type: 'integer', minimum: 2, maximum: 3 },
+                blocks: {
+                    type: 'array',
+                    minItems: 6,
+                    maxItems: 60,
+                    items: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+                },
+                tags: { type: 'array', minItems: 1, items: { type: 'string', enum: ['a', 'b'] } },
+                published: { type: 'string', format: 'date' },
+                link: { type: 'string', format: 'uri-reference' },
+                extra: { type: ['object', 'null'] },
+            },
+            required: ['title', 'level', 'blocks', 'tags', 'published', 'link', 'extra'],
+            additionalProperties: false,
+        };
+        const before = JSON.stringify(schema);
+        const fetchImpl = fetchReturning(ANTHROPIC_TEXT_RESPONSE);
+
+        await run({ fetchImpl, schema });
+
+        expect(fetchImpl.calls[0].body.output_config.format.schema).toEqual({
+            type: 'object',
+            properties: {
+                title: { type: 'string', description: 'Headline.\n\n{minLength: 20, maxLength: 300}' },
+                level: { type: 'integer', description: '{minimum: 2, maximum: 3}' },
+                blocks: {
+                    type: 'array',
+                    // An object without `additionalProperties: false` is a 400 too.
+                    items: {
+                        type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false,
+                    },
+                    description: '{minItems: 6, maxItems: 60}',
+                },
+                // A minimum of one item, and the documented formats, are enforced as sent.
+                tags: { type: 'array', minItems: 1, items: { type: 'string', enum: ['a', 'b'] } },
+                published: { type: 'string', format: 'date' },
+                link: { type: 'string', description: '{format: "uri-reference"}' },
+                // An object that may also be null is an object too.
+                extra: { type: ['object', 'null'], additionalProperties: false },
+            },
+            required: ['title', 'level', 'blocks', 'tags', 'published', 'link', 'extra'],
+            additionalProperties: false,
+        });
+        expect(JSON.stringify(schema)).toBe(before);
+    });
+
+    it('reads only the text blocks, never the thinking', async () => {
+        const fetchImpl = replyWith({
+            content: [
+                { type: 'thinking', thinking: 'SECRET REASONING', signature: 'sig' },
+                { type: 'text', text: '{"answer":"42"}' },
+            ],
+        });
+
+        const result = await run({ fetchImpl });
+
+        expect(result.text).toBe('{"answer":"42"}');
+        expect(result.text).not.toContain('SECRET REASONING');
+    });
+
+    it('records the input and output tokens Anthropic reports', async () => {
+        expect((await run({ fetchImpl: fetchReturning(ANTHROPIC_TEXT_RESPONSE) })).usage)
+            .toEqual({ inputTokens: 30, outputTokens: 309 });
+        // The fields of the reference's full example; the cache counts are zero
+        // because SafeHaul asks for no caching.
+        const full = await run({
+            fetchImpl: replyWith({
+                usage: {
+                    input_tokens: 2095,
+                    cache_creation_input_tokens: 0,
+                    cache_read_input_tokens: 0,
+                    output_tokens: 503,
+                    output_tokens_details: { thinking_tokens: 0 },
+                    service_tier: 'standard',
+                },
+            }),
+        });
+        expect(full.usage).toEqual({ inputTokens: 2095, outputTokens: 503 });
+    });
+
+    it.each([
+        ['ran out of budget with part of an answer', { stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"answer":"4' }] }],
+        ['ran out of budget while thinking', { stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: '', signature: 's' }] }],
+        ['filled the context window', { stop_reason: 'model_context_window_exceeded', content: [{ type: 'text', text: 'x' }] }],
+    ])('reports a reply that %s as truncated, not unreadable', async (_label, changes) => {
+        await expect(run({ fetchImpl: replyWith(changes) })).rejects.toMatchObject({ category: 'output_truncated' });
+    });
+
+    it('reports a refusal as a request this vendor rejected, which fails over', async () => {
+        const error = await run({ fetchImpl: fetchReturning(ANTHROPIC_REFUSAL_RESPONSE) }).catch((thrown) => thrown);
+
+        expect(error).toMatchObject({ category: 'provider_request_rejected', vendorCode: 'refusal', providerId: 'anthropic' });
+        expect(error.retryable).toBe(true);
+        // The vendor's explanation can name what was in the document.
+        expect(JSON.stringify({ ...error, message: error.message })).not.toContain('Jane Roe');
+    });
+
+    it('reports a reply with no text as malformed', async () => {
+        await expect(run({ fetchImpl: replyWith({ content: [{ type: 'thinking', thinking: '', signature: 's' }] }) }))
+            .rejects.toMatchObject({ category: 'malformed_response' });
     });
 });
