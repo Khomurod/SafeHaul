@@ -20,6 +20,7 @@ const {
 const { notifySealOutcome } = require('./sealNotifications');
 const { fileSealedDocumentInDq } = require('./sealedDocumentDq');
 const { asksForSeal, sealAttemptCount } = require('./shared/sealAttempts');
+const { formatUsDate, formatUsDateTime } = require('./shared/usDate');
 
 /** Where `field` sits on its page, in points (it is stored in percent of the page), or null past the last page. */
 function fieldBox(pdfDoc, field) {
@@ -41,6 +42,20 @@ function fieldBox(pdfDoc, field) {
         fieldW: (field.width / 100) * width,
         fieldH: (field.height / 100) * height,
     };
+}
+
+/** A day as a date field stores it, exactly; nothing else is a stored day. */
+const STORED_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * What a text or date field prints: what the signer saw. A date field stores
+ * the day a signer picked as `YYYY-MM-DD`, which the signing room shows as
+ * `MM/DD/YYYY` (`formatSignerDate`, src/features/signing/utils/signerFieldStyle.js),
+ * and so does the seal; any other value, a Date Signed in words ("November 28,
+ * 2026") included, the room shows as stored, and the seal prints as it is.
+ */
+function fieldText(field, value) {
+    return field.type === 'date' && typeof value === 'string' && STORED_DAY.test(value) ? formatUsDate(value) : value;
 }
 
 /** Draws `image` from the top-left of `box`, scaled to fit it with its proportions kept. */
@@ -187,7 +202,7 @@ exports.sealDocument = functions.runWith({
                         ? parseInt(field.fontSize)
                         : Math.max(6, fieldH * 0.7);
 
-                    page.drawText(sanitizeForStandardFont(val), {
+                    page.drawText(sanitizeForStandardFont(fieldText(field, val)), {
                         x: x + 2,
                         y: y - (fieldH * 0.8), // Vertical centering adjustment
                         size: calculatedSize,
@@ -275,7 +290,7 @@ exports.sealDocument = functions.runWith({
         DOCUMENT TITLE: ${newData.title || 'Untitled Document'}
         SIGNER NAME: ${newData.recipientName || 'Authorized User'}
         SIGNER EMAIL: ${newData.recipientEmail || 'N/A'}
-        COMPLETED AT: ${new Date().toISOString()}
+        COMPLETED AT: ${formatUsDateTime(new Date(), { seconds: true })}
         IP ADDRESS: ${newData.auditTrail?.ip || 'Recorded'}
         USER AGENT: ${newData.auditTrail?.userAgent || 'N/A'}
 

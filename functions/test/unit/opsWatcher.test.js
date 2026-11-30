@@ -155,7 +155,7 @@ describe('when it speaks', () => {
         const [token, chatId, text] = mockSendMessage.mock.calls[0];
         expect([token, chatId]).toEqual([TOKEN, 222]);
         expect(text).toContain('не работает ИИ для фото и документов');
-        expect(text).toContain('10:40 по Чикаго: gemini=quota_exceeded, groq=timeout');
+        expect(text).toContain('Проверка в 10:40 AM по Чикаго: gemini=quota_exceeded, groq=timeout');
         expect(text).toContain('Ошибок у пользователей за последний час: 2');
         expect(written().checks.vision).toMatchObject({ status: 'down', detail: 'gemini=quota_exceeded, groq=timeout' });
     });

@@ -11,7 +11,7 @@ import {
     describeVerdict,
     runPublished,
 } from './blogRunPresentation';
-import { formatDate } from '@shared/utils/helpers';
+import { formatDate, formatStoredDate } from '@shared/utils/helpers';
 
 /**
  * Publication runs: what happened to every due slot, stage by stage.
@@ -132,7 +132,7 @@ export function BlogRunLedger({ runs, loading, error, truncated, unavailable, re
                                     <div className="flex flex-wrap items-center gap-ds-2 text-ds-sm">
                                         <Badge tone={outcome.tone}>{outcome.label}</Badge>
                                         <span className="font-medium text-ds-content">
-                                            {run.publicationDate} · {run.themeId}
+                                            {formatStoredDate(run.publicationDate)} · {run.themeId}
                                         </span>
                                         <span className="text-ds-xs text-ds-content-secondary">
                                             {describeStage(run.stage)}

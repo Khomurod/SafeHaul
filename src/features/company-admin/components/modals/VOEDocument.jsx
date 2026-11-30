@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldCheck, AlertCircle, glyphComponent } from '@design-system/icons';
-import { getFieldValue } from '@shared/utils/helpers';
+import { formatNumericDate, getFieldValue } from '@shared/utils/helpers';
 import { maskSsn } from '@shared/utils/maskSsn';
 import { RELEASE_NOTES, RELEASE_PARAGRAPHS, RELEASE_RIGHTS, releaseOf, signedDayOf } from '@shared/legal/previousEmployerRelease';
 
@@ -25,7 +25,12 @@ import { RELEASE_NOTES, RELEASE_PARAGRAPHS, RELEASE_RIGHTS, releaseOf, signedDay
 const PrintShieldCheck = glyphComponent(ShieldCheck);
 const PrintAlertCircle = glyphComponent(AlertCircle);
 
-const utcDay = (date) => date.toLocaleDateString('en-US', { timeZone: 'UTC', month: '2-digit', day: '2-digit', year: 'numeric' });
+/**
+ * A legacy time with no zone, read as the server's request PDF reads it: Cloud
+ * Functions run in UTC, so there it is a UTC time, and here too, whatever the
+ * viewer's zone (a browser would read it in its own).
+ */
+const asUtcTime = (text) => (/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text) ? `${text}Z` : text);
 
 /**
  * The day the applicant signed. The wizard stamps `signatureDate`, an ISO time,
@@ -33,9 +38,10 @@ const utcDay = (date) => date.toLocaleDateString('en-US', { timeZone: 'UTC', mon
  * `signedDayOf` prints; an application from before `signatureDay` is dated by
  * its instant in UTC, as the server's request PDF does, so every printout of one
  * application carries the same date. Older applications carry the form
- * builder's `signature-date`, printed as written when it reads as a date;
- * failing both, the instant the release check dated the signature by
- * (`signedAt`, its submission). With none, the document says so: printing
+ * builder's `signature-date`, printed when it reads as a date (an ISO one month
+ * first, an ISO time by its UTC day, anything else as written); failing both,
+ * the instant the release check dated the signature by (`signedAt`, its
+ * submission), month first. With none, the document says so: printing
  * today's date would certify an authorization that has no date.
  */
 function authorizationDate(applicant, signedAt) {
@@ -45,8 +51,8 @@ function authorizationDate(applicant, signedAt) {
         return `${month}/${day}/${year}`;
     }
     const legacy = applicant['signature-date'];
-    if (legacy && !Number.isNaN(Date.parse(String(legacy)))) return legacy;
-    return Number.isFinite(signedAt) ? utcDay(new Date(signedAt)) : 'Not signed';
+    if (legacy && !Number.isNaN(Date.parse(String(legacy)))) return formatNumericDate(asUtcTime(String(legacy).trim()), { timeZone: 'UTC' });
+    return Number.isFinite(signedAt) ? formatNumericDate(signedAt, { timeZone: 'UTC' }) : 'Not signed';
 }
 
 /**
@@ -88,7 +94,7 @@ export function VOEDocument({ employer, applicant, companyName, auditId, signatu
                 <div className="text-left">
                     <h1 className="text-voe-2xl font-black uppercase tracking-tighter mb-1">SAFEHAUL</h1>
                     <p className="text-voe-xs font-bold uppercase tracking-widest text-voe-slate-500">Compliance & Verification Services</p>
-                    <p className="text-[10px] text-voe-slate-500 mt-2 font-sans italic">Generated on {new Date().toLocaleDateString()} at {new Date().toLocaleTimeString()}</p>
+                    <p className="text-[10px] text-voe-slate-500 mt-2 font-sans italic">Generated on {formatNumericDate(new Date())} at {new Date().toLocaleTimeString('en-US')}</p>
                 </div>
                 <div className="text-right">
                     <h2 className="text-voe-xl font-bold uppercase tracking-widest border-2 border-voe-slate-900 px-4 py-2">VOE-391.23</h2>
@@ -139,11 +145,11 @@ export function VOEDocument({ employer, applicant, companyName, auditId, signatu
                     </div>
                     <div className="border-b border-voe-slate-200 pb-1">
                         <span className="text-[10px] uppercase text-voe-slate-500 block mb-0.5">Date of Birth</span>
-                        {applicant.dob || 'NOT DISCLOSED'}
+                        {formatNumericDate(applicant.dob) || 'NOT DISCLOSED'}
                     </div>
                     <div className="border-b border-voe-slate-200 pb-1">
                         <span className="text-[10px] uppercase text-voe-slate-500 block mb-0.5">Reported Service Dates</span>
-                        {getFieldValue(employer.startDate)} to {getFieldValue(employer.endDate)}
+                        {getFieldValue(formatNumericDate(employer.startDate))} to {getFieldValue(formatNumericDate(employer.endDate))}
                     </div>
                 </div>
             </div>

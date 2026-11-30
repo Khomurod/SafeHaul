@@ -28,6 +28,7 @@ import { Badge, Button, Card, FieldDisplay } from '@/design-system/components';
 import { EmptyState } from '@/design-system/patterns';
 import { useToast } from '@shared/components/feedback/ToastProvider';
 import { maskSsn } from '@shared/utils/maskSsn';
+import { formatNumericDate } from '@shared/utils/helpers';
 import { BLOCKED_TAB_MESSAGE, openApplicationFile } from '../services/openApplicationFile';
 
 /** A value the driver did not supply, said in words rather than left blank. */
@@ -38,7 +39,7 @@ function formatInstant(value) {
     if (!value) return null;
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return String(value);
-    return date.toLocaleString(undefined, {
+    return date.toLocaleString('en-US', {
         year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
     });
 }
@@ -287,7 +288,7 @@ export function PreservedApplicationView({ record, openUploads = false }) {
                         <ul className="mt-ds-2 list-disc space-y-ds-1 pl-ds-5 text-ds-sm text-ds-content-secondary">
                             {record.coverage.gaps.map((gap) => (
                                 <li key={`${gap.fromMonth}-${gap.toMonth}`}>
-                                    {gap.fromMonth} to {gap.toMonth}
+                                    {formatNumericDate(gap.fromMonth)} to {formatNumericDate(gap.toMonth)}
                                     {typeof gap.months === 'number' ? ` (${gap.months} month${gap.months === 1 ? '' : 's'})` : ''}
                                 </li>
                             ))}

@@ -4,6 +4,7 @@
  * the filters keep.
  */
 import { describe, expect, it } from 'vitest';
+import { pretendDeviceLocale } from '@/tests/deviceLocale.support';
 import { buildSemanticStepOrder } from '@shared/components/layout/wizardSteps';
 import {
     WORKLIST_FILTERS,
@@ -74,13 +75,22 @@ describe('how far an application got', () => {
 });
 
 describe('when it last moved', () => {
-    const time = (millis) => new Date(NOW - millis).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const time = (millis) => new Date(NOW - millis).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
     it('reads today and yesterday with the time, and days after that', () => {
         expect(describeActivity({ updatedAt: ago(75 * 60 * 1000) }, NOW)).toBe(`Today, ${time(75 * 60 * 1000)}`);
         expect(describeActivity({ updatedAt: ago(20 * HOUR) }, NOW)).toBe(`Yesterday, ${time(20 * HOUR)}`);
         expect(describeActivity({ updatedAt: ago(3 * DAY) }, NOW)).toBe('3 days ago');
         expect(describeActivity({ updatedAt: ago(26 * DAY) }, NOW)).toBe('26 days ago');
+    });
+
+    it('says the time US style, with AM or PM, whatever the device speaks', () => {
+        const restore = pretendDeviceLocale('ru-RU');
+        try {
+            expect(describeActivity({ updatedAt: ago(75 * 60 * 1000) }, NOW)).toMatch(/^Today, \d{1,2}:\d{2} [AP]M$/);
+        } finally {
+            restore();
+        }
     });
 
     it('counts calendar days, so last night is yesterday however few hours ago', () => {

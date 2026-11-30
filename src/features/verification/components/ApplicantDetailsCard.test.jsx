@@ -10,6 +10,16 @@ describe('ApplicantDetailsCard', () => {
         expect(screen.queryByText('3/7/2026')).not.toBeInTheDocument();
     });
 
+    it('shows the reported employment months in the same style', () => {
+        render(<ApplicantDetailsCard verificationData={{ applicantName: 'Pat Example', employmentStartDate: '2020-02', employmentEndDate: '2024-11' }} />);
+        expect(screen.getByText('Feb 2020 to Nov 2024')).toBeInTheDocument();
+    });
+
+    it('says N/A for a reported date the request does not carry', () => {
+        render(<ApplicantDetailsCard verificationData={{ applicantName: 'Pat Example', employmentStartDate: '2020-02' }} />);
+        expect(screen.getByText('Feb 2020 to N/A')).toBeInTheDocument();
+    });
+
     it('says N/A when the request carries no deadline', () => {
         render(<ApplicantDetailsCard verificationData={{ applicantName: 'Pat Example' }} />);
         expect(screen.getByText('N/A')).toBeInTheDocument();

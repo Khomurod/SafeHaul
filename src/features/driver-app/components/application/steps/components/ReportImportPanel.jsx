@@ -11,6 +11,10 @@ import {
     violationAlreadyListed,
     violationFromSuggestion,
 } from '../../reportSuggestions';
+import { formatStoredDate } from '@shared/utils/helpers';
+
+/** A plan row's value as the applicant reads it: the expiration date in words, month first. */
+const shownValue = (row, value) => (row.id === 'cdlExpiration' ? formatStoredDate(value) : value);
 
 /**
  * Optional import of an applicant's own PSP report (employment step) or motor
@@ -99,8 +103,8 @@ export function ReportImportPanel({ kind, company, formData, updateFormData }) {
                             <ul className="space-y-ds-1 text-ds-sm" data-testid="license-fill-plan">
                                 {plan.map((row) => (
                                     <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-ds-2" data-testid={`license-plan-${row.id}`}>
-                                        <span className="text-ds-content">{row.label}: <strong>{row.found || 'not on record'}</strong></span>
-                                        {row.action === 'keep' && <Badge tone="neutral">Kept your entry: {row.current}</Badge>}
+                                        <span className="text-ds-content">{row.label}: <strong>{shownValue(row, row.found) || 'not on record'}</strong></span>
+                                        {row.action === 'keep' && <Badge tone="neutral">Kept your entry: {shownValue(row, row.current)}</Badge>}
                                         {row.action === 'fill' && <Badge tone={licenseApplied ? 'success' : 'info'}>{licenseApplied ? 'Filled' : 'Will fill'}</Badge>}
                                     </li>
                                 ))}
@@ -153,7 +157,7 @@ export function ReportImportPanel({ kind, company, formData, updateFormData }) {
                                         <li key={`${violation.date}-${violation.charge}-${index}`} className="flex flex-wrap items-center justify-between gap-ds-2 rounded-ds-md border border-ds-border-subtle p-ds-3">
                                             <div className="min-w-0 text-ds-sm">
                                                 <div className="font-medium text-ds-content">{violation.charge}</div>
-                                                <div className="text-ds-xs text-ds-content-muted">{[violation.date || 'date not shown', violation.location].filter(Boolean).join(' · ')}</div>
+                                                <div className="text-ds-xs text-ds-content-muted">{[formatStoredDate(violation.date) || 'date not shown', violation.location].filter(Boolean).join(' · ')}</div>
                                             </div>
                                             {listed
                                                 ? <Badge tone="neutral">Already listed</Badge>

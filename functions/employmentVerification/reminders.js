@@ -25,6 +25,7 @@ const { LIVE_STATUSES, requestIdOf, updateWhileStatus } = require("./requestLife
 const { mirrorOntoEmployer, recordRefOf } = require("./employerMirror");
 const { attemptEntry, mirrorAttempt, recordAttempt, withAttempt } = require("./attemptLog");
 const { fileAttemptRecord } = require("./attemptRecord");
+const { formatUsDate } = require("../shared/usDate");
 
 /** The row status day 30 writes. */
 const NO_RESPONSE_STATUS = 'No Response (Good Faith Documented)';
@@ -90,12 +91,12 @@ exports.processVerificationReminders = onSchedule({ schedule: 'every 24 hours', 
             } catch (e) { /* use default */ }
             const baseUrl = company.appUrl || 'https://app.safehaul.io';
 
-            const deadlineDate = v.expiresAt ? new Date(v.expiresAt.toMillis()).toISOString().split('T')[0] : 'N/A';
+            const deadlineDate = formatUsDate(v.expiresAt) || 'N/A';
             const emailParams = {
                 applicantName: v.applicantName,
                 employerName: v.employerName,
                 companyName: v.companyName,
-                employmentDates: `${v.employmentStartDate} to ${v.employmentEndDate}`,
+                employmentDates: `${formatUsDate(v.employmentStartDate) || 'N/A'} to ${formatUsDate(v.employmentEndDate) || 'N/A'}`,
                 token,
                 baseUrl,
                 deadlineDate,

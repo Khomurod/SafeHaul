@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pretendDeviceLocale } from '@/tests/deviceLocale.support';
 
 import {
     SigningLoadingScreen,
@@ -105,13 +106,26 @@ describe('SigningSuccessScreen', () => {
 });
 
 describe('SigningAlreadySignedScreen', () => {
+    // Noon on November 2 on this machine's own calendar, so it reads November 2 in every zone.
+    const SIGNED_AT = new Date(2026, 10, 2, 12).toISOString();
+
     it('says the document is signed, when, and that there is nothing more to do', () => {
-        render(<SigningAlreadySignedScreen signedAt="2026-11-02T15:00:00.000Z" />);
+        render(<SigningAlreadySignedScreen signedAt={SIGNED_AT} />);
         expect(screen.getByRole('heading', { level: 1, name: 'This document is already signed' })).toBeInTheDocument();
         const said = screen.getByText(/nothing more to do/);
         expect(said).toHaveTextContent(/It was signed on November 2, 2026\./);
         expect(said).toHaveTextContent(/You can close this tab\.$/);
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('says when, month first, on a device that reads dates day first', () => {
+        const restore = pretendDeviceLocale('ru-RU');
+        try {
+            render(<SigningAlreadySignedScreen signedAt={SIGNED_AT} />);
+            expect(screen.getByText(/nothing more to do/)).toHaveTextContent(/It was signed on November 2, 2026\./);
+        } finally {
+            restore();
+        }
     });
 
     it('leaves the date out when the page does not know it', () => {

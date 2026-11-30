@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { SubmissionRecordNotice } from './SubmissionRecordNotice';
 import { presentSubmission } from '@features/applications/services/submissionPresenter';
+import { pretendDeviceLocale } from '@/tests/deviceLocale.support';
 
 /** Drives the component through the real presenter, so the two cannot drift. */
 function frozen(overrides = {}) {
@@ -68,6 +69,16 @@ describe('SubmissionRecordNotice', () => {
         expect(block.className).toMatch(/ds-notice/);
         // Guards the design-system rule: no arbitrary Tailwind palette colours.
         expect(block.className).not.toMatch(/bg-(amber|red|blue|green|slate)-\d/);
+    });
+
+    it('names the date month first, in words, on a device that reads dates day first', () => {
+        const restore = pretendDeviceLocale('ru-RU');
+        try {
+            render(<SubmissionRecordNotice record={frozen()} />);
+            expect(screen.getByText(/frozen/i)).toHaveTextContent('March 4, 2026');
+        } finally {
+            restore();
+        }
     });
 
     it('survives a record whose date is unusable rather than inventing one', () => {

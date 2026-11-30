@@ -46,7 +46,7 @@ function build(application, overrides = {}) {
         application,
         employer: { name: 'Old Carrier Inc', email: 'hr@old.test', position: 'OTR Driver', startDate: '03/2021', endDate: '05/2024' },
         applicantName: 'Jane Testdriver',
-        deadlineDate: '2026-11-21',
+        deadlineDate: '11/21/2026',
         sentAt: Date.parse('2026-10-22T10:00:00Z'),
         ...overrides,
     });
@@ -90,6 +90,18 @@ describe('PEV request PDF', () => {
         expect(text).toContain('Old Carrier Inc');
         expect(text).toContain('OTR Driver');
         expect(text).toContain('03/2021 to 05/2024');
+    });
+
+    it('prints stored employment dates and the deadline month first', async () => {
+        await build(
+            { ssn: '123-45-6789', signature: DRAWN, signatureDate: '2026-09-01T15:00:00Z' },
+            { employer: { name: 'Old Carrier Inc', startDate: '2021-03', endDate: '2024-05-31' } },
+        );
+        const text = printed();
+        expect(text).toContain('03/2021 to 05/31/2024');
+        expect(text).toContain('Please respond by 11/21/2026');
+        expect(text).toContain('Sent 10/22/2026');
+        expect(text).not.toMatch(/\d{4}-\d\d/);
     });
 
     it('prints an SSN with fewer than four digits fully masked, and a missing one as not on file', async () => {

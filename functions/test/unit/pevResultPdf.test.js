@@ -238,8 +238,37 @@ describe('PEV result PDF', () => {
         await generateVerificationPDF({ ...VERIFICATION, requestId: 'req-0f1e2d3c' }, RESPONSE, 'pev-token-123456');
 
         expect(valueBeside('Request Reference:')).toBe('req-0f1e2d3c');
-        expect(drawn.map((d) => d.text)).toEqual(expect.arrayContaining([expect.stringMatching(/^Generated: \d{4}-\d\d-\d\dT/)]));
+        expect(drawn.map((d) => d.text)).toEqual(expect.arrayContaining([expect.stringMatching(/^Generated: \d\d\/\d\d\/\d{4}, \d{1,2}:\d\d [AP]M UTC$/)]));
         expect(drawn.some((d) => d.text.includes('pev-token-123456'))).toBe(false);
+    });
+
+    it('prints every date month first, and each time 12-hour in UTC', async () => {
+        const at = (iso) => ({ toDate: () => new Date(iso) });
+        await generateVerificationPDF(
+            { ...VERIFICATION, createdAt: at('2026-10-01T14:05:00Z') },
+            { ...RESPONSE, submittedAt: at('2026-10-09T02:30:45Z') },
+            'pev-token-123456',
+        );
+
+        expect(valueBeside('Reported Employment Dates:')).toBe('01/2020 to 06/2022');
+        expect(valueBeside('Request Date:')).toBe('10/01/2026');
+        expect(valueBeside('Completion Date:')).toBe('10/09/2026');
+        expect(valueBeside('Confirmed Start Date:')).toBe('01/06/2020');
+        expect(valueBeside('Confirmed End Date:')).toBe('06/30/2022');
+        expect(valueBeside('Submission Date:')).toBe('10/09/2026, 2:30:45 AM UTC');
+    });
+
+    it('prints a date it cannot read as given, and a missing one as N/A', async () => {
+        await generateVerificationPDF(
+            { ...VERIFICATION, employmentStartDate: 'Spring 2020', employmentEndDate: undefined },
+            { ...RESPONSE, confirmedStartDate: '', confirmedEndDate: 'Present' },
+            'pev-token-123456',
+        );
+
+        expect(valueBeside('Reported Employment Dates:')).toBe('Spring 2020 to N/A');
+        expect(valueBeside('Request Date:')).toBe('N/A');
+        expect(valueBeside('Confirmed Start Date:')).toBe('N/A');
+        expect(valueBeside('Confirmed End Date:')).toBe('Present');
     });
 
     it('names a request older than its reference by a hash of the token, not the token', async () => {

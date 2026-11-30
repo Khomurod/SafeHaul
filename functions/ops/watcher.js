@@ -43,6 +43,7 @@ const { TIMEZONE, allSlotsFor, publicationDateFor } = require('../blog/pipeline/
 const runLedger = require('../blog/runLedger');
 const settings = require('./alertSettings');
 const telegram = require('./telegram');
+const { formatUsTime } = require('../shared/usDate');
 
 /** Below the scheduled function's timeout with both probes and the blog read. */
 const PROBE_TOTAL_MS = 45000;
@@ -175,9 +176,9 @@ async function userFailuresLastHour(now) {
     return { vision: shown(counts.vision), text: shown(counts.text) };
 }
 
+/** The check's time as the message states it, "10:40 AM", on Chicago's clock. */
 function chicagoTime(now) {
-    return new Intl.DateTimeFormat('en-GB', { timeZone: TIMEZONE, hour: '2-digit', minute: '2-digit' })
-        .format(new Date(now));
+    return formatUsTime(now, { timeZone: TIMEZONE });
 }
 
 function composeMessage(changes, results, { now, failures }) {

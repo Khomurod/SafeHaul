@@ -29,6 +29,7 @@ const { releaseStatementFor } = require("../shared/employerReleaseAgreement");
 const { isValidEmail } = require("../shared/isValidEmail");
 const { LIVE_STATUSES, closeRequests, requestsForEmployer } = require("./requestLifecycle");
 const { attemptEntry, mirrorAttempt, recordAttempt, withAttempt } = require("./attemptLog");
+const { formatUsDate } = require("../shared/usDate");
 
 /**
  * The applicant's release naming this employer, from the submission record the
@@ -195,7 +196,8 @@ exports.sendVerificationRequest = onCall({ cors: true, secrets: ['SMS_ENCRYPTION
         const token = randomId();
         const now = admin.firestore.Timestamp.now();
         const expiresAt = admin.firestore.Timestamp.fromMillis(now.toMillis() + (30 * 24 * 60 * 60 * 1000)); // 30 days
-        const deadlineDate = new Date(expiresAt.toMillis()).toISOString().split('T')[0];
+        // As the employer reads it, in the email and the request PDF: MM/DD/YYYY, the UTC day.
+        const deadlineDate = formatUsDate(expiresAt);
 
         // Determine base URL
         const baseUrl = companyData.appUrl || 'https://app.safehaul.io';
@@ -277,7 +279,7 @@ exports.sendVerificationRequest = onCall({ cors: true, secrets: ['SMS_ENCRYPTION
                 applicantName,
                 employerName: employerName || 'Former Employer',
                 companyName,
-                employmentDates: `${employmentStartDate || 'N/A'} to ${employmentEndDate || 'N/A'}`,
+                employmentDates: `${formatUsDate(employmentStartDate) || 'N/A'} to ${formatUsDate(employmentEndDate) || 'N/A'}`,
                 token,
                 baseUrl,
                 deadlineDate,

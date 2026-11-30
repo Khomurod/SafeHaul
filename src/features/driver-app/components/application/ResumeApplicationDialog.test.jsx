@@ -6,6 +6,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { pretendDeviceLocale } from '@/tests/deviceLocale.support';
 import { ResumeApplicationDialog } from './ResumeApplicationDialog';
 
 const props = { loading: false, error: null, onContinue: vi.fn(), onStartOver: vi.fn() };
@@ -22,6 +23,16 @@ describe('ResumeApplicationDialog', () => {
 
         expect(screen.getByText('Continue your existing application?')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Delete it and start over' })).toBeNull();
+    });
+
+    it('names the day it was started month first, whatever the phone speaks', () => {
+        const restore = pretendDeviceLocale('ru-RU');
+        try {
+            render(<ResumeApplicationDialog {...props} prompt={{ startedAt: new Date(2026, 10, 28, 12).toISOString() }} />);
+            expect(screen.getByText(/You started an application with this carrier on November 28\./)).toBeInTheDocument();
+        } finally {
+            restore();
+        }
     });
 
     it('goes back to the question from the confirmation', () => {

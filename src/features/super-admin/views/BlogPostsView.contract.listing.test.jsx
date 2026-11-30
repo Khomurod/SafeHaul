@@ -39,8 +39,9 @@ describe('listing', () => {
 
     it('shows the publication date, which is what distinguishes similar articles', async () => {
         await renderView();
-        expect(screen.getAllByText('2026-08-02').length).toBeGreaterThan(0);
-        expect(screen.getByText('2026-08-01')).toBeTruthy();
+        // In the app's one date style, month first.
+        expect(screen.getAllByText('Aug 2, 2026').length).toBeGreaterThan(0);
+        expect(screen.getByText('Aug 1, 2026')).toBeTruthy();
     });
 
     it('stays a list rather than becoming a content-management screen', async () => {

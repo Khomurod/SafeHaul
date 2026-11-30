@@ -83,7 +83,7 @@ describe('VerificationPortal', () => {
         expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
         expect(screen.getByText('Artificial Applicant')).toBeInTheDocument();
         expect(screen.getByText('Artificial Requesting Carrier')).toBeInTheDocument();
-        expect(screen.getByText('2020-02-02 to 2023-03-03')).toBeInTheDocument();
+        expect(screen.getByText('Feb 2, 2020 to Mar 3, 2023')).toBeInTheDocument();
     });
 
     it('groups the employment radios with an accessible legend and preserved option labels', async () => {

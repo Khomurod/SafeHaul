@@ -103,6 +103,20 @@ describe('public rendering', () => {
         expect(res.body).toContain('Federal Register');
     });
 
+    it('dates its sources month first, by the UTC day they carry', async () => {
+        mockPosts.set('2026-08-02_industry-news', {
+            ...PUBLISHED,
+            sources: [
+                ...PUBLISHED.sources,
+                { title: 'Carrier survey', publisher: 'ATA', url: 'https://www.trucking.org/survey', publishedAt: '2026-07-31T23:30:00.000Z' },
+            ],
+        });
+        const res = await call(`/news/${PUBLISHED.slug}`);
+        expect(res.body).toContain('Federal Register, 07/30/2026</li>');
+        expect(res.body).toContain('ATA, 07/31/2026</li>');
+        expect(res.body).not.toContain('2026-07-3');
+    });
+
     it('states that the article is not legal advice', async () => {
         const res = await call(`/news/${PUBLISHED.slug}`);
         expect(res.body).toMatch(/not legal advice/i);
