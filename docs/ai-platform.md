@@ -371,16 +371,18 @@ and none started after 400 s; providers run in parallel. A lease in
 `ai_routing_config/modelCheck` keeps runs from overlapping, and
 `autoSelect: false` there makes the check report without changing anything.
 
-Super Admin → AI Integrations → Services → **Model versions** (`ai/callables/versions.js`)
-shows, per provider, the versions each lane uses now (what `resolveModels`
-returns, not what a check last wrote), each one's last result, and the last
-check's time and reason. A saved key the runtime cannot read shows as
-"Credential unreadable", as in the provider table. **Check versions now** runs the
+Super Admin → AI Integrations → Services → **Models** (`ai/callables/versions.js`)
+shows, per provider with a key, the versions each lane uses now (what
+`resolveModels` returns, not what a check last wrote: the first answers, the
+others are its backups), each one's last result, and the last check's time and
+reason. A saved key the runtime cannot read shows as "Key can't be read", as in
+the services list. **Check versions now** runs the
 same pass for every enabled provider with its key, inside the callable's 180 s (no
 test starts after 120 s), and reports how many providers it checked and how many
-it could not (an audit `failed`); the page then re-reads its provider rows and
-routing. The auto-select switch writes `autoSelect`, which a run reads again
-just before it saves: off keeps every list exactly as it is, a run already under
+it could not (an audit `failed`); the page then re-reads its services and
+routing. **Pick the newest version automatically**, one switch for every
+provider, writes `autoSelect` and is drawn only once the versions have loaded,
+never as a guess; a run reads it again just before it saves: off keeps every list exactly as it is, a run already under
 way included, so the check only suggests (`modelCheck.lanes.<lane>.suggested`,
 shown only while it is off); on applies from the next run. **Use built-in
 versions** (`resetAiModelLists`, after a confirmation) forgets every provider's
@@ -805,7 +807,7 @@ be [adding a provider](#adding-or-removing-a-provider).
 
 Added on 2026-11-30 from Anthropic's documentation (platform.claude.com/docs,
 read that day), without a key: **nothing here has been checked against the live
-API yet.** Once a key is saved, run **Test connection** and **Verify model
+API yet.** Once a key is saved, run its **Test** (Services) and **Verify model
 pins** before relying on it. The adapter's test fixtures follow the examples in
 Anthropic's API reference, not a recorded reply, which breaks the rule in
 [Why the tests did not catch any of this](#why-the-tests-did-not-catch-any-of-this)
@@ -908,7 +910,7 @@ What it does not do:
 - **It was taken from Google's API reference, not captured from a live call.**
   The connection test and the daily model check call this adapter directly and
   send it too; the hourly watcher reaches it only when the router picks Gemini.
-  A passing **Test connection** on Gemini shows that the live API accepts the
+  A passing **Test** of Gemini shows that the live API accepts the
   field; it cannot show what Google kept. A
   refusal would show there as `provider_request_rejected`. Users' tasks would
   then go to the next provider able to serve them, so the hourly watcher, which
@@ -951,9 +953,10 @@ into the other. It used to. Three separate places swallowed a read failure into
 
 An IAM fault and a missing key need opposite actions, and the operator was being
 sent to add a credential that already existed. The category is now carried all
-the way: `credential_error` is terminal and task-fatal, the console row reads
-"Credential unreadable", and the driver sees "AI auto-fill is temporarily
-unavailable. Please enter your licence details manually."
+the way: `credential_error` is terminal and task-fatal, the service's row on
+AI Integrations → Services reads "Key can't be read", and the driver sees "AI
+auto-fill is temporarily unavailable. Please enter your licence details
+manually."
 
 `saveAiCredential` also reads the credential straight back after writing it, so
 the console can no longer create a secret it cannot then read — which is exactly
@@ -1112,11 +1115,23 @@ never as empty or as zeros.
   browser tab with a change asks first. Every save goes through the recent
   sign-in guard, and the editor's controls are disabled until it answers;
   focus returns to the button that opened the editor.
-- **Services** lists every provider in the default order with status,
-  capabilities, masked credentials, resolved models, per-lane health, last test
-  — including the stored per-capability results, so a reload no longer reduces
-  them to a bare *Failed* — cooldown state and actions, how keys are handled,
-  and **Model versions**.
+- **Services** lists every service in one table (a card each on a phone):
+  those with a key first, then those without, then those that can do none of
+  the jobs, each group in the default order. A row has what the service can do
+  (*Photos*, *Text*: the jobs of `routing.jobs` it can do), one status with a
+  plain line under it (*Working*, with a kind of work failing while the other
+  works, or when it last answered; *Resting until …* and why; *Key can't be
+  read*, sent to **Check credential access**; *Not set up*, calm, with **Add
+  key**; *Off*; *Can't do SafeHaul's work* and why; *Testing…*), its key masked
+  with **Show**, its **Use** switch (`setAiProviderEnabled`), **Test**, **Add
+  key** or **Replace key**, and **More**: **Settings** for a provider with
+  settings (`updateAiProviderConfig`, only what changed, the server's refusal
+  shown in the dialog) and **Delete key** (the name typed back). A test's
+  result for each kind of work shows under its service; a stored failure does
+  after a reload, so a reload never reduces it to a bare *Failed*. Reading the
+  list again after a change keeps the rows and the focus. Under the list,
+  **Models** ([the daily model check](#the-daily-model-check)) and how keys are
+  protected. Production's older screen keeps its one table of providers.
 - **Log** is every AI transaction ([Telemetry](#telemetry-and-the-log-tab)).
 - **More** holds **Verify model pins**, **Check credential access**, and the
   note that the blog's image sources are on Blog Posts.
@@ -1143,10 +1158,11 @@ recent authentication (15 minutes) for every reveal and mutation, fail-closed
 per-operation rate limits, one credential per reveal, value-free audit records in
 `environment_audit_log`, and safe generic errors.
 
-Reveal behaviour: masked as `********` (fixed width, unrelated to the real
-value), one revealed slot page-wide, cleared after 30 seconds, on a second press,
-on another reveal, when the tab is hidden, and on unmount. Never written to
-storage, a `data-` attribute, the URL, a log, analytics or the clipboard.
+Reveal (**Show**) behaviour: masked as `********` (fixed width, unrelated to
+the real value), one revealed slot page-wide, cleared after 30 seconds, on a
+second press, on another reveal, when the tab is hidden, and on unmount. Never
+written to storage, a `data-` attribute, the URL, a log, analytics or the
+clipboard.
 
 AI credentials also appear in **Environment & Integrations**, read-only, with
 their rows *derived* from the same registry so the two consoles cannot disagree
@@ -1298,16 +1314,17 @@ without a policy naming it — telemetry was being kept forever.
 
 ## Provider outage recovery
 
-1. AI Integrations shows the affected provider `Degraded` or in cooldown on
-   Services, as resting on Jobs, and the Log tab shows the failure category.
+1. AI Integrations shows the affected provider as resting, or a kind of work
+   failing, on Services, as resting on Jobs, and the Log tab shows the failure
+   category.
 2. The router has already been failing over. If a *later* provider is serving
    traffic, nothing is broken.
-3. When the vendor recovers, use **Test connection**. A pass clears the cooldown
-   and restores its position (if that write fails, the result says the pause
-   stays); the cooldown also expires on its own. The result
+3. When the vendor recovers, use its **Test** on Services. A pass clears the
+   cooldown and restores its position (if that write fails, the result says the
+   pause stays); the cooldown also expires on its own. The result
    is now per-capability, so "text works, structured JSON is rejected" is
-   visible on the row rather than hidden behind one verdict, and it names the
-   version that answered when a spare did.
+   visible under the service rather than hidden behind one verdict, and it names
+   the version that answered when a spare did.
 4. If a provider fails on `model_unavailable`, run **Verify model pins** before
    suspecting the vendor: the model may simply have been retired. The router has
    already moved to the lane's next version and rested the failed one for a
@@ -1322,7 +1339,7 @@ No test in this repository contacts a real AI or image provider. Adapters take
 an injected `fetchImpl`; tasks are mocked at the task boundary in feature tests.
 
 The two live pathways are deliberately separate, operator-invoked and outside
-CI: **Test connection** (`testAiProvider`) and **Verify model pins**
+CI: **Test** (`testAiProvider`) and **Verify model pins**
 (`diagnoseAiModelPins`). Both run server-side with the managed credential and
 neither returns, logs or echoes it. A test is written to the Log tab as a
 connection test marked `trigger: 'manual'` ("Connection test (manual)"), one
@@ -1540,8 +1557,8 @@ owner. **The feature is not fully live until they are.**
 7. **Run the checks that need live credentials.** These cannot run in CI, and
    they are the ones that catch what fixtures cannot. From Super Admin → AI
    Integrations:
-   - **Test connection** on each configured provider, reading the
-     per-capability results rather than only the overall pass/fail.
+   - **Test** on each configured provider (Services), reading the result for
+     each kind of work under it rather than only the overall pass/fail.
    - **Verify model pins**. A stale photo or text version leaves its lane at the
      next model check (**Check versions now** runs one at once) unless
      auto-select is off; one for article writing, or an operator's override,

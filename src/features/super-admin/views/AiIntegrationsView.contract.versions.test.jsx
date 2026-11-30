@@ -1,6 +1,6 @@
 /**
- * Model versions: the table of versions each service uses, "Check versions
- * now", the auto-select switch and "Use built-in versions".
+ * Models: the versions each service with a key uses, "Check versions now",
+ * "Pick the newest version automatically" and "Use built-in versions".
  *
  * Part of the AiIntegrationsView contract suite. The fixtures, callable stubs,
  * spies and the security-proof context live in
@@ -10,7 +10,7 @@
  */
 
 import React from 'react';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('firebase/functions', async () => (await import('./AiIntegrationsView.contract.support')).firebaseFunctionsMock());
@@ -58,9 +58,9 @@ const ROWS = [
     },
 ];
 
-const versionsTable = () => screen.getByRole('table', { name: 'AI model versions' });
-const rowFor = (name) => within(versionsTable()).getByRole('rowheader', { name: new RegExp(name) }).closest('tr');
-const autoSelectSwitch = () => screen.getByRole('switch', { name: 'Choose versions automatically' });
+const modelsSection = () => screen.getByRole('heading', { name: 'Models', level: 3 }).closest('section');
+const rowFor = (name) => within(modelsSection()).getByRole('article', { name });
+const autoSelectSwitch = () => screen.getByRole('switch', { name: 'Pick the newest version automatically' });
 
 /** A callable that first answers "sign in again", then whatever `data` is. */
 const staleOnce = (data) => {
@@ -85,19 +85,34 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-describe('the table', () => {
+describe('the models', () => {
     it('shows each service\'s versions for photos and for text, with what the last check found', async () => {
         await renderView({ tab: 'Services' });
-        await waitFor(() => expect(within(versionsTable()).getByText('gemini-3.7-flash')).toBeTruthy());
+        await waitFor(() => expect(within(modelsSection()).getByText('gemini-3.7-flash')).toBeTruthy());
 
         const gemini = within(rowFor('Google Gemini'));
         expect(gemini.getByText('Working')).toBeTruthy();
         expect(gemini.getByText('Failing')).toBeTruthy();
-        expect(gemini.getByText(/— busy at the last check/)).toBeTruthy();
+        expect(gemini.getByText('Photos model')).toBeTruthy();
+        expect(gemini.getByText('Text model')).toBeTruthy();
+        // The first version answers; the next is its backup.
+        expect(gemini.getByText('gemini-3.6-flash').parentElement.textContent).toBe('Backup: gemini-3.6-flash — busy at the last check');
         expect(gemini.getByText(/— read the test licence wrong/)).toBeTruthy();
-        expect(gemini.getByText('Daily check')).toBeTruthy();
+        expect(gemini.getByText(/^Checked .+ \(daily check\)\.$/)).toBeTruthy();
         // A version that passed carries no note.
         expect(gemini.getByText('gemini-3.7-flash').textContent).toBe('gemini-3.7-flash');
+        // A service the check looks at with nothing to flag carries no badge of its own.
+        expect(gemini.queryByText('On')).toBeNull();
+    });
+
+    it('lists only the services with a key, and says when none has one', async () => {
+        await renderView({ tab: 'Services' });
+        await waitFor(() => expect(rowFor('Google Gemini')).toBeTruthy());
+
+        // Cerebras has no key in the services list, so it has nothing to check.
+        expect(within(modelsSection()).queryByRole('article', { name: 'Cerebras' })).toBeNull();
+        expect(within(modelsSection()).getAllByRole('article').map((card) => card.getAttribute('aria-labelledby') && card.querySelector('h4').textContent))
+            .toEqual(['Google Gemini', 'Groq', 'Mistral', 'SambaNova']);
     });
 
     it('says what the operator must do about the account, and why a service is not checked', async () => {
@@ -105,27 +120,25 @@ describe('the table', () => {
         await waitFor(() => expect(rowFor('Groq')).toBeTruthy());
 
         expect(within(rowFor('Groq')).getByText('Key refused')).toBeTruthy();
+        expect(within(rowFor('Groq')).getByText('Replace its key in the list above.')).toBeTruthy();
         expect(within(rowFor('Groq')).getByText('Not confirmed')).toBeTruthy();
-        expect(within(rowFor('Groq')).getByText('After a failure')).toBeTruthy();
+        expect(within(rowFor('Groq')).getByText(/\(after a failure\)\.$/)).toBeTruthy();
 
         const mistral = within(rowFor('Mistral'));
         expect(mistral.getByText('Off')).toBeTruthy();
         // A stale verdict on a service the check skips would read as current.
         expect(mistral.queryByText('Working')).toBeNull();
-        expect(mistral.getByText('Never')).toBeTruthy();
-
-        const cerebras = within(rowFor('Cerebras'));
-        expect(cerebras.getByText('Not set up')).toBeTruthy();
-        expect(cerebras.getByText('Does not read photos.')).toBeTruthy();
+        expect(mistral.getByText('Not checked yet.')).toBeTruthy();
 
         // A saved key this server cannot read needs a grant, not a new key.
         const sambanova = within(rowFor('SambaNova'));
-        expect(sambanova.getByText('Credential unreadable')).toBeTruthy();
+        expect(sambanova.getByText("Key can't be read")).toBeTruthy();
         expect(sambanova.getByText(/Run Check credential access on the More tab\./)).toBeTruthy();
         expect(sambanova.queryByText('Not set up')).toBeNull();
+        expect(sambanova.getByText("Doesn't read photos.")).toBeTruthy();
     });
 
-    it('offers a retry in the table when it could not load', async () => {
+    it('says it could not load, with Try again, and draws no switch it cannot know', async () => {
         let calls = 0;
         const load = vi.fn(async () => {
             calls += 1;
@@ -135,14 +148,27 @@ describe('the table', () => {
         stubCallables({ getAiModelVersions: load });
         await renderView({ tab: 'Services' });
 
-        // The failure is drawn under the header row, inside the table's own card.
-        const versionsCard = () => versionsTable().closest('.ds-data-table');
-        const retry = await within(versionsCard()).findByRole('button', { name: 'Retry' });
-        expect(within(versionsCard()).getByText('The model versions could not be loaded.')).toBeTruthy();
+        const retry = await within(modelsSection()).findByRole('button', { name: 'Try again' });
+        expect(within(modelsSection()).getByRole('alert').textContent).toContain('The model versions could not be loaded.');
+        // No switch drawn as "on" for a setting nobody has read.
+        expect(screen.queryByRole('switch', { name: 'Pick the newest version automatically' })).toBeNull();
         fireEvent.click(retry);
 
-        await waitFor(() => expect(within(versionsTable()).getByText('gemini-3.7-flash')).toBeTruthy());
+        await waitFor(() => expect(within(modelsSection()).getByText('gemini-3.7-flash')).toBeTruthy());
         expect(load).toHaveBeenCalledTimes(2);
+        expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('draws no switch while the models are on their way, never a guess', async () => {
+        let answer;
+        stubCallables({ getAiModelVersions: vi.fn(() => new Promise((resolve) => { answer = resolve; })) });
+        await renderView({ tab: 'Services' });
+
+        expect(within(modelsSection()).getByText('Loading the models.')).toBeTruthy();
+        expect(screen.queryByRole('switch', { name: 'Pick the newest version automatically' })).toBeNull();
+
+        await act(async () => { answer({ data: versionsFor(ROWS, { autoSelect: false }) }); });
+        await waitFor(() => expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('false'));
     });
 });
 
@@ -162,9 +188,9 @@ describe('Check versions now', () => {
 
         await waitFor(() => expect(within(rowFor('Google Gemini')).getByText('gemini-3.8-flash')).toBeTruthy());
         expect(callables.checkAiModelVersionsNow).toHaveBeenCalledTimes(1);
-        expect(within(rowFor('Google Gemini')).getByText('Check now')).toBeTruthy();
-        expect(showSuccess).toHaveBeenCalledWith('Checked 2 services. The table shows the versions in use now.');
-        // The provider rows and routing cards show the same lists, so they are read again.
+        expect(within(rowFor('Google Gemini')).getByText(/\(check now\)\.$/)).toBeTruthy();
+        expect(showSuccess).toHaveBeenCalledWith('Checked 2 services. The versions shown are the ones in use now.');
+        // The services list shows the same services, so it is read again.
         await waitFor(() => expect(callables.listAiProviders).toHaveBeenCalledTimes(2));
     });
 
@@ -230,7 +256,7 @@ describe('Check versions now', () => {
         fireEvent.change(await screen.findByLabelText(/password/i), { target: { value: 'correct-horse' } });
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /confirm|continue|verify/i }));
 
-        await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('Checked 1 service. The table shows the versions in use now.'));
+        await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('Checked 1 service. The versions shown are the ones in use now.'));
         expect(callables.checkAiModelVersionsNow).toHaveBeenCalledTimes(2);
     });
 
@@ -252,7 +278,7 @@ describe('Check versions now', () => {
     });
 });
 
-describe('the auto-select switch', () => {
+describe('"Pick the newest version automatically"', () => {
     it('shows the lists are kept, and what the check suggests, while it is off', async () => {
         const suggesting = ROWS.map((row) => (row.id === 'gemini'
             ? { ...row, lanes: [row.lanes[0], lane('text', ['gemini-3.5-flash-lite'], { suggested: ['gemini-3.8-flash'] })] }
@@ -281,9 +307,32 @@ describe('the auto-select switch', () => {
         fireEvent.change(await screen.findByLabelText(/password/i), { target: { value: 'correct-horse' } });
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /confirm|continue|verify/i }));
 
-        await waitFor(() => expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('false'));
+        await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('SafeHaul no longer changes versions by itself. Every list stays as it is now.'));
+        expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('false');
         expect(callables.setAiModelAutoSelect).toHaveBeenLastCalledWith({ enabled: false });
-        expect(showSuccess).toHaveBeenCalledWith('Auto-select is off. Every list stays as it is now.');
+        expect(screen.getByText(/^Off: every list stays exactly as it is\./)).toBeTruthy();
+    });
+
+    it('moves at once and goes back when the change is refused', async () => {
+        let refuse;
+        stubCallables({
+            getAiModelVersions: vi.fn().mockResolvedValue({ data: versionsFor(ROWS) }),
+            setAiModelAutoSelect: vi.fn(() => new Promise((_, reject) => {
+                refuse = () => reject(Object.assign(new Error('internal'), { code: 'functions/internal' }));
+            })),
+        });
+        await renderView({ tab: 'Services' });
+        await waitFor(() => expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('true'));
+
+        fireEvent.click(autoSelectSwitch());
+        expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('false');
+        // A second move waits for the first.
+        fireEvent.click(autoSelectSwitch());
+        expect(callables.setAiModelAutoSelect).toHaveBeenCalledTimes(1);
+
+        await act(async () => { refuse(); });
+        await waitFor(() => expect(autoSelectSwitch().getAttribute('aria-checked')).toBe('true'));
+        expect(showError).toHaveBeenCalledWith('That setting could not be changed.');
     });
 });
 
@@ -314,7 +363,7 @@ describe('Use built-in versions', () => {
         expect(callables.resetAiModelLists).toHaveBeenCalledWith({});
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(showSuccess).toHaveBeenCalledWith('Every service uses its built-in versions now.');
-        // The provider rows and routing cards show the same lists, so they are read again.
+        // The services list shows the same services, so it is read again.
         await waitFor(() => expect(callables.listAiProviders).toHaveBeenCalledTimes(2));
     });
 

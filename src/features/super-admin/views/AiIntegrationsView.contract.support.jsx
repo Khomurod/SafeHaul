@@ -4,16 +4,16 @@
  * The properties pinned here are the ones the page exists to provide, and each
  * is a real regression risk:
  *
- *  - every provider is listed, in the router's own fallback order;
- *  - credentials are masked as `********` and no plaintext exists in the
- *    initial DOM;
- *  - a reveal is one request for one credential, and revealing one never leaves
- *    another revealed;
- *  - a revealed value clears after 30 seconds, on a second press, when the tab
- *    is hidden, and on unmount;
+ *  - every service is listed, those with a key first, each group in the
+ *    router's own default order, with what it can do and whether it works;
+ *  - keys are masked as `********` and no plaintext exists in the initial DOM;
+ *  - Show is one request for one key, and showing one never leaves another
+ *    shown;
+ *  - a shown key clears after 30 seconds, on a second press, when the tab is
+ *    hidden, and on unmount;
  *  - nothing is written to localStorage, sessionStorage or a data attribute;
  *  - a stale session is answered with re-authentication and the action retried;
- *  - deletion needs the provider name typed back;
+ *  - deleting a key needs the service's name typed back;
  *  - a cancelled re-authentication never reports success.
  *
  * Every provider name here is a real vendor because the page's whole purpose is
@@ -39,7 +39,7 @@
    an HMR module; nothing here renders outside vitest. */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, vi } from 'vitest';
 
@@ -52,6 +52,7 @@ export const httpsCallable = vi.fn((_functions, name) => {
 export const showSuccess = vi.fn();
 export const showError = vi.fn();
 export const showInfo = vi.fn();
+export const showWarning = vi.fn();
 export const reauthenticateWithCredential = vi.fn();
 
 export function firebaseFunctionsMock() {
@@ -75,7 +76,7 @@ export function firebaseAuthMock() {
 
 export function feedbackMock() {
     return {
-        useToast: () => ({ showSuccess, showError, showInfo }),
+        useToast: () => ({ showSuccess, showError, showInfo, showWarning }),
     };
 }
 
@@ -371,8 +372,8 @@ function renderInRouter(ui) {
 /**
  * Renders the page, waits for the list to arrive (the Jobs tab, first, draws
  * the default order from it), then opens `tab` when one is named: "Services"
- * holds the provider table and the model versions, "Log" the transactions and
- * "More" the checks.
+ * holds the services list and their models, "Log" the transactions and "More"
+ * the checks.
  */
 async function renderView({ tab } = {}) {
     const { AiIntegrationsView } = await import('./AiIntegrationsView');
@@ -382,9 +383,26 @@ async function renderView({ tab } = {}) {
     return utils;
 }
 
-/** The eye control for one provider's credential field. */
-function revealButton(providerName, fieldLabel = 'API key') {
-    return screen.getByRole('button', { name: `Reveal ${providerName} ${fieldLabel}` });
+/** The Show control of one service's key. */
+function revealButton(serviceName) {
+    return screen.getByRole('button', { name: `Show ${serviceName} key` });
+}
+
+/** The services list on the Services tab. */
+function servicesTable() {
+    return screen.getByRole('table', { name: 'AI services' });
+}
+
+/** One service's row in the services list, found by its row header. */
+function serviceRow(serviceName) {
+    const escaped = serviceName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return within(servicesTable()).getByRole('rowheader', { name: new RegExp(`^${escaped}`) }).closest('tr');
+}
+
+/** Opens a service's "More" menu with a press and returns the menu. */
+function openMoreMenu(serviceName) {
+    fireEvent.click(screen.getByRole('button', { name: `More actions for ${serviceName}` }));
+    return screen.getByRole('menu', { name: `More actions for ${serviceName}` });
 }
 
 /** The original suite's `beforeEach` body, verbatim, for each suite to call. */
@@ -407,4 +425,7 @@ export {
     renderInRouter,
     renderView,
     revealButton,
+    servicesTable,
+    serviceRow,
+    openMoreMenu,
 };

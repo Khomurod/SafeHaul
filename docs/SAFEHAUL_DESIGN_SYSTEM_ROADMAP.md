@@ -385,7 +385,7 @@ instead.
 | **Notice as a named landmark** | Open (one consumer) | `StatusScreens` (ESIGN consent) is a `<section aria-labelledby>` region a reader can jump back to; `Notice` cannot be a landmark, and one caller is not enough to design a prop around |
 | **Toast promotion** | Open — a missing home, not a missing shape | `ToastProvider` (`src/shared/components/feedback/ToastProvider.jsx`) is the single owner and every consumer uses it, but it sits outside `design-system/` with no story, baseline or catalog entry. Promoting it is a move plus a catalog entry |
 | **Bottom app bar** | Not being built | `EditorMobileBar` (exception above); one consumer |
-| **Menu / overflow menu** | Not being built | `TemplateLibraryPanel.jsx` shows every template action as a visible button, which at that size is the better answer; `CampaignCard`'s card menu keeps `role="menuitem"` entries, which `Button` cannot be |
+| **Menu / overflow menu** | Not being built | `TemplateLibraryPanel.jsx` shows every template action as a visible button, which at that size is the better answer; `CampaignCard`'s card menu keeps `role="menuitem"` entries, which `Button` cannot be; AI Integrations → Services' row "More" (`AiServiceMenu.jsx`) is the WAI-ARIA menu button: `IconButton`, ghost `Button`s with `role="menuitem"`, on `document.body` |
 
 Closed gaps are listed with their families in §8.
 
@@ -495,7 +495,7 @@ read them.
 - No rule replaces the old hand-composed notice and avatar-disc checks: a
   tinted block or a hand-drawn initials disc passes lint.
 - `e2e/table-layout.spec.cjs` measures real records on each of its 17 screens
-  (on AI Integrations' Services tab, the model versions table only).
+  (on AI Integrations' Services tab, the services list).
   Tables no fixture renders are not measured at all (campaign results and
   report, the SMS line wallet and number matrix); some
   screens have no baseline at all, e.g. the campaign editor and the schema

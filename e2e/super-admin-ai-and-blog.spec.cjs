@@ -9,20 +9,21 @@
 // retry, keyboard operability, axe, and the absence of horizontal overflow at
 // four widths.
 //
-// AI Integrations' Jobs tab is seen with its list answered at the network edge
-// (`helpers/callables.cjs`: `AI_PROVIDERS`, with `routing.jobs`), so the jobs,
-// the default order and a job's own order are seen at real widths, by axe and
-// from the keyboard, and a job's order is saved as a person would save it;
-// the request is checked, not the server. So are the blog's image sources.
-// Everything else row-level (masking, one-at-a-time reveal, the 30-second
-// auto-hide, typed-confirmation delete, re-authentication, every editor rule,
-// blog deletion and focus restoration) is proven by the
+// AI Integrations' Jobs and Services tabs are seen with their lists answered at
+// the network edge (`helpers/callables.cjs`: `AI_PROVIDERS`, with
+// `routing.jobs`, and `AI_MODEL_VERSIONS`), so the jobs, the default order, a
+// job's own order, every service's row or card, its More menu and its Test are
+// seen at real widths, by axe and from the keyboard, and a change is sent as a
+// person would send it; the request is checked, not the server. So are the
+// blog's image sources. Everything else row-level (masking, one-at-a-time
+// Show, the 30-second auto-hide, typed-confirmation delete, re-authentication,
+// every editor rule, blog deletion and focus restoration) is proven by the
 // `AiIntegrationsView.contract.*` and `BlogPostsView.contract.*` suites, which
 // can supply rows deterministically.
 const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 const {
-  AI_JOB_ORDER_SAVED, AI_PROVIDERS, BLOG_IMAGE_SOURCES, serveCallables,
+  AI_JOB_ORDER_SAVED, AI_MODEL_VERSIONS, AI_PROVIDERS, AI_TEST_RESULT, BLOG_IMAGE_SOURCES, serveCallables,
 } = require('./helpers/callables.cjs');
 
 const SUPER_ADMIN_URL = '/super-admin?e2eAuth=super_admin';
@@ -69,13 +70,13 @@ test.describe('Super Admin AI Integrations', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   });
 
-  test('states how credentials are handled beside the keys', async ({ page }) => {
+  test('says how keys are protected, under the keys', async ({ page }) => {
     await openAi(page);
     await page.getByRole('tab', { name: 'Services' }).click();
-    await expect(page.getByRole('heading', { name: 'How credentials are handled' })).toBeVisible();
-    await expect(page.getByText(/masked by default and revealed one at a time/)).toBeVisible();
-    await expect(page.getByText(/clears after 30 seconds/)).toBeVisible();
-    await expect(page.getByText(/take effect without a deployment/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'How keys are protected' })).toBeVisible();
+    await expect(page.getByText(/Show reveals one key at a time, after a recent sign-in/)).toBeVisible();
+    await expect(page.getByText(/hides again after 30 seconds/)).toBeVisible();
+    await expect(page.getByText(/work without a deployment/)).toBeVisible();
   });
 
   test('opens on Jobs, under a title that says what the page is for', async ({ page }) => {
@@ -89,8 +90,8 @@ test.describe('Super Admin AI Integrations', () => {
   test('leaves the blog image sources to Blog Posts, and links there', async ({ page }) => {
     await openAi(page);
     await page.getByRole('tab', { name: 'Services' }).click();
-    // The section used to sit under this table.
-    await expect(page.getByRole('table', { name: 'AI provider configuration' })).toBeVisible();
+    // The section used to sit under the services.
+    await expect(page.getByRole('table', { name: 'AI services' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Research & Media' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Image sources' })).toHaveCount(0);
 
@@ -311,6 +312,172 @@ test.describe('Super Admin AI Integrations: the Jobs tab', () => {
     const results = await new AxeBuilder({ page }).analyze();
     const blocking = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
     expect(blocking.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
+  });
+});
+
+test.describe('Super Admin AI Integrations: the Services tab', () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  async function openServices(page, extra = {}) {
+    await serveCallables(page, { listAiProviders: AI_PROVIDERS, getAiModelVersions: AI_MODEL_VERSIONS, ...extra });
+    await openAi(page);
+    await page.getByRole('tab', { name: 'Services' }).click();
+    await expect(page.getByRole('table', { name: 'AI services' }).getByText('Cloudflare Workers AI'))
+      .toBeVisible({ timeout: 30_000 });
+  }
+
+  /** One service's row, or its card on a phone. */
+  const serviceRow = (page, name) => page.getByRole('table', { name: 'AI services' }).getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name: new RegExp(`^${name}`) }) });
+
+  test('lists every service with what it can do, whether it works, and its controls @mobile', async ({ page }) => {
+    await openServices(page);
+    const phone = page.viewportSize().width < 768;
+    await expect(page.getByRole('table', { name: 'AI services' }).getByRole('rowheader')).toHaveCount(9);
+
+    const claude = serviceRow(page, 'Anthropic Claude');
+    await expect(claude.getByText('Working', { exact: true })).toBeVisible();
+    await expect(claude.getByText('********', { exact: true })).toBeVisible();
+    await expect(claude.getByRole('switch', { name: 'Use Anthropic Claude' })).toHaveAttribute('aria-checked', 'true');
+    // Every control is a real target: 44px on a phone, 36px in a desktop row.
+    for (const name of ['Show Anthropic Claude key', 'Test Anthropic Claude', 'Replace key for Anthropic Claude', 'More actions for Anthropic Claude']) {
+      const box = await claude.getByRole('button', { name }).boundingBox();
+      expect(Math.round(box.height), name).toBeGreaterThanOrEqual(phone ? 44 : 36);
+    }
+
+    await expect(serviceRow(page, 'Google Gemini').getByText(/^Resting until/)).toBeVisible();
+    await expect(serviceRow(page, 'Groq').getByText('Photos failed the last 3 tries. Text works.')).toBeVisible();
+    await expect(serviceRow(page, 'OpenRouter').getByText("Key can't be read")).toBeVisible();
+    // A stored failed test, under its service: a row of its own in a table, a line of the card on a phone.
+    await expect(page.getByRole('table', { name: 'AI services' })
+      .getByText(/^Last test, .*: short text passed; SafeHaul's answer format failed \(HTTP 400 · invalid_request_error\)\.$/))
+      .toBeVisible();
+
+    // A service without a key is calm, and has one thing to do.
+    const cerebras = serviceRow(page, 'Cerebras');
+    await expect(cerebras.getByText('Not set up')).toBeVisible();
+    await expect(cerebras.getByRole('switch')).toHaveCount(0);
+    await expect(cerebras.getByRole('button')).toHaveText(['Add key for Cerebras']);
+    // One no job can use says why, and offers nothing.
+    const cloudflare = serviceRow(page, 'Cloudflare Workers AI');
+    await expect(cloudflare.getByText("Can't do SafeHaul's work")).toBeVisible();
+    await expect(cloudflare.getByText("It can't read photos or long texts.")).toBeVisible();
+    await expect(cloudflare.getByRole('button')).toHaveCount(0);
+
+    // The models of the five services with a key, under one switch that is on.
+    const models = page.getByRole('region', { name: 'Models' });
+    await expect(models.getByRole('article')).toHaveCount(5);
+    await expect(models.getByRole('switch', { name: 'Pick the newest version automatically' }))
+      .toHaveAttribute('aria-checked', 'true');
+    await expectNoHorizontalOverflow(page, 'AI Services');
+  });
+
+  test('opens a service\'s More menu from the keyboard and gives the focus back @mobile', async ({ page }) => {
+    await openServices(page);
+    const more = page.getByRole('button', { name: 'More actions for OpenRouter' });
+    await more.focus();
+    await page.keyboard.press('Enter');
+
+    const menu = page.getByRole('menu', { name: 'More actions for OpenRouter' });
+    await expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    const remove = menu.getByRole('menuitem', { name: 'Delete key' });
+    await expect(remove).toBeFocused();
+    const box = await remove.boundingBox();
+    expect(Math.round(box.height)).toBeGreaterThanOrEqual(page.viewportSize().width < 768 ? 44 : 36);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    // Delete key asks first, and the question gives the focus back to More.
+    await page.keyboard.press('ArrowUp');
+    await expect(remove).toBeFocused();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Delete the OpenRouter key?' });
+    await expect(dialog.getByRole('button', { name: 'Keep key' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
+  test('leaves a More menu with Tab, on to what follows its trigger', async ({ page }) => {
+    await openServices(page);
+    await page.getByRole('button', { name: 'More actions for OpenRouter' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add key for Cerebras' })).toBeFocused();
+  });
+
+  test('tests a service and says what each kind of work did @mobile', async ({ page }) => {
+    await openServices(page, { testAiProvider: AI_TEST_RESULT });
+
+    const sent = page.waitForRequest('**/testAiProvider');
+    await page.getByRole('button', { name: 'Test Anthropic Claude' }).click();
+
+    expect((await sent).postDataJSON().data).toEqual({ providerId: 'anthropic' });
+    await expect(page.getByText(new RegExp(
+      "^Tested at \\d{1,2}:\\d{2} (AM|PM): short text passed; SafeHaul's answer format passed; one photo passed; "
+      + 'several photos not checked, the service was busy\\.$',
+    ))).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'AI Services after a test');
+  });
+
+  test('turns a service off with its switch @mobile', async ({ page }) => {
+    await openServices(page, { setAiProviderEnabled: { providerId: 'groq', enabled: false } });
+
+    const sent = page.waitForRequest('**/setAiProviderEnabled');
+    await page.getByRole('switch', { name: 'Use Groq' }).click();
+
+    expect((await sent).postDataJSON().data).toEqual({ providerId: 'groq', enabled: false });
+  });
+
+  test('changes a service\'s settings from its More menu', async ({ page }) => {
+    await openServices(page, { updateAiProviderConfig: { providerId: 'openrouter', settings: {} } });
+    await page.getByRole('button', { name: 'More actions for OpenRouter' }).click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'OpenRouter settings' });
+    const textModel = dialog.getByLabel('Text model override');
+    await expect(textModel).toBeFocused();
+    await textModel.fill('meta-llama/llama-3.3-70b-instruct');
+    const sent = page.waitForRequest('**/updateAiProviderConfig');
+    await dialog.getByRole('button', { name: 'Save settings' }).click();
+
+    expect((await sent).postDataJSON().data).toEqual({
+      providerId: 'openrouter', settings: { textModel: 'meta-llama/llama-3.3-70b-instruct' },
+    });
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'More actions for OpenRouter' })).toBeFocused();
+  });
+
+  for (const { width, height, label } of WIDTHS) {
+    test(`shows the services, a menu and a dialog without horizontal overflow at ${label}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openServices(page);
+      await expectNoHorizontalOverflow(page, `AI Services @ ${label}`);
+      await page.getByRole('button', { name: 'More actions for OpenRouter' }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+      await expectNoHorizontalOverflow(page, `AI Services menu @ ${label}`);
+      await page.getByRole('menuitem', { name: 'Settings' }).click();
+      await expect(page.getByRole('dialog', { name: 'OpenRouter settings' })).toBeVisible();
+      await expectNoHorizontalOverflow(page, `AI Services settings @ ${label}`);
+    });
+  }
+
+  test('@a11y the services, with a menu open, have no serious or critical axe violations', async ({ page }) => {
+    await openServices(page);
+    const blocking = async () => (await new AxeBuilder({ page }).analyze()).violations
+      .filter((violation) => ['serious', 'critical'].includes(violation.impact))
+      .map((violation) => `${violation.id}: ${violation.help}`);
+    expect(await blocking()).toEqual([]);
+
+    await page.getByRole('button', { name: 'More actions for OpenRouter' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    expect(await blocking()).toEqual([]);
   });
 });
 

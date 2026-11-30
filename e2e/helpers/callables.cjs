@@ -182,9 +182,12 @@ const AI_TELEMETRY = Object.freeze({
 /**
  * Nine AI services as `listAiProviders` returns them, with the routing beside
  * them (`functions/ai/callables/list.js`): Anthropic Claude, Groq and Mistral
- * working, Google Gemini resting, OpenRouter's key unreadable, four without a
- * key; the default order puts Claude first; the licence photo and the blog have
- * their own orders. Made up; no key is ever sent, only `********`.
+ * working (Groq's photos failing its last three tries, Mistral's last test
+ * refused), Google Gemini resting, OpenRouter's key unreadable, four without a
+ * key, Cloudflare unable to do any job; the default order puts Claude first;
+ * the licence photo and the blog have their own orders. The services with
+ * settings have them, as the registry declares. Made up; no key is ever sent,
+ * only `********`.
  */
 const PHOTOS = ['text', 'structured_json', 'vision', 'multi_image', 'long_context'];
 const LONG_TEXT = ['text', 'structured_json', 'long_context'];
@@ -214,20 +217,53 @@ const noKey = (field) => ({
   configured: false, missingCredentials: ['apiKey'], credentialSource: null, health: 'unconfigured',
   credentialFields: [{ ...field, configured: false }],
 });
+const setting = (name, label, description, placeholder, value = '') => ({
+  name, label, description, required: false, placeholder, value,
+});
+const MODEL_SETTINGS = [
+  setting('textModel', 'Text model override', 'Model slug used for text tasks.', 'e.g. meta-llama/llama-3.3-70b-instruct'),
+  setting('visionModel', 'Vision model override', 'Model slug used for image tasks.', 'e.g. meta-llama/llama-4-scout'),
+];
 const AI_SERVICES = [
-  aiService('anthropic', 'Anthropic Claude', PHOTOS),
+  aiService('anthropic', 'Anthropic Claude', PHOTOS, { lastSuccessAt: '2026-11-30T16:40:00.000Z' }),
   aiService('gemini', 'Google Gemini', PHOTOS, {
     health: 'quota', cooldown: { active: true, until: Date.parse('2026-11-30T16:52:00Z'), reason: 'quota' },
   }),
-  aiService('groq', 'Groq', PHOTOS),
-  aiService('mistral', 'Mistral', PHOTOS),
+  aiService('groq', 'Groq', PHOTOS, {
+    health: 'degraded', laneHealth: { text: 'healthy', vision: 'degraded' }, laneFailures: { text: 0, vision: 3 },
+    consecutiveFailures: 3,
+  }),
+  aiService('mistral', 'Mistral', PHOTOS, {
+    lastTest: {
+      at: '2026-11-30T15:10:00.000Z', success: false, category: 'provider_request_rejected',
+      capabilities: [
+        { id: 'text', label: 'Basic text', status: 'passed', message: 'Passed.' },
+        {
+          id: 'structured_json', label: 'Structured JSON', status: 'failed', category: 'provider_request_rejected',
+          httpStatus: 400, vendorCode: 'invalid_request_error', message: 'The AI service rejected the request SafeHaul sent.',
+        },
+      ],
+    },
+  }),
   aiService('openrouter', 'OpenRouter', PHOTOS, {
     configured: false, credentialAccess: 'unreadable', unreadableCredentials: ['apiKey'], health: 'credential_error',
+    configFields: MODEL_SETTINGS,
+    // A key this runtime cannot read is not one it holds: the server lists it unconfigured.
+    credentialFields: [{
+      name: 'apiKey', label: 'API key', description: 'OpenRouter key.', required: true, configured: false,
+      maskedValue: '********',
+    }],
   }),
-  aiService('cloudflare', 'Cloudflare Workers AI', ['text', 'structured_json']),
+  aiService('cloudflare', 'Cloudflare Workers AI', ['text', 'structured_json'], {
+    configFields: [setting('accountId', 'Account ID', 'Cloudflare account ID that owns the Workers AI binding.',
+      '32-character hexadecimal account id')],
+    missingConfig: ['accountId'],
+  }),
   aiService('cerebras', 'Cerebras', LONG_TEXT),
   aiService('sambanova', 'SambaNova', LONG_TEXT),
-  aiService('huggingface', 'Hugging Face', ['text', 'structured_json', 'vision', 'long_context']),
+  aiService('huggingface', 'Hugging Face', ['text', 'structured_json', 'vision', 'long_context'], {
+    configFields: MODEL_SETTINGS,
+  }),
 ].map((row, index) => ({
   ...row,
   ...(['cloudflare', 'cerebras', 'sambanova', 'huggingface'].includes(row.id) ? noKey(row.credentialFields[0]) : {}),
@@ -287,6 +323,79 @@ const AI_PROVIDERS = Object.freeze({
   generatedAt: '2026-11-30T16:41:00.000Z',
 });
 
+/**
+ * The models of AI_PROVIDERS' services as `getAiModelVersions` returns them
+ * (`functions/ai/callables/versions.js`): the services with a key checked this
+ * morning, one with a text version that read the test licence wrong, and one
+ * whose key cannot be read; the rest not set up. Made up.
+ */
+const versionLane = (id, models, extra = {}) => ({
+  id, status: 'ok', suggested: null,
+  models: models.map((model) => (typeof model === 'string' ? { id: model, result: 'passed' } : model)),
+  ...extra,
+});
+const checkedRow = (id, displayName, lanes, extra = {}) => ({
+  id, displayName, state: 'ready', account: null, checkedAt: '2026-11-30T09:25:00.000Z', reason: 'daily', lanes, ...extra,
+});
+const uncheckedRow = (id, displayName, state, lanes) => ({
+  id, displayName, state, account: null, checkedAt: null, reason: null, lanes,
+});
+const AI_MODEL_VERSIONS = Object.freeze({
+  autoSelect: true,
+  running: false,
+  lastRunAt: '2026-11-30T09:25:00.000Z',
+  generatedAt: '2026-11-30T16:41:00.000Z',
+  providers: [
+    checkedRow('anthropic', 'Anthropic Claude', [
+      versionLane('vision', ['claude-sonnet-5-5', 'claude-haiku-5-5']),
+      versionLane('text', ['claude-sonnet-5-5', 'claude-haiku-5-5']),
+    ], { reason: 'first' }),
+    checkedRow('gemini', 'Google Gemini', [
+      versionLane('vision', ['gemini-3.7-flash', { id: 'gemini-3.6-flash', result: 'busy' }]),
+      versionLane('text', [{ id: 'gemini-3.5-flash-lite', result: 'misread' }], { status: 'failing' }),
+    ]),
+    checkedRow('groq', 'Groq', [
+      versionLane('vision', ['qwen/qwen3.8-27b'], { status: 'unknown' }),
+      versionLane('text', ['openai/gpt-oss-20b', 'openai/gpt-oss-120b']),
+    ], { reason: 'failing' }),
+    checkedRow('mistral', 'Mistral', [
+      versionLane('vision', ['ministral-14b-2512', 'ministral-8b-2512']),
+      versionLane('text', ['ministral-14b-2512', 'ministral-8b-2512', 'mistral-medium-latest']),
+    ]),
+    uncheckedRow('openrouter', 'OpenRouter', 'key_unreadable', [
+      versionLane('vision', ['meta-llama/llama-4-scout'], { status: null }),
+      versionLane('text', ['meta-llama/llama-3.3-70b-instruct'], { status: null }),
+    ]),
+    uncheckedRow('cloudflare', 'Cloudflare Workers AI', 'not_set_up', [
+      versionLane('text', ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'], { status: null }),
+    ]),
+    uncheckedRow('cerebras', 'Cerebras', 'not_set_up', [versionLane('text', ['gpt-oss-120b'], { status: null })]),
+    uncheckedRow('sambanova', 'SambaNova', 'not_set_up', [versionLane('text', ['Meta-Llama-3.3-70B-Instruct'], { status: null })]),
+    uncheckedRow('huggingface', 'Hugging Face', 'not_set_up', [
+      versionLane('vision', ['meta-llama/Llama-4-Scout-17B-16E-Instruct'], { status: null }),
+      versionLane('text', ['openai/gpt-oss-120b:fastest'], { status: null }),
+    ]),
+  ],
+});
+
+/**
+ * What `testAiProvider` answers for a service whose every kind of work passes,
+ * but for the several-photos read, which the vendor throttled. Made up.
+ */
+const AI_TEST_RESULT = Object.freeze({
+  providerId: 'anthropic', success: false, model: 'claude-sonnet-5-5', latencyMs: 4200,
+  message: 'Not verified: Multi-image vision. The vendor throttled the check rather than refusing the capability.',
+  capabilities: [
+    { id: 'text', label: 'Basic text', status: 'passed', message: 'Passed.' },
+    { id: 'structured_json', label: 'Structured JSON', status: 'passed', message: 'Passed.' },
+    { id: 'vision_single', label: 'Single-image vision', status: 'passed', message: 'Passed.' },
+    {
+      id: 'vision_multi', label: 'Multi-image vision', status: 'rate_limited', category: 'rate_limited',
+      httpStatus: 429, message: 'The vendor throttled this check, so the capability was not tested.',
+    },
+  ],
+});
+
 /** What `setAiJobProviderOrder` answers once a job's order is saved. */
 const AI_JOB_ORDER_SAVED = Object.freeze({
   jobId: 'reports', ownOrder: ['mistral', 'anthropic'], effectiveOrder: ['mistral', 'anthropic'], saved: true,
@@ -341,6 +450,6 @@ const ENVIRONMENT_INVENTORY = Object.freeze({
 });
 
 module.exports = {
-  AI_JOB_ORDER_SAVED, AI_PROVIDERS, AI_TELEMETRY, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY,
+  AI_JOB_ORDER_SAVED, AI_MODEL_VERSIONS, AI_PROVIDERS, AI_TELEMETRY, AI_TEST_RESULT, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY,
   SMS_OPT_OUTS, TEAM_ROSTER, WEBSITE_LEADS, serveCallables,
 };

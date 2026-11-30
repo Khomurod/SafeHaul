@@ -1,21 +1,21 @@
 /**
- * How AI keys are handled, stated where the keys are: on the Services tab,
- * above the service table. Its words are unchanged from the overview it came
- * from, whose four counters the Jobs tab replaced.
+ * How AI keys are protected, stated where the keys are: at the foot of the
+ * Services tab, under the models. The More tab takes it in a later change.
  */
 
-import React from 'react';
+import React, { useId } from 'react';
 import { Card } from '@/design-system/components';
 
 export function AiKeyHandlingCard() {
+    const headingId = useId();
     return (
-        <Card padding="sm">
-            <h3 className="text-ds-sm font-semibold text-ds-content">How credentials are handled</h3>
+        <Card padding="sm" aria-labelledby={headingId}>
+            <h3 id={headingId} className="text-ds-sm font-semibold text-ds-content">How keys are protected</h3>
             <ul className="mt-1 list-disc pl-ds-4 text-ds-sm text-ds-content-secondary">
-                <li>Values are masked by default and revealed one at a time.</li>
-                <li>Revealing or changing one needs a recent sign-in and is audited without the value.</li>
-                <li>A revealed value clears after 30 seconds, when the tab is hidden, or on leaving.</li>
-                <li>Credentials live in Google Secret Manager and take effect without a deployment.</li>
+                <li>Keys are kept in Google Secret Manager, never in the database, and work without a deployment.</li>
+                <li>They are shown masked. Show reveals one key at a time, after a recent sign-in.</li>
+                <li>A shown key hides again after 30 seconds, when you switch browser tabs, or when you leave the page.</li>
+                <li>Showing or changing a key is recorded, without the key.</li>
             </ul>
         </Card>
     );

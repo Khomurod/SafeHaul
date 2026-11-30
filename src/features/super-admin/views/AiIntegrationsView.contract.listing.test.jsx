@@ -1,5 +1,7 @@
 /**
- * Listing: every provider on the Services tab, the blog's image sources gone to Blog Posts, and the page's heading structure.
+ * The services list: every service in its place, what it can do, its status in
+ * the screen's words, what can be done to it, its loading and failed states,
+ * the blog's image sources gone to Blog Posts, and the page's heading structure.
  *
  * Part of the AiIntegrationsView contract suite, split from the original
  * single file by subject. The fixtures, callable stubs, spies and the
@@ -10,7 +12,7 @@
  */
 
 import React from 'react';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('firebase/functions', async () => (await import('./AiIntegrationsView.contract.support')).firebaseFunctionsMock());
@@ -20,12 +22,16 @@ vi.mock('@shared/components/feedback', async () => (await import('./AiIntegratio
 
 import { AiIntegrationsView } from './AiIntegrationsView';
 import {
+    callables,
     PROVIDERS,
     httpsCallable,
+    routingFor,
     stubCallables,
     renderInRouter,
     renderView,
     resetHarness,
+    servicesTable,
+    serviceRow,
 } from './AiIntegrationsView.contract.support';
 
 beforeEach(() => {
@@ -36,48 +42,126 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-describe('provider listing', () => {
-    it('lists every supported provider', async () => {
+const rowNames = () => within(servicesTable()).getAllByRole('rowheader')
+    .map((cell) => PROVIDERS.find((row) => cell.textContent.startsWith(row.displayName)).displayName);
+
+describe('the services list', () => {
+    it('lists every service: those with a key first, then those without, each in the default order', async () => {
         await renderView({ tab: 'Services' });
-        for (const row of PROVIDERS) {
-            expect(screen.getAllByText(row.displayName).length).toBeGreaterThan(0);
-        }
+
+        // Cerebras has no key, so it follows the services that have one.
+        expect(rowNames()).toEqual([
+            'Groq', 'Google Gemini', 'Cloudflare Workers AI', 'Mistral', 'SambaNova', 'OpenRouter', 'Hugging Face', 'Cerebras',
+        ]);
     });
 
-    it('shows each provider its position in the fallback order', async () => {
+    it('follows the default order the server sends, not the registry\'s', async () => {
+        const reordered = [...PROVIDERS].reverse();
+        stubCallables({
+            listAiProviders: vi.fn().mockResolvedValue({
+                data: { providers: reordered, routing: routingFor(reordered), telemetry: [], generatedAt: '2026-08-02T12:00:00Z' },
+            }),
+        });
         await renderView({ tab: 'Services' });
-        expect(screen.getByText('Fallback position 1')).toBeTruthy();
-        expect(screen.getByText('Fallback position 8')).toBeTruthy();
+
+        expect(rowNames()).toEqual([
+            'Hugging Face', 'OpenRouter', 'SambaNova', 'Mistral', 'Cloudflare Workers AI', 'Google Gemini', 'Groq', 'Cerebras',
+        ]);
     });
 
-    it('renders providers in registry priority order, not alphabetically', async () => {
+    it('says what each service can do, from the jobs it can do', async () => {
         await renderView({ tab: 'Services' });
-        const rendered = screen.getAllByText(/^Fallback position \d$/)
-            .map((node) => Number(node.textContent.replace(/\D/g, '')));
-        expect(rendered).toEqual([...rendered].sort((a, b) => a - b));
+
+        const chips = (name) => within(serviceRow(name)).queryAllByText(/^(Photos|Text)$/).map((node) => node.textContent);
+        expect(chips('Groq')).toEqual(['Photos', 'Text']);
+        // It reads no photos, so only the text job can use it.
+        expect(chips('Cerebras')).toEqual(['Text']);
+        // No job can use it at all.
+        expect(chips('Cloudflare Workers AI')).toEqual([]);
+        expect(within(servicesTable()).getAllByRole('rowheader')[0].textContent).toBe('GroqCan do:PhotosText');
     });
 
-    it('distinguishes configured, unconfigured, disabled and cooldown states in text', async () => {
+    it('gives every service one badge and one plain line in the screen\'s words', async () => {
         await renderView({ tab: 'Services' });
-        // Several fixture providers are healthy, so these are "at least one".
-        expect(screen.getAllByText('Healthy').length).toBeGreaterThan(0);
-        expect(screen.getAllByText('Not configured').length).toBeGreaterThan(0);
-        expect(screen.getAllByText('Disabled').length).toBeGreaterThan(0);
-        expect(screen.getAllByText('Quota cooldown').length).toBeGreaterThan(0);
+
+        const status = (name) => {
+            const cells = within(serviceRow(name)).getAllByRole('cell');
+            return cells[0].textContent;
+        };
+        expect(status('Groq')).toBe('WorkingNot used yet.');
+        expect(status('SambaNova')).toBe('OffTurned off. Jobs skip it.');
+        expect(status('OpenRouter')).toMatch(/^Resting until \d{1,2}:\d{2} (AM|PM)It reached its usage limit\. Jobs skip it until then\.$/);
+        expect(status('Cerebras')).toBe('Not set upAdd a key to use it.');
+        expect(status('Cloudflare Workers AI')).toBe("Can't do SafeHaul's workIt can't read photos or long texts.");
     });
 
-    it('names the missing credential rather than just saying unconfigured', async () => {
+    it('keeps a service without a key calm: no warning, no switch, one Add key', async () => {
         await renderView({ tab: 'Services' });
-        expect(screen.getByText(/Needs API key/)).toBeTruthy();
+        const cerebras = within(serviceRow('Cerebras'));
+
+        expect(cerebras.getByText('Not set up').getAttribute('data-tone')).toBe('neutral');
+        expect(cerebras.queryByRole('switch')).toBeNull();
+        expect(cerebras.getAllByRole('button').map((button) => button.textContent)).toEqual(['Add key for Cerebras']);
     });
 
-    it('lists the capabilities each provider supports', async () => {
+    it('offers every service with a key its switch, Test, Replace key and More', async () => {
         await renderView({ tab: 'Services' });
-        expect(screen.getAllByText('Text generation').length).toBeGreaterThan(0);
-        expect(screen.getAllByText('Structured JSON output').length).toBeGreaterThan(0);
+        const groq = within(serviceRow('Groq'));
+
+        expect(groq.getByRole('switch', { name: 'Use Groq' }).getAttribute('aria-checked')).toBe('true');
+        expect(groq.getAllByRole('button').map((button) => button.textContent || button.getAttribute('aria-label'))).toEqual([
+            'Show Groq key', 'Test Groq', 'Replace key for Groq', 'More actions for Groq',
+        ]);
+        // The service that is off says so on its switch too.
+        expect(within(serviceRow('SambaNova')).getByRole('switch', { name: 'Use SambaNova' }).getAttribute('aria-checked')).toBe('false');
     });
 
-    it('surfaces a load failure with a retry rather than an empty table', async () => {
+    it('offers nothing to do to a service no job can use and that has no key', async () => {
+        const keyless = PROVIDERS.map((row) => (row.id === 'cloudflare'
+            ? { ...row, configured: false, credentialFields: row.credentialFields.map((field) => ({ ...field, configured: false })) }
+            : row));
+        stubCallables({
+            listAiProviders: vi.fn().mockResolvedValue({
+                data: { providers: keyless, routing: routingFor(keyless), telemetry: [], generatedAt: '2026-08-02T12:00:00Z' },
+            }),
+        });
+        await renderView({ tab: 'Services' });
+
+        // Last, under the services that only lack a key.
+        expect(rowNames().slice(-2)).toEqual(['Cerebras', 'Cloudflare Workers AI']);
+        const cloudflare = within(serviceRow('Cloudflare Workers AI'));
+        expect(cloudflare.queryAllByRole('button')).toEqual([]);
+        expect(cloudflare.queryByRole('switch')).toBeNull();
+        expect(cloudflare.getByText('No key')).toBeTruthy();
+    });
+
+    it('reads the list once when the page opens, and never again on its own', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        await renderView({ tab: 'Services' });
+
+        await act(async () => { vi.advanceTimersByTime(10 * 60 * 1000); });
+
+        expect(callables.listAiProviders).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('the list\'s loading and failed states', () => {
+    it('shows its rows in grey until the list arrives, never "no services"', async () => {
+        let answer;
+        callables.listAiProviders = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
+        renderInRouter(<AiIntegrationsView />);
+        fireEvent.click(screen.getByRole('tab', { name: 'Services' }));
+
+        expect(screen.getByText('Loading the AI services')).toBeTruthy();
+        expect(screen.queryByText('No AI services are listed.')).toBeNull();
+
+        await act(async () => {
+            answer({ data: { providers: PROVIDERS, routing: routingFor(PROVIDERS), telemetry: [], generatedAt: '2026-08-02T12:00:00Z' } });
+        });
+        await waitFor(() => expect(serviceRow('Groq')).toBeTruthy());
+    });
+
+    it('surfaces a load failure with a retry rather than an empty list', async () => {
         stubCallables({
             listAiProviders: vi.fn().mockRejectedValue({ code: 'functions/internal' }),
         });
@@ -87,13 +171,31 @@ describe('provider listing', () => {
         fireEvent.click(screen.getByRole('tab', { name: 'Services' }));
 
         // The table's own failure, with its own Retry, under the header row.
-        const card = screen.getByRole('table', { name: 'AI provider configuration' }).closest('.ds-data-table');
+        const card = servicesTable().closest('.ds-data-table');
         expect(within(card).getByRole('alert').textContent).toMatch(/could not be loaded/i);
         expect(within(card).getByRole('button', { name: 'Retry' })).toBeTruthy();
-        expect(screen.queryByText('No AI providers are registered.')).toBeNull();
+        expect(screen.queryByText('No AI services are listed.')).toBeNull();
+    });
+
+    it('keeps the rows, and the focus, when the list is read again after a change', async () => {
+        let answerAgain;
+        await renderView({ tab: 'Services' });
+        callables.listAiProviders = vi.fn(() => new Promise((resolve) => { answerAgain = resolve; }));
+        const use = screen.getByRole('switch', { name: 'Use Groq' });
+        use.focus();
+
+        fireEvent.click(use);
+        await waitFor(() => expect(callables.listAiProviders).toHaveBeenCalledTimes(1));
+
+        // Reading again draws no grey rows over the list: the switch stays.
+        expect(screen.queryByText('Loading the AI services')).toBeNull();
+        expect(document.activeElement).toBe(use);
+        await act(async () => {
+            answerAgain({ data: { providers: PROVIDERS, routing: routingFor(PROVIDERS), telemetry: [], generatedAt: '2026-08-02T12:00:00Z' } });
+        });
+        expect(document.activeElement).toBe(screen.getByRole('switch', { name: 'Use Groq' }));
     });
 });
-
 
 describe('the blog image sources', () => {
     // They are not AI providers: their keys are on Blog Posts
@@ -108,7 +210,6 @@ describe('the blog image sources', () => {
     });
 });
 
-
 describe('page structure', () => {
     it('starts at h2, because the Super Admin masthead owns the single h1', async () => {
         await renderView();
@@ -117,22 +218,28 @@ describe('page structure', () => {
         expect(screen.getByRole('heading', { level: 2, name: 'AI Integrations' })).toBeTruthy();
     });
 
-    it('explains the credential-handling guarantees beside the keys', async () => {
+    it('names the Services tab\'s three parts under the page\'s heading', async () => {
         await renderView({ tab: 'Services' });
 
-        expect(screen.getByText(/masked by default and revealed one at a time/i)).toBeTruthy();
-        expect(screen.getByText(/clears after 30 seconds/i)).toBeTruthy();
-        expect(screen.getByText(/take effect without a deployment/i)).toBeTruthy();
+        expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
+            .toEqual(['AI services', 'Models', 'How keys are protected']);
     });
 
-    it('gives every reveal control a name that identifies its provider and field', async () => {
+    it('says how keys are protected, under the keys', async () => {
         await renderView({ tab: 'Services' });
 
-        // A page of identical "Reveal" buttons is unusable with a screen reader.
-        const names = screen.getAllByRole('button', { name: /^Reveal / })
-            .map((button) => button.getAttribute('aria-label'));
-        expect(new Set(names).size).toBe(names.length);
-        expect(names).toContain('Reveal Groq API key');
-        expect(names).toContain('Reveal Cloudflare Workers AI API token');
+        const card = screen.getByRole('heading', { name: 'How keys are protected' }).closest('section');
+        expect(within(card).getByText(/kept in Google Secret Manager, never in the database, and work without a deployment/)).toBeTruthy();
+        expect(within(card).getByText(/Show reveals one key at a time, after a recent sign-in/)).toBeTruthy();
+        expect(within(card).getByText(/hides again after 30 seconds/)).toBeTruthy();
+        expect(within(card).getByText(/Showing or changing a key is recorded, without the key/)).toBeTruthy();
+    });
+
+    it('never says provider or credential where a person reads the list', async () => {
+        await renderView({ tab: 'Services' });
+
+        const words = servicesTable().closest('section').textContent;
+        expect(words).not.toMatch(/provider/i);
+        expect(words).not.toMatch(/credential(?! access)/i);
     });
 });

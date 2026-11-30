@@ -28,7 +28,7 @@ export { isReauthCancelled } from './environmentVault';
  */
 export function describeAiError(error, fallback = 'That operation could not be completed.') {
     return callableErrorText(error, fallback, {
-        'not-found': 'That provider or credential field is not recognised.',
+        'not-found': 'That service or key is not recognised.',
     });
 }
 

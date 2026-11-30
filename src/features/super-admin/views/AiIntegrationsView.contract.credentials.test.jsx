@@ -1,5 +1,6 @@
 /**
- * Credentials: masking and reveal, the unreadable-vs-missing distinction, and the credential access check.
+ * Keys: masking and Show, a key that cannot be read against one that is not
+ * there, and the credential access check on More.
  *
  * Part of the AiIntegrationsView contract suite, split from the original
  * single file by subject. The fixtures, callable stubs, spies and the
@@ -10,7 +11,7 @@
  */
 
 import React from 'react';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('firebase/functions', async () => (await import('./AiIntegrationsView.contract.support')).firebaseFunctionsMock());
@@ -27,6 +28,7 @@ import {
     renderView,
     revealButton,
     resetHarness,
+    serviceRow,
 } from './AiIntegrationsView.contract.support';
 
 beforeEach(() => {
@@ -37,8 +39,8 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-describe('credential masking and reveal', () => {
-    it('masks every credential and puts no plaintext in the initial DOM', async () => {
+describe('masking and Show', () => {
+    it('masks every key and puts no plaintext in the initial DOM', async () => {
         const { container } = await renderView({ tab: 'Services' });
 
         expect(screen.getAllByText('********').length).toBeGreaterThan(0);
@@ -46,7 +48,7 @@ describe('credential masking and reveal', () => {
         expect(callables.revealAiCredential).not.toHaveBeenCalled();
     });
 
-    it('reveals one credential for one provider on request', async () => {
+    it('shows one key of one service on request', async () => {
         await renderView({ tab: 'Services' });
 
         fireEvent.click(revealButton('Groq'));
@@ -56,16 +58,22 @@ describe('credential masking and reveal', () => {
         expect(callables.revealAiCredential).toHaveBeenCalledWith({ providerId: 'groq', field: 'apiKey' });
     });
 
-    it('announces the remaining time beside the revealed value', async () => {
+    it('says once that the key is shown and for how long, and counts down for the eye', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         await renderView({ tab: 'Services' });
         fireEvent.click(revealButton('Groq'));
 
         await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
-        // The page carries more than one live region — the reveal countdown and
-        // the routing-order announcer — so this asserts the countdown's own
-        // text rather than assuming it is the only one.
-        const live = screen.getAllByRole('status').map((node) => node.textContent);
-        expect(live.some((text) => /Hides automatically in 30s/.test(text))).toBe(true);
+        // The page carries more than one live region, so this asserts the
+        // key's own sentence rather than assuming it is the only one; and the
+        // sentence does not change each second, so a reader hears it once.
+        const live = () => screen.getAllByRole('status').map((node) => node.textContent);
+        expect(live()).toContain('Groq key shown. It hides again in 30 seconds.');
+        expect(screen.getByText('Hides in 30 s').getAttribute('aria-hidden')).toBe('true');
+
+        await act(async () => { vi.advanceTimersByTime(5_000); });
+        expect(screen.getByText('Hides in 25 s')).toBeTruthy();
+        expect(live()).toContain('Groq key shown. It hides again in 30 seconds.');
     });
 
     it('hides the value when the same control is pressed again', async () => {
@@ -73,12 +81,12 @@ describe('credential masking and reveal', () => {
         fireEvent.click(revealButton('Groq'));
         await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
 
-        fireEvent.click(screen.getByRole('button', { name: 'Hide Groq API key' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Hide Groq key' }));
 
         await waitFor(() => expect(screen.queryByText(REAL_SECRET)).toBeNull());
     });
 
-    it('evicts the first credential when a second is revealed', async () => {
+    it('hides the first key when a second is shown', async () => {
         callables.revealAiCredential = vi.fn(async ({ providerId }) => ({
             data: {
                 providerId,
@@ -175,7 +183,7 @@ describe('credential masking and reveal', () => {
         expect(screen.getByText('mistral-only-value')).toBeTruthy();
     });
 
-    it('reports an unconfigured credential rather than showing an empty value', async () => {
+    it('says why a key could not be shown rather than showing an empty value', async () => {
         callables.revealAiCredential = vi.fn().mockResolvedValue({
             data: { providerId: 'groq', field: 'apiKey', value: null, unavailableReason: 'This credential is not configured.' },
         });
@@ -186,15 +194,50 @@ describe('credential masking and reveal', () => {
         await waitFor(() => expect(screen.getByText('This credential is not configured.')).toBeTruthy());
     });
 
-    it('does not offer a reveal for an unconfigured credential', async () => {
+    it('offers no Show for a service without a key, and says it has none', async () => {
         await renderView({ tab: 'Services' });
-        expect(revealButton('Cerebras').disabled).toBe(true);
+        expect(screen.queryByRole('button', { name: 'Show Cerebras key' })).toBeNull();
+        expect(within(serviceRow('Cerebras')).getByText('No key')).toBeTruthy();
+        expect(within(serviceRow('Cerebras')).queryByText('********')).toBeNull();
+    });
+
+    it('keeps the focus on Show while the key is on its way, refusing a second press', async () => {
+        let release;
+        callables.revealAiCredential = vi.fn(() => new Promise((resolve) => {
+            release = () => resolve({ data: { providerId: 'groq', field: 'apiKey', value: REAL_SECRET, unavailableReason: null } });
+        }));
+        await renderView({ tab: 'Services' });
+
+        const show = revealButton('Groq');
+        show.focus();
+        fireEvent.click(show);
+        await waitFor(() => expect(show.getAttribute('aria-disabled')).toBe('true'));
+        // `aria-disabled`, not `disabled`: a disabled button drops the focus.
+        expect(show.disabled).toBe(false);
+        expect(document.activeElement).toBe(show);
+        fireEvent.click(show);
+        expect(callables.revealAiCredential).toHaveBeenCalledTimes(1);
+
+        await act(async () => { release(); });
+        await waitFor(() => expect(screen.getByText(REAL_SECRET)).toBeTruthy());
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide Groq key' }));
+    });
+
+    it('names each Show after its service', async () => {
+        await renderView({ tab: 'Services' });
+
+        // A page of identical "Show" buttons is unusable with a screen reader.
+        const names = screen.getAllByRole('button', { name: /^Show / })
+            .map((button) => button.getAttribute('aria-label'));
+        expect(new Set(names).size).toBe(names.length);
+        expect(names).toContain('Show Groq key');
+        expect(names).toContain('Show Cloudflare Workers AI key');
     });
 });
 
 
-describe('an unreadable credential is not a missing one', () => {
-    it('says the credential exists and cannot be read, not "Needs API key"', async () => {
+describe('a key that cannot be read is not a missing one', () => {
+    it('says the key is saved and cannot be read, not "Add a key"', async () => {
         stubCallables({
             listAiProviders: vi.fn().mockResolvedValue({
                 data: {
@@ -205,6 +248,8 @@ describe('an unreadable credential is not a missing one', () => {
                             credentialAccess: 'unreadable',
                             unreadableCredentials: ['apiKey'],
                             missingCredentials: [],
+                            // As the server lists it: a value it could not read is not one it holds.
+                            credentialFields: row.credentialFields.map((field) => ({ ...field, configured: false })),
                             health: 'credential_error',
                         }
                         : row)),
@@ -217,21 +262,23 @@ describe('an unreadable credential is not a missing one', () => {
 
         await renderView({ tab: 'Services' });
 
-        // Named in the configuration table, which used to contradict the
-        // routing panel on the same page about this provider.
-        expect(screen.getAllByText('Credential unreadable').length).toBeGreaterThan(0);
-        expect(screen.getAllByText(/cannot read it/i).length).toBeGreaterThan(0);
+        // Said on the service's row, which once contradicted the routing panel
+        // on the same page about this service.
+        const gemini = within(serviceRow('Google Gemini'));
+        expect(gemini.getByText("Key can't be read")).toBeTruthy();
+        expect(gemini.getByText(/Its key is saved, but SafeHaul can't read it here\. Run Check credential access on the More tab\./)).toBeTruthy();
+        // Saved, so masked, and listed with the services that have a key; with
+        // no Show, because the server cannot read it either.
+        expect(gemini.getByText('********')).toBeTruthy();
+        expect(gemini.queryByRole('button', { name: /^Show / })).toBeNull();
+        expect(gemini.getByRole('button', { name: 'Replace key for Google Gemini' })).toBeTruthy();
 
-        // And the wrong sentence must be gone *for this provider*, not merely
+        // And the wrong sentence must be gone *for this service*, not merely
         // supplemented — it is what sent operators to re-enter a working key.
-        // Cerebras is genuinely unconfigured in the fixture and must keep saying
-        // so, which is exactly the distinction being asserted.
-        const geminiRow = screen.getAllByRole('row')
-            .find((row) => row.textContent.includes('Google Gemini'));
-        expect(geminiRow.textContent).not.toContain('Needs API key');
-        const cerebrasRow = screen.getAllByRole('row')
-            .find((row) => row.textContent.includes('Cerebras'));
-        expect(cerebrasRow.textContent).toContain('Needs API key');
+        // Cerebras is genuinely without a key in the fixture and must keep
+        // saying so, which is exactly the distinction being asserted.
+        expect(serviceRow('Google Gemini').textContent).not.toContain('Add a key');
+        expect(serviceRow('Cerebras').textContent).toContain('Add a key to use it.');
     });
 });
 
