@@ -173,8 +173,8 @@ describe('Check model names', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Check model names' }));
 
-        await waitFor(() => expect(showError).toHaveBeenCalledWith('The model names could not be checked.'));
-        expect(screen.getByRole('button', { name: 'Check model names' })).not.toHaveAttribute('aria-disabled');
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Check model names' })).not.toHaveAttribute('aria-disabled'));
+        expect(showError).toHaveBeenCalledWith('The model names could not be checked.');
     });
 });
 

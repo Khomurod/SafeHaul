@@ -135,12 +135,20 @@ export function describeKeyAccess(entry) {
             reason: describeReadFailure(secret.reason),
         })));
     const count = Number(report.unreadableCount) || unreadable.length;
+    // Only a key refused for permission needs a grant; one Secret Manager could
+    // not answer for (unavailable, too many requests) needs none.
+    const denied = Math.min(Number(report.permissionDeniedCount) || 0, count);
+    const others = count - denied;
     const account = report.runtime?.serviceAccount || null;
     let summary = 'Every saved key can be read.';
-    if (count > 0 && Number(report.permissionDeniedCount) > 0) {
-        summary = `${plural(count, 'key')} can't be read: ${account || 'its Google account'} is not allowed to. `
+    if (denied > 0) {
+        summary = `${plural(denied, 'key')} can't be read: ${account || 'its Google account'} is not allowed to. `
             + 'Give that account the Secret Manager Secret Accessor role (roles/secretmanager.secretAccessor) '
-            + 'on the secrets named below.';
+            + (others > 0 ? 'on the secrets marked "not allowed" below.' : 'on the secrets named below.');
+        if (others > 0) {
+            summary += ` ${plural(others, 'other key')} can't be read right now, for the `
+                + `${others === 1 ? 'reason' : 'reasons'} given below.`;
+        }
     } else if (count > 0) {
         summary = `${plural(count, 'key')} can't be read right now. Each reason below is what Secret Manager answered.`;
     }
@@ -164,8 +172,17 @@ export function describeKeyAccessRun(result) {
     const generations = Array.isArray(result?.generations) ? result.generations : [];
     const ran = generations.filter((entry) => entry.ok);
     const refused = ran.reduce((total, entry) => total + (Number(entry.report?.unreadableCount) || 0), 0);
+    const denied = ran.reduce((total, entry) => total + (Number(entry.report?.permissionDeniedCount) || 0), 0);
     if (ran.length === 0) return { tone: 'danger', text: 'Neither generation could run the check.' };
-    if (refused > 0) return { tone: 'danger', text: `${plural(refused, 'key')} can't be read. The grant to make is named below.` };
+    if (refused > 0 && denied > 0) {
+        return { tone: 'danger', text: `${plural(refused, 'key')} can't be read. The grant to make is named below.` };
+    }
+    if (refused > 0) {
+        return {
+            tone: 'danger',
+            text: `${plural(refused, 'key')} can't be read right now. ${refused === 1 ? 'The reason is' : 'The reasons are'} below.`,
+        };
+    }
     if (ran.length < generations.length) {
         return { tone: 'info', text: 'One generation can read every saved key; the other could not be checked.' };
     }

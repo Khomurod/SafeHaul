@@ -106,6 +106,26 @@ describe('Check key access', () => {
         expect(describeReadFailure(null)).toBe('reason unknown');
     });
 
+    it('asks for a grant only for the keys refused for permission, and gives the others their reasons', () => {
+        const state = describeKeyAccess(generation('v1', report({
+            providers: [
+                refusedSecret('permission_denied'),
+                { ...refusedSecret('unavailable'), providerId: 'groq', displayName: 'Groq' },
+            ],
+            unreadableCount: 2,
+            permissionDeniedCount: 1,
+        })));
+        expect(state.summary).toBe(
+            "1 key can't be read: proj@appspot.gserviceaccount.com is not allowed to. "
+            + 'Give that account the Secret Manager Secret Accessor role (roles/secretmanager.secretAccessor) '
+            + 'on the secrets marked "not allowed" below. '
+            + "1 other key can't be read right now, for the reason given below.",
+        );
+        expect(state.badge).toBe("2 can't be read");
+        expect(state.unreadable.map((entry) => entry.reason))
+            .toEqual(['not allowed (permission_denied)', 'Secret Manager unavailable (unavailable)']);
+    });
+
     it('says a generation that could not answer did not run, never that it passed', () => {
         expect(describeKeyAccess({ generation: 'v1', ok: false, error: 'This check could not be run.' })).toEqual({
             label: '1st generation',
@@ -125,6 +145,10 @@ describe('Check key access', () => {
             .toEqual({ tone: 'success', text: 'Both generations can read every saved key.' });
         expect(describeKeyAccessRun({ generations: [fine, refused] }))
             .toEqual({ tone: 'danger', text: "1 key can't be read. The grant to make is named below." });
+        // A key Secret Manager could not answer for needs no grant.
+        const busy = generation('v1', report({ providers: [refusedSecret('unavailable')], unreadableCount: 1 }));
+        expect(describeKeyAccessRun({ generations: [fine, busy] }))
+            .toEqual({ tone: 'danger', text: "1 key can't be read right now. The reason is below." });
         expect(describeKeyAccessRun({ generations: [fine, failed] }))
             .toEqual({ tone: 'info', text: 'One generation can read every saved key; the other could not be checked.' });
         expect(describeKeyAccessRun({ generations: [failed, { ...failed, generation: 'v2' }] }))

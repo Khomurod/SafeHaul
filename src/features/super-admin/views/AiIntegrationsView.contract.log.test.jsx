@@ -30,12 +30,19 @@ import {
     resetHarness,
 } from './AiIntegrationsView.contract.support';
 
+// Times are written on this computer's clock: pinned, so they read the same anywhere.
+let zone;
+
 beforeEach(() => {
     resetHarness();
+    zone = process.env.TZ;
+    process.env.TZ = 'UTC';
 });
 
 afterEach(() => {
     vi.useRealTimers();
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
 });
 
 // --- requests as `listAiTelemetry` returns them -----------------------------
@@ -179,7 +186,7 @@ describe('each request: time, job, service, result and how long it took', () => 
             .toEqual(['Job', 'Time', 'Service', 'Result', 'Took']);
 
         const licence = within(row(table, "Read a driver's licence photo, Done by backup"));
-        expect(licence.getByText(/^Aug 17, 2026, \d{2}:14 (AM|PM)$/)).toBeTruthy();
+        expect(licence.getByText('Aug 17, 2026, 09:14 AM')).toBeTruthy();
         expect(licence.getByText('Google Gemini, Mistral, then Groq')).toBeTruthy();
         expect(licence.getByText('3.0s')).toBeTruthy();
 
@@ -580,6 +587,32 @@ describe('reading the log', () => {
         await new Promise((resolve) => { setTimeout(resolve, 50); });
         expect(within(table).getAllByRole('rowheader')).toHaveLength(1);
         expect(row(table, 'Import PSP and MVR reports')).toBeTruthy();
+    });
+
+    it('shows a changed search as loading at once, and drops the answer to the old one', async () => {
+        let releaseFirst;
+        stubCallables({
+            listAiTelemetry: vi.fn((payload) => {
+                if (!payload.search) return new Promise((resolve) => { releaseFirst = () => resolve(answer()); });
+                return Promise.resolve(answer([LATER_FAILED]));
+            }),
+        });
+        await renderView({ tab: 'Log' });
+        await waitFor(() => expect(callables.listAiTelemetry).toHaveBeenCalledTimes(1));
+
+        fireEvent.change(screen.getByRole('searchbox', { name: 'Search the log' }), { target: { value: 'rejected' } });
+        // The first answer arrives while the new search waits its quarter second.
+        releaseFirst();
+        await new Promise((resolve) => { setTimeout(resolve, 50); });
+
+        const table = screen.getByRole('table', { name: 'AI requests' });
+        expect(within(table).getByText('Loading the AI log')).toBeTruthy();
+        // The search is the server's to apply: rows for no search would not match it.
+        expect(within(table).queryAllByRole('rowheader')).toHaveLength(0);
+
+        await logTable(1);
+        expect(row(table, 'Place fields in E-Docs')).toBeTruthy();
+        expect(lastRequest()).toEqual({ search: 'rejected' });
     });
 
     it('reads again on Refresh, with the same filters', async () => {
