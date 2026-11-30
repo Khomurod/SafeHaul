@@ -28,6 +28,7 @@ import {
     showError,
     showInfo,
     showSuccess,
+    showWarning,
     stubCallables,
     renderView,
     resetHarness,
@@ -86,7 +87,7 @@ describe('Test', () => {
 
         await act(async () => { finish(); });
 
-        await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('Connected. 2 capabilities verified in 120ms.'));
+        await waitFor(() => expect(showSuccess).toHaveBeenCalledWith('Groq passed its test.'));
         await waitFor(() => expect(screen.getByText(/^Tested at /)).toBeTruthy());
         expect(serviceRow('Groq').nextElementSibling.textContent)
             .toMatch(/^Tested at \d{1,2}:\d{2} (AM|PM): short text passed; SafeHaul's answer format passed\.$/);
@@ -121,11 +122,33 @@ describe('Test', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Test Groq' }));
 
-        await waitFor(() => expect(showError).toHaveBeenCalledWith('The AI service rejected SafeHaul credentials.'));
+        await waitFor(() => expect(showError).toHaveBeenCalledWith('Groq did not pass its test. The line under it says why.'));
         expect(showError.mock.calls.flat().join(' ')).not.toContain(REAL_SECRET);
         // With no kind of work to report on, the line carries the test's own sentence.
         await waitFor(() => expect(serviceRow('Groq').nextElementSibling.textContent)
             .toMatch(/^Tested at \d{1,2}:\d{2} (AM|PM): The AI service rejected SafeHaul credentials\.$/));
+    });
+
+    it('says in plain words when part of a test could not be checked, and why under the service', async () => {
+        callables.testAiProvider = vi.fn().mockResolvedValue({
+            data: {
+                success: false,
+                message: 'Not verified: Multi-image vision. The vendor throttled the check rather than refusing the capability.',
+                capabilities: [
+                    { id: 'text', label: 'Basic text', status: 'passed', message: 'Passed.' },
+                    { id: 'vision_multi', label: 'Multi-image vision', status: 'rate_limited', message: 'Throttled.' },
+                ],
+            },
+        });
+        await renderView({ tab: 'Services' });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Test Groq' }));
+
+        await waitFor(() => expect(serviceRow('Groq').nextElementSibling.textContent)
+            .toMatch(/^Tested at \d{1,2}:\d{2} (AM|PM): short text passed; several photos not checked, the service was busy\.$/));
+        expect(showWarning).toHaveBeenCalledWith('Groq: part of the test could not be checked. The line under it says why.');
+        expect(showError).not.toHaveBeenCalled();
+        expect(showSuccess).not.toHaveBeenCalled();
     });
 
     it('says when the test itself could not be run', async () => {

@@ -52,6 +52,7 @@ export const httpsCallable = vi.fn((_functions, name) => {
 export const showSuccess = vi.fn();
 export const showError = vi.fn();
 export const showInfo = vi.fn();
+export const showWarning = vi.fn();
 export const reauthenticateWithCredential = vi.fn();
 
 export function firebaseFunctionsMock() {
@@ -75,7 +76,7 @@ export function firebaseAuthMock() {
 
 export function feedbackMock() {
     return {
-        useToast: () => ({ showSuccess, showError, showInfo }),
+        useToast: () => ({ showSuccess, showError, showInfo, showWarning }),
     };
 }
 

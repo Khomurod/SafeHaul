@@ -11,7 +11,7 @@ import {
     testAiProvider,
     updateAiProviderConfig,
 } from '../services/aiIntegrations';
-import { keyWord, savedKeyFields } from '../components/ai/aiProviderPresentation';
+import { describeTestRun, keyWord, savedKeyFields } from '../components/ai/aiProviderPresentation';
 import { useRevealedCredential } from './useRevealedCredential';
 
 const without = (record, id) => {
@@ -42,7 +42,7 @@ const without = (record, id) => {
  * @param {() => Promise<boolean>} params.reload reads the list again; false when that failed
  */
 export function useAiServices({ providers, runGuarded, reload }) {
-    const { showSuccess, showError, showInfo } = useToast();
+    const { showSuccess, showError, showInfo, showWarning } = useToast();
     const [testing, setTesting] = useState(() => new Set());
     const [testResults, setTestResults] = useState({});
     const [switching, setSwitching] = useState({});
@@ -107,8 +107,14 @@ export function useAiServices({ providers, runGuarded, reload }) {
                     at: Date.now(),
                 },
             }));
-            if (result.success) showSuccess(result.message);
-            else showError(result.message);
+            // The detail is the line the test leaves under the service. The
+            // server's own sentence was written for the old screen, in its
+            // words ("capability", "vendor"), so the toast only says how it went.
+            const name = provider.displayName;
+            if (result.success) showSuccess(`${name} passed its test.`);
+            else if (describeTestRun(result.capabilities)?.tone === 'warning') {
+                showWarning(`${name}: part of the test could not be checked. The line under it says why.`);
+            } else showError(`${name} did not pass its test. The line under it says why.`);
             await reload();
         } catch (error) {
             showError(describeAiError(error, 'The connection test could not be run.'));
@@ -119,7 +125,7 @@ export function useAiServices({ providers, runGuarded, reload }) {
                 return next;
             });
         }
-    }, [reload, showError, showInfo, showSuccess]);
+    }, [reload, showError, showInfo, showSuccess, showWarning]);
 
     const handleToggleEnabled = useCallback(async (provider, enabled) => {
         if (busySwitches.current.has(provider.id)) return;
