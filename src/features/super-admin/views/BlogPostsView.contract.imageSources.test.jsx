@@ -235,8 +235,8 @@ describe('deleting a key', () => {
         await waitFor(() => expect(within(card()).getByRole('button', { name: 'Replace Pexels API key' })).toBeTruthy());
 
         fireEvent.click(within(card()).getByRole('button', { name: 'Replace Pexels API key' }));
-        fireEvent.change(await screen.findByLabelText(/New api key/i), { target: { value: 'replacement' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Replace credential' }));
+        fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'replacement' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
         fireEvent.click(within(card()).getByRole('button', { name: 'Delete Pexels API key' }));
