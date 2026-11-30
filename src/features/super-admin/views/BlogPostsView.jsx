@@ -231,7 +231,7 @@ export function BlogPostsView() {
                 level={2}
                 headingRef={headingRef}
                 title="Blog Posts"
-                description="Articles published automatically to SafeHaul News & Insights. Three articles publish each day, one per theme. Deleting one removes it from the site, the index, the feed and the sitemap immediately."
+                description="Articles published automatically to SafeHaul News & Insights. One article publishes each day, the themes taking turns. Deleting one removes it from the site, the index, the feed and the sitemap immediately."
                 count={loading || loadError ? undefined : posts.length}
                 countLabel={posts.length === 1 ? 'article' : 'articles'}
                 actions={(
