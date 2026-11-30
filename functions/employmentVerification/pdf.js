@@ -131,8 +131,8 @@ async function generateVerificationPDF(verificationData, responseData, token) {
             ['Requesting Company:', verificationData.companyName],
             ['Reported Employment Dates:', `${formatUsDate(verificationData.employmentStartDate) || 'N/A'} to ${formatUsDate(verificationData.employmentEndDate) || 'N/A'}`],
             // Days and times in UTC, as they always were here.
-            ['Request Date:', formatUsDate(verificationData.createdAt) || 'N/A'],
-            ['Completion Date:', formatUsDate(responseData.submittedAt) || formatUsDate(new Date())],
+            ['Request Date:', formatUsDate(verificationData.createdAt?.toDate?.()) || 'N/A'],
+            ['Completion Date:', formatUsDate(responseData.submittedAt?.toDate?.()) || formatUsDate(new Date())],
             // The request's reference, never the token: the token answers as the
             // employer, and this file is filed where the whole team can open it.
             ['Request Reference:', requestIdOf(verificationData, token)],
@@ -238,7 +238,7 @@ async function generateVerificationPDF(verificationData, responseData, token) {
             ['Respondent Phone:', responseData.respondentPhone],
             ['Respondent Email:', responseData.respondentEmail || 'N/A'],
             ['IP Address:', responseData.ipAddress || 'N/A'],
-            ['Submission Date:', formatUsDateTime(responseData.submittedAt, { seconds: true }) || formatUsDateTime(new Date(), { seconds: true })],
+            ['Submission Date:', formatUsDateTime(responseData.submittedAt?.toDate?.() || new Date(), { seconds: true })],
         ];
 
         for (const [label, value] of section3) {

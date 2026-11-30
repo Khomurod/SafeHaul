@@ -26,9 +26,7 @@ const text = (value) => (typeof value === 'string' && value.trim() ? value.trim(
 /** MM/DD/YYYY of an instant, in UTC, as the signed-date displays print it. */
 function formatDay(ms) {
     if (ms === null || ms === undefined) return null;
-    return new Date(ms).toLocaleDateString('en-US', {
-        timeZone: 'UTC', month: '2-digit', day: '2-digit', year: 'numeric',
-    });
+    return formatUsDate(ms);
 }
 
 /**
@@ -38,8 +36,7 @@ function formatDay(ms) {
 function signedDayText(release) {
     const day = release.signedDay;
     if (!day?.local) return `${formatDay(release.signedAt)} (UTC)`;
-    const [year, month, date] = day.iso.split('-');
-    return `${month}/${date}/${year}`;
+    return formatUsDate(day.iso);
 }
 
 function joinAddress(parts) {

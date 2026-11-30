@@ -238,25 +238,26 @@ describe('sealDocument prints dates month first', () => {
     expect(drawn).not.toContain('2026-11-28');
   });
 
-  it('prints a date field prefilled with a stored day, or a month, month first', async () => {
+  it('prints a date field prefilled with a stored day month first', async () => {
     await seal({
-      fields: [
-        { ...field('dob', 'date'), defaultValue: '1990-05-12' },
-        { ...field('since', 'date'), defaultValue: '2024-03' },
-      ],
+      fields: [{ ...field('dob', 'date'), defaultValue: '1990-05-12' }],
       fieldValues: {},
     }, 'req-seal-prefilled-date');
 
-    expect(drawn).toEqual(expect.arrayContaining(['05/12/1990', '03/2024']));
+    expect(drawn).toContain('05/12/1990');
   });
 
-  it('prints a Date Signed in words, and any other date text, as it is', async () => {
+  // The signing room reorders only an exact stored day (`formatSignerDate`), and
+  // the sealed copy must print what the signer saw.
+  it('prints a Date Signed in words, and any other date text, as the signer saw it', async () => {
     await seal({
-      fields: [field('signed', 'date'), field('typed', 'date')],
-      fieldValues: { signed: 'November 28, 2026', typed: 'next Monday' },
+      fields: [field('signed', 'date'), field('typed', 'date'), field('month', 'date'), field('spaced', 'date')],
+      fieldValues: { signed: 'November 28, 2026', typed: 'next Monday', month: '2024-03', spaced: ' 2026-11-28' },
     }, 'req-seal-date-words');
 
-    expect(drawn).toEqual(expect.arrayContaining(['November 28, 2026', 'next Monday']));
+    expect(drawn).toEqual(expect.arrayContaining(['November 28, 2026', 'next Monday', '2024-03', ' 2026-11-28']));
+    expect(drawn).not.toContain('03/2024');
+    expect(drawn).not.toContain('11/28/2026');
   });
 
   it('prints a text field that holds a stored day exactly as typed', async () => {

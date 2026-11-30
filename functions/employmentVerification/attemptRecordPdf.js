@@ -11,7 +11,7 @@
 
 const { CONTENT_WIDTH, DocumentBuilder, INK, MARGIN, TYPE, wrapText } = require('../shared/pdf/documentBuilder');
 const { MANUAL_KINDS, REMINDER_NAMES, teamMemberName } = require('./attemptLog');
-const { formatUsTime } = require('../shared/usDate');
+const { formatUsDate, formatUsTime } = require('../shared/usDate');
 
 const DELIVERY = { email: 'Email', fax: 'Fax', manual: 'Hand delivery' };
 
@@ -33,9 +33,8 @@ const millisOf = (at) => {
 /** MM/DD/YYYY in UTC, and the 12-hour time too when asked (the column says UTC). */
 function formatUtc(ms, { time = false } = {}) {
     if (ms === null || ms === undefined) return 'Not on record';
-    const date = new Date(ms);
-    const day = date.toLocaleDateString('en-US', { timeZone: 'UTC', month: '2-digit', day: '2-digit', year: 'numeric' });
-    return time ? `${day} ${formatUsTime(date)}` : day;
+    const day = formatUsDate(ms);
+    return time ? `${day} ${formatUsTime(ms)}` : day;
 }
 
 /** What one entry was, how it ended, and who made it. */

@@ -44,14 +44,18 @@ function fieldBox(pdfDoc, field) {
     };
 }
 
+/** A day as a date field stores it, exactly; nothing else is a stored day. */
+const STORED_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
- * What a text or date field prints. A date field stores the day a signer picked
- * as `YYYY-MM-DD` and prints it as the signing room shows it, `MM/DD/YYYY`; a
- * Date Signed already holds words ("November 28, 2026") and, like every other
- * value, prints as it is.
+ * What a text or date field prints: what the signer saw. A date field stores
+ * the day a signer picked as `YYYY-MM-DD`, which the signing room shows as
+ * `MM/DD/YYYY` (`formatSignerDate`, src/features/signing/utils/signerFieldStyle.js),
+ * and so does the seal; any other value, a Date Signed in words ("November 28,
+ * 2026") included, the room shows as stored, and the seal prints as it is.
  */
 function fieldText(field, value) {
-    return field.type === 'date' && typeof value === 'string' ? formatUsDate(value) : value;
+    return field.type === 'date' && typeof value === 'string' && STORED_DAY.test(value) ? formatUsDate(value) : value;
 }
 
 /** Draws `image` from the top-left of `box`, scaled to fit it with its proportions kept. */
