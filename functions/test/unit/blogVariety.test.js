@@ -15,7 +15,7 @@ const { FORMATS, FORMAT_IDS, chooseFormat, formatFits } = require('../../blog/pi
 const {
     ANGLES, FEATURE_REPEAT_DAYS, capabilityTopic, chooseFeature,
 } = require('../../blog/pipeline/featureChoice');
-const { clipToSentence } = require('../../blog/pipeline/sanitize');
+const { clipToSentence, sentenceCount } = require('../../blog/pipeline/sanitize');
 const { cleanKeyPoints, validateDraft } = require('../../blog/pipeline/validation');
 const { availableFeatures } = require('../../ai/knowledge/safehaulCapabilities');
 const { draftArticle } = require('./blogPipeline.support');
@@ -293,6 +293,18 @@ describe('an excerpt and a meta description', () => {
             .toBe('Drivers in the U.S. face a new rule on Jan. 5 this year.');
         expect(clipToSentence('Ask J. Smith first, then file it. More words follow here to pass the limit.', 40, { minChars: 5 }))
             .toBe('Ask J. Smith first, then file it.');
+    });
+
+    it('take "No." for an abbreviation only before a number or a code, and a sentence-final "no." for an end', () => {
+        const next = ' Carriers should still check their own state rules before renewal.';
+        const said = 'Asked whether the rule reaches intrastate carriers, the agency said no.';
+        expect(clipToSentence(`${said}${next}`, 90, { minChars: 20 })).toBe(said);
+        expect(sentenceCount(`${said}${next}`)).toBe(2);
+        expect(sentenceCount('The answer is No. Carriers file as before.')).toBe(2);
+        const docket = 'Comments go to Docket No. FMCSA-2026-0101 by March.';
+        expect(clipToSentence(`${docket}${next}`, 90, { minChars: 20 })).toBe(docket);
+        expect(sentenceCount(docket)).toBe(1);
+        expect(sentenceCount('The fee is set in Form No. 5 for this year.')).toBe(1);
     });
 
     it('are cut after a whole word, with an ellipsis, when no sentence that fits is long enough', () => {

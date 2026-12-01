@@ -310,7 +310,8 @@ fact-check with the body.
 
 **Whole summaries.** The excerpt is cut to 320 characters and the meta
 description to 165 after the last whole sentence that fits (a stop after an
-initial, "U.S.", "No." or a month, or before a word in lower case, ends none),
+initial, "U.S." or a month, after "No." before a number or a code ("Docket No.
+FMCSA-2026-0101"), or before a word in lower case, ends none; "said no." does),
 else after the last whole word with an ellipsis, and the prompt asks for whole
 sentences under those lengths. A plain cut at those lengths put "compliance ch" and "the tool's li" on
 the cards. Stored excerpts were not rewritten.
