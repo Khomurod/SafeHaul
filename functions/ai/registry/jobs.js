@@ -36,7 +36,8 @@ const {
  * The most page images one request of a photo job can carry: the limit the
  * photo callers enforce (the report import's `MAX_PAGES`, the carrier reader's
  * `MAX_PAGES_PER_DOCUMENT`, E-Doc's `MAX_PAGES_PER_REQUEST`; a driver's own
- * licence photo is one), pinned to them by `aiJobs.test.js`.
+ * licence photo is one; the article photo check sends at most
+ * `MAX_PHOTOS_PER_REQUEST`, three), pinned to them by `aiJobs.test.js`.
  */
 const PHOTO_JOB_MAX_PAGES = 5;
 
@@ -55,6 +56,7 @@ const TASK_NEEDS = Object.freeze({
     [TASK_TYPES.EDOC_FIELD_PLACEMENT]: Object.freeze([VISION, STRUCTURED_JSON]),
     [TASK_TYPES.ARTICLE_GENERATION]: Object.freeze([ARTICLE_WRITING, STRUCTURED_JSON, LONG_CONTEXT]),
     [TASK_TYPES.ARTICLE_FACT_CHECK]: Object.freeze([TEXT, STRUCTURED_JSON, LONG_CONTEXT]),
+    [TASK_TYPES.ARTICLE_IMAGE_SELECTION]: Object.freeze([VISION, STRUCTURED_JSON]),
     [TASK_TYPES.CAPABILITY_CLAIM_CHECK]: Object.freeze([]),
     [TASK_TYPES.TOPIC_SELECTION]: Object.freeze([]),
 });
@@ -105,6 +107,11 @@ const JOBS = Object.freeze([
             TASK_TYPES.CAPABILITY_CLAIM_CHECK,
             TASK_TYPES.TOPIC_SELECTION,
         ]),
+    // Its own job, so the blog's writing keeps its text-only services: this one
+    // looks at photos, so it needs services that see.
+    defineJob('article_photos', 'Choose article photos',
+        'Picking a photo that fits each News & Insights article.',
+        [TASK_TYPES.ARTICLE_IMAGE_SELECTION]),
 ]);
 
 const JOBS_BY_ID = new Map(JOBS.map((job) => [job.id, job]));

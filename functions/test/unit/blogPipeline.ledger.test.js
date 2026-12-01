@@ -49,7 +49,12 @@ describe('the run ledger records what happened', () => {
 
         const published = mockLedger.find((row) => row.outcome === 'published');
         expect(published).toMatchObject({
-            stage: 'publication',
+            // No image source has a key and Openverse is unreachable here, so the
+            // article has the illustration, and the row says why under the image
+            // stage. A run whose photo fitted is `publication`
+            // (`blogPipeline.photos.test.js`).
+            stage: 'image',
+            detail: expect.stringMatching(/^Photo: no usable photo from Openverse .*The SafeHaul illustration was used\.$/),
             themeId: 'industry-news',
             publicationDate: '2026-08-02',
             // The join key, in both directions. Without it a slot and its

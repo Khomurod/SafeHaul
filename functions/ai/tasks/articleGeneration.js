@@ -53,6 +53,15 @@ const ARTICLE_SCHEMA = Object.freeze({
         title: { type: 'string', minLength: 20, maxLength: 300 },
         metaDescription: { type: 'string', minLength: 60, maxLength: 600 },
         excerpt: { type: 'string', minLength: 60, maxLength: 1200 },
+        // The photo searches for the article's lead photo, most specific first.
+        // `imageQuery`, the older single search, stays: the pipeline falls back
+        // to it, and the shape every provider is asked for only grows.
+        imageQueries: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 6,
+            items: { type: 'string', minLength: 3, maxLength: 300 },
+        },
         imageQuery: { type: 'string', minLength: 3, maxLength: 300 },
         imageAltText: { type: 'string', minLength: 10, maxLength: 600 },
         blocks: {
@@ -74,7 +83,7 @@ const ARTICLE_SCHEMA = Object.freeze({
             },
         },
     },
-    required: ['title', 'metaDescription', 'excerpt', 'imageQuery', 'imageAltText', 'blocks'],
+    required: ['title', 'metaDescription', 'excerpt', 'imageQueries', 'imageQuery', 'imageAltText', 'blocks'],
     additionalProperties: false,
 });
 
@@ -200,9 +209,13 @@ async function generateArticle({ theme, topic, sources, knowledge, recentTitles 
             : '',
         '',
         'Return the article as structured blocks. Do not return HTML or Markdown.',
-        'imageQuery should be two to four plain words describing a suitable stock photograph',
-        'of trucking, freight or fleet operations. imageAltText should describe that',
-        'photograph for a screen-reader user in the context of this article.',
+        "imageQueries: one to three searches for the article's lead stock photo, most specific first.",
+        "Ground each in the article's facts and its US setting: name what a photo of this article would",
+        'actually show (the vehicle, place, work or object it is about) and say it is American, for example',
+        '"US school bus driver skills test" or "American semi truck brake lights at night".',
+        'Never name a brand, a company or a person in a search.',
+        'imageQuery: the first of those searches in two to four plain words. imageAltText should describe',
+        'such a photograph for a screen-reader user in the context of this article.',
     ].filter(Boolean).join('\n');
 
     const task = defineTask({

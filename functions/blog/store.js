@@ -175,10 +175,12 @@ async function softDeletePost(id) {
 }
 
 /**
- * Recent posts for duplicate prevention.
+ * Recent posts for duplicate prevention, newest first.
  *
  * Includes tombstoned posts on purpose: a deleted post still means "we covered
- * this", so the generator does not immediately rewrite it.
+ * this", so the generator does not immediately rewrite it. Each row carries
+ * what identifies its photo too, so a new article does not repeat a recent
+ * one's (`media/pickImage.js`), a deleted one's included.
  */
 async function recentForDeduplication({ days = DUPLICATE_WINDOW_DAYS, now = Date.now() } = {}) {
     const cutoff = new Date(now - (days * 24 * 60 * 60 * 1000));
@@ -201,6 +203,14 @@ async function recentForDeduplication({ days = DUPLICATE_WINDOW_DAYS, now = Date
             sourceUrls: (data.sources || []).map((source) => source.url).filter(Boolean),
             topicTokens: data.topicTokens || [],
             publicationDate: data.publicationDate,
+            image: data.image
+                ? {
+                    provider: data.image.provider || null,
+                    photoId: data.image.photoId || null,
+                    sourceUrl: data.image.sourceUrl || null,
+                    imageUrl: data.image.imageUrl || null,
+                }
+                : null,
         };
     });
 }

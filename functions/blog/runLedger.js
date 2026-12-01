@@ -95,11 +95,13 @@ const KNOWN_STAGES = new Set(Object.values(STAGE));
  * The stage a result belongs to.
  *
  * Derived from the outcome, unless the pipeline named one explicitly. The
- * override exists for exactly one case today and it is a real one: an image with
+ * override exists for two cases today, both the image stage's: an image with
  * incomplete licence metadata is refused with the `skipped_validation` outcome,
  * and calling that a validation problem would hide the only stage an operator
- * could act on. The outcome vocabulary is a published contract, so the stage
- * carries the extra precision rather than the outcome list growing a synonym.
+ * could act on; and an article published with the SafeHaul illustration because
+ * no photo fitted is `published` with its reason in `detail`. The outcome
+ * vocabulary is a published contract, so the stage carries the extra precision
+ * rather than the outcome list growing a synonym.
  */
 function stageFor(outcome, explicit) {
     if (typeof explicit === 'string' && KNOWN_STAGES.has(explicit)) return explicit;

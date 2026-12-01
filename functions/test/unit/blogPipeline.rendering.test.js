@@ -97,6 +97,78 @@ describe('public rendering', () => {
         expect(res.body).toContain('https://www.pexels.com/license/');
     });
 
+    it("credits a chosen Unsplash photo with the links Unsplash asks for, its referral parameters included", async () => {
+        const utm = 'utm_source=safehaul&amp;utm_medium=referral';
+        mockPosts.set('2026-08-02_industry-news', {
+            ...PUBLISHED,
+            image: {
+                provider: 'unsplash',
+                photoId: 'abc',
+                imageUrl: 'https://images.unsplash.com/photo-abc?fm=jpg&w=1080',
+                sourceUrl: 'https://unsplash.com/photos/abc?utm_source=safehaul&utm_medium=referral',
+                creator: 'Sam <Lens>',
+                creatorUrl: 'https://unsplash.com/@samlens?utm_source=safehaul&utm_medium=referral',
+                providerName: 'Unsplash',
+                providerUrl: 'https://unsplash.com/?utm_source=safehaul&utm_medium=referral',
+                licenceName: 'Unsplash License',
+                licenceUrl: 'https://unsplash.com/license',
+                attributionText: 'Photo by Sam <Lens> on Unsplash',
+                altText: 'A school bus at a rural stop',
+                selection: { chosen: true, score: 8, reason: 'SECRET-REASON shows a US school bus.' },
+            },
+        });
+
+        const res = await call(`/news/${PUBLISHED.slug}`);
+        const credit = res.body.match(/<figcaption class="news-credit">(.*?)<\/figcaption>/s)[1];
+
+        expect(credit).toBe(
+            `<a href="https://unsplash.com/photos/abc?${utm}" rel="nofollow noopener" target="_blank">Photo</a> by `
+            + `<a href="https://unsplash.com/@samlens?${utm}" rel="nofollow noopener" target="_blank">Sam &lt;Lens&gt;</a> on `
+            + `<a href="https://unsplash.com/?${utm}" rel="nofollow noopener" target="_blank">Unsplash</a> · `
+            + '<a href="https://unsplash.com/license" rel="nofollow noopener" target="_blank">Unsplash License</a>',
+        );
+        // The check's own reasoning is internal, on the page and in the cards.
+        expect(res.body).not.toContain('SECRET-REASON');
+        const cards = await call('/api/news/latest');
+        expect(JSON.stringify(cards.body)).not.toContain('SECRET-REASON');
+        expect(cards.body.posts[0].image).toMatchObject({
+            creatorUrl: 'https://unsplash.com/@samlens?utm_source=safehaul&utm_medium=referral',
+            providerName: 'Unsplash',
+            providerUrl: 'https://unsplash.com/?utm_source=safehaul&utm_medium=referral',
+        });
+    });
+
+    it('credits a chosen Pexels photo as "Photo by … on Pexels", linking the photo, the photographer and Pexels', async () => {
+        mockPosts.set('2026-08-02_industry-news', {
+            ...PUBLISHED,
+            image: {
+                ...PUBLISHED.image,
+                photoId: '1',
+                creatorUrl: 'https://www.pexels.com/@jane',
+                providerName: 'Pexels',
+                providerUrl: 'https://www.pexels.com',
+            },
+        });
+
+        const res = await call(`/news/${PUBLISHED.slug}`);
+
+        expect(res.body).toContain(
+            '<a href="https://www.pexels.com/photo/1/" rel="nofollow noopener" target="_blank">Photo</a> by '
+            + '<a href="https://www.pexels.com/@jane" rel="nofollow noopener" target="_blank">Jane Photographer</a> on '
+            + '<a href="https://www.pexels.com/" rel="nofollow noopener" target="_blank">Pexels</a>',
+        );
+    });
+
+    it('keeps the stored attribution text for a record without credit links, and drops an unsafe link', async () => {
+        mockPosts.set('2026-08-02_industry-news', {
+            ...PUBLISHED,
+            image: { ...PUBLISHED.image, providerName: 'Pexels', providerUrl: 'javascript:alert(1)' },
+        });
+        const res = await call(`/news/${PUBLISHED.slug}`);
+        expect(res.body).toContain('Photo by Jane Photographer on Pexels · <a href="https://www.pexels.com/license/"');
+        expect(res.body).not.toContain('javascript:');
+    });
+
     it('links to its sources', async () => {
         const res = await call(`/news/${PUBLISHED.slug}`);
         expect(res.body).toContain('https://www.federalregister.gov/documents/2026/07/30/x');

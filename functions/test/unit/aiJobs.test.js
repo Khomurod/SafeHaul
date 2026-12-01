@@ -29,6 +29,7 @@ const { extractApplicationDocuments } = require('../../ai/tasks/applicationDocum
 const { extractMedicalCardFields } = require('../../ai/tasks/medicalCardExtraction');
 const { analyzeDocumentPages } = require('../../ai/tasks/edocFieldPlacement');
 const { generateArticle, verifyArticleClaims } = require('../../ai/tasks/articleGeneration');
+const { chooseArticlePhoto, MAX_PHOTOS_PER_REQUEST } = require('../../ai/tasks/articleImageSelection');
 
 const PAGE = 'data:image/jpeg;base64,AAAA';
 const THEME = { name: 'Compliance', description: 'Rules.', editorialAngle: 'Plain.' };
@@ -65,6 +66,12 @@ const SENDERS = [
     [TASK_TYPES.ARTICLE_FACT_CHECK,
         () => verifyArticleClaims({ articleText: 'A draft.', sources: [], knowledge: null }),
         null],
+    [TASK_TYPES.ARTICLE_IMAGE_SELECTION,
+        () => chooseArticlePhoto({ article: { title: 'A rule' }, photos: [{ id: 'p1', dataUrl: PAGE }] }),
+        () => chooseArticlePhoto({
+            article: { title: 'A rule' },
+            photos: [{ id: 'p1', dataUrl: PAGE }, { id: 'p2', dataUrl: PAGE }, { id: 'p3', dataUrl: PAGE }],
+        })],
 ];
 
 async function taskSentBy(send) {
@@ -98,14 +105,20 @@ describe('which job each task type belongs to', () => {
         }
     });
 
-    it('is the five jobs the owner approved, with these task types', () => {
+    it('is the six jobs the owner approved, with these task types', () => {
         expect(JOBS.map((job) => [job.id, [...job.taskTypes]])).toEqual([
             ['licence_photo', ['cdl_extraction']],
             ['reports', ['psp_report_extraction', 'mvr_extraction']],
             ['company_documents', ['application_document_extraction', 'medical_card_extraction']],
             ['edoc_fields', ['edoc_field_placement']],
             ['blog', ['article_generation', 'article_fact_check', 'capability_claim_check', 'topic_selection']],
+            // Its own job, so the blog's writing keeps its text-only services.
+            ['article_photos', ['article_image_selection']],
         ]);
+        expect(getJob('article_photos')).toMatchObject({
+            label: 'Choose article photos',
+            description: 'Picking a photo that fits each News & Insights article.',
+        });
     });
 
     it('gives every job a label and a description for the console', () => {
@@ -200,7 +213,11 @@ describe("what a job needs", () => {
             company_documents: 'photos',
             edoc_fields: 'photos',
             blog: 'text',
+            article_photos: 'photos',
         });
+        // The photo check looks at photos; the blog's writing does not.
+        expect(getJob('article_photos').capabilities).toEqual([CAPABILITIES.VISION, CAPABILITIES.STRUCTURED_JSON]);
+        expect(getJob('blog').capabilities).not.toContain(CAPABILITIES.VISION);
     });
 });
 
@@ -253,7 +270,10 @@ describe("a job's largest request", () => {
             constantIn('companyApplications/aiExtract.js', 'MAX_PAGES_PER_DOCUMENT'),
             constantIn('applicationReportImport.js', 'MAX_PAGES'),
             constantIn('edocFieldPlacement.js', 'MAX_PAGES_PER_REQUEST'),
+            // The article photo check sends its candidates three at a time.
+            constantIn('ai/tasks/articleImageSelection.js', 'MAX_PHOTOS_PER_REQUEST'),
         ];
+        expect(MAX_PHOTOS_PER_REQUEST).toBeLessThanOrEqual(PHOTO_JOB_MAX_PAGES);
         expect(Math.max(...limits)).toBe(PHOTO_JOB_MAX_PAGES);
         for (const job of JOBS.filter((entry) => entry.needs === 'photos')) {
             expect(job.maxPages).toBe(PHOTO_JOB_MAX_PAGES);
