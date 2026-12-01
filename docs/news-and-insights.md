@@ -15,6 +15,7 @@ researched sources and an approved capability package.
 - [Content safety](#content-safety)
 - [Firestore model](#firestore-model)
 - [Public routes and SEO](#public-routes-and-seo)
+- [Presentation](#presentation)
 - [The removed landing strip](#the-removed-landing-strip)
 - [Deletion behaviour](#deletion-behaviour)
 - [Super Admin operation](#super-admin-operation)
@@ -496,7 +497,7 @@ Hosting rewrites:
 
 | Path | Response |
 | --- | --- |
-| `/news` | Index of the latest 30 published articles |
+| `/news` | Index of the latest 30 published articles: the newest large, the rest as cards |
 | `/news/{slug}` | Full article HTML with metadata and JSON-LD |
 | `/news/covers/{id}.png` | A SafeHaul article's drawn cover, only for an id in `productCovers.js` ([Image licensing](#articles-about-safehaul-a-drawn-cover)) |
 | `/news/feed.xml` | Atom feed (latest 20) |
@@ -524,8 +525,9 @@ published blog cannot do.
 Each article page carries a unique SEO title, meta description, canonical URL,
 Open Graph title/description/image, Twitter card, published and modified times,
 `SafeHaul Editorial Team` as author, `BlogPosting` JSON-LD, linked sources,
-descriptive image alt text, a clean h1→h2 heading structure, an internal link to
-the product, and a plain statement that the article is not legal advice.
+descriptive image alt text, a clean h1→h2 heading structure, links to the home
+page and the product, and a plain statement that the article is general
+information, not legal advice.
 Open Graph, the Twitter card and JSON-LD give the image's whole address: a stored
 path, such as a cover's or the illustration's, gets `https://safehaul.io` in
 front, because a crawler fetches it from elsewhere. The page itself and the JSON
@@ -589,33 +591,77 @@ same 404 as an unknown page.
 
 ## Presentation
 
-The pipeline above is unchanged by the 2026-08 marketing redesign. What changed
-is how the articles look, and one defect that had been shipping since the section
-launched.
+The News pages wear the home page's look (`web/index.html`, `home.css`):
+monochrome, the app's Inter with Geist Mono for labels, 8 px corners on buttons
+and 12 px on cards, no gradients. They carry its header (Product, Security and
+FAQ lead to the home page's sections; News is marked as the current page or
+section) and its footer, and end on its dark call-to-action band, "Book a
+walkthrough" leading to the home page's contact form. They ship no script: on a
+phone the header is the home page's (logo, Log in, the button), and an article
+leads back to `/news`. The owner chose this design as variant A of the
+2026-12 mock-ups (`functions/blog/publicApi/`: `pages.js` assembles, `parts.js`
+draws the pieces, `chrome.js` the page around them).
 
-**The chrome was unstyled.** `renderPage` emitted `<nav id="navbar">`,
-`.nav-logo` and `.footer-container`. The stylesheet contains no ID selectors and
-defines neither of those classes, so every article page rendered with an
-unstyled header and footer while the article body itself was fully styled. The
-renderer now emits the same `.navbar` / `.nav-link` / `.footer-section` classes
-the homepage uses, plus a skip link and the self-hosted font.
+- **Index.** The section's label and one heading, the newest article large (its
+  picture loaded first), then "Latest", the rest as cards: picture, theme, date,
+  reading time, title, excerpt. A card's title link covers the card. On a phone
+  the cards are rows of a small picture, theme, date and title. There are no
+  theme filters and no older-articles link: no route serves either.
+- **Article.** Back link, theme, date and reading time, title, excerpt, byline
+  with the number of sources, the picture with its credit, "Key points" (only
+  when the article stores a non-empty `keyPoints` list of strings; no article
+  does yet, and the pipeline does not write one), the body, its sources and the
+  line "General information, not legal advice." (kept on an article with no
+  sources), "In SafeHaul" (only on an article about SafeHaul:
+  its capability's first approved claim from the knowledge package, with its
+  first limitation when the capability is partial; for `overview`, or a
+  capability not built today, the home page's one-line summary of the product),
+  "Read next" (the three newest other articles; left out when that list cannot
+  be read, the article still served), and the band.
+- **Theme labels.** The page shows "Industry news", "Recruiting" and "Product
+  guide"; JSON-LD, `article:section` and the JSON cards keep the stored names.
+- **Pictures.** Every picture box is 16:10, the drawn covers' shape: a photo is
+  cropped to fill it, a SafeHaul drawing (a cover, the illustration) is shown
+  whole. Each `<img>` keeps its width and height; the article's picture and the
+  index's lead load at once, every other lazily. A card's picture has empty alt
+  text, because its title names the article; the article's own keeps the
+  check's alt text. An article without a usable picture takes the whole width.
+  Excerpts show whole: CSS line clamping cuts mid-word in Chromium, and the
+  pipeline caps an excerpt at 320 characters.
 
-**`.btn-secondary` did not exist.** The landing strip's "View all articles"
-button asked for a class the stylesheet never defined, so it rendered as a bare
-`.btn`. It is now a real variant.
+### The stylesheet is inside each page
 
-**The index and article pages are designed rather than merely styled.** Section
-15 of `landing/assets/css/styles.css` covers both: a centred index header with a
-card grid, and an article column set to a ~68-character measure with heading
-rhythm, blockquote treatment, a licensed hero image with visible attribution,
-and a **Sources** block styled as a deliberate part of the page. That last one is
-the section's credibility — every factual claim traces to a named source — and it
-had been rendering as an afterthought.
+`functions/blog/publicApi/news.css` is read once per instance and put, comments
+stripped, in a `<style>` element of every HTML page `serveBlogPublic` serves
+(`publicApi/styles.js`). Pages and their look must change together, and they
+deploy differently from the site around them: functions deploy at the merge, on
+both public sites at once, while `web/` reaches safehaul.io only when a release
+is promoted. So:
 
-Card titles are styled at both `h2` and `h3`, because the server-rendered index
-uses `h2` (under the page's own `h1`) while the landing strip uses `h3`. Without
-the `h2` rule the index inherited the global display scale and the cards became
-billboards.
+- **Not in `web/`**, as the five `news-*.css` files were: new markup would meet
+  old rules (or none) on safehaul.io until a promotion.
+- **Not a second route of the function** such as
+  `/news/assets/news.<hash>.css`: a page stays cached for about 10 minutes at
+  the CDN after a deploy, and would ask for a stylesheet name the new function no
+  longer serves; a refused name means an unstyled page.
+- **In the page**, markup and rules are one response, on both sites, through
+  every cache. It also saves the render-blocking request a first visit would
+  make. The cost is the sheet's bytes (about 13 KB, 3 KB compressed) on every
+  page instead of once per visitor.
+
+The file name is written out in `styles.js` so the incremental deploy
+(`scripts/deploy-functions-resolve.mjs`) redeploys `serveBlogPublic` when the
+sheet changes. The fonts, logo and illustration still come from `web/` at paths
+both sites serve. The sheet's header, buttons and footer copy `home.css`;
+change both together. The public site sends no Content-Security-Policy; one
+that ever does must allow this `<style>` (its hash or `'unsafe-inline'`) on
+`/news`.
+
+`news-foundation`, `news-chrome`, `news-footer` and `news-responsive.css`, with
+the Archivo font, now dress only the About and Privacy pages, which keep the old
+look. `news-article.css` is unused and goes in the next change: a merge deploys
+`web/` and the functions side by side, and until the new function is live the
+Testing site still serves the old article HTML, which links it.
 
 ## The removed landing strip
 
@@ -772,6 +818,21 @@ recorded as a verdict and not as an unqualified success; a published article
 carries its generation and verification transaction ids; and the deletion path
 records that the slot stays filled.
 
+Pages (`blogPublicPages.test.js`): one h1 and headings in order, the skip link,
+the home page's header, footer and band on each page and the 404 and error
+pages; the index's lead and cards, newest first, whole excerpts, no filter or
+paging control, and the owner's removed line absent; an article's parts in
+order, sources only with a usable address, the legal line without sources;
+"Key points" only from a non-empty list of strings, escaped; "In SafeHaul" only
+on an article about SafeHaul, in the package's words, a partial capability with
+its limitation, and never another capability's words; each kind of picture and
+credit; an article without a picture at full width; "Read next" without the
+article itself, read only for an article that exists, and without failing it;
+no generation record, photo verdict, picture history or capability id on a page; every stored value escaped; the JSON cards'
+fields unchanged; the chrome's text through `checkClaims`; and the stylesheet in
+one `<style>` on every page, comment-free, with no `<`, no import, only the two
+fonts both sites serve, and no route that serves it.
+
 `src/tests/landingNewsSection.test.js` covered the strip with 24 tests — links
 present, no committed cards, no React or app code pulled in, no `innerHTML`, alt
 text always set, graceful degradation, brand tokens reused, breakpoints at
@@ -792,6 +853,11 @@ Stated honestly rather than omitted:
   A source that starts failing is recorded per run but does not raise an alert.
 - **No visual-regression baselines** for the article or index pages; the roadmap
   item for screenshot baselines is still open, so layout is reviewed by eye.
+- **No "On this page" list** beside an article, which the mock-up drew: it needs
+  anchors on the body's headings, which the pipeline's block renderer does not
+  emit.
+- **About and Privacy keep the old look** and its stylesheets until they are
+  moved to the home page's.
 - **The removed landing card strip needed JavaScript.** With JS disabled it showed
   its placeholder and the link to `/news`, which is itself server-rendered and
   fully crawlable.

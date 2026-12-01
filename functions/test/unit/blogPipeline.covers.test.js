@@ -289,8 +289,9 @@ describe('how a page names its image', () => {
     it('shows a cover at its own size, and gives crawlers its whole address', async () => {
         const { body, jsonLd } = await show(COVER);
 
+        // The article's first picture, so it loads at once rather than lazily.
         expect(body).toContain('<img src="/news/covers/document-management.png" alt="'
-            + `${COVER.altText.replace(/'/g, '&#39;')}" loading="lazy" width="1600" height="1000">`);
+            + `${COVER.altText.replace(/'/g, '&#39;')}" width="1600" height="1000" loading="eager" fetchpriority="high" decoding="async">`);
         expect(body).toContain('<meta property="og:image" content="https://safehaul.io/news/covers/document-management.png">');
         expect(body).toContain('<meta name="twitter:image" content="https://safehaul.io/news/covers/document-management.png">');
         expect(body).toContain('<meta name="twitter:card" content="summary_large_image">');
@@ -300,7 +301,7 @@ describe('how a page names its image', () => {
     it('gives the illustration its whole address too, at the usual 1200 x 630', async () => {
         const { body, jsonLd } = await show(FALLBACK_IMAGE);
 
-        expect(body).toContain('<img src="/assets/images/news-fallback.svg" alt="SafeHaul News and Insights" loading="lazy" width="1200" height="630">');
+        expect(body).toContain('<img src="/assets/images/news-fallback.svg" alt="SafeHaul News and Insights" width="1200" height="630" loading="eager"');
         expect(body).toContain('<meta property="og:image" content="https://safehaul.io/assets/images/news-fallback.svg">');
         expect(jsonLd.image).toEqual(['https://safehaul.io/assets/images/news-fallback.svg']);
     });
@@ -341,6 +342,9 @@ describe('how a page names its image', () => {
     });
 
     it('gives a cover its own size on the index too, and a photo the usual one', async () => {
+        // The cover's article is the newer, so it leads the index and its
+        // picture loads at once; the card's waits. A card's picture is its
+        // title's illustration, so it carries no alt text of its own.
         mockPosts.set('2026-08-03_safehaul-education', POST);
         mockPosts.set('2026-08-02_industry-news', {
             title: 'FMCSA Updates Hours-of-Service Documentation Requirements',
@@ -355,8 +359,8 @@ describe('how a page names its image', () => {
         const res = await request('/news');
 
         expect(res.statusCode).toBe(200);
-        expect(res.body).toMatch(/<img src="\/news\/covers\/document-management\.png" alt="[^"]*" width="1600" height="1000" loading="lazy"/);
-        expect(res.body).toContain('<img src="https://images.pexels.com/photos/1/truck.jpg?h=650&amp;w=940" alt="A semi truck on a highway" width="1200" height="630" loading="lazy"');
+        expect(res.body).toMatch(/<img src="\/news\/covers\/document-management\.png" alt="" width="1600" height="1000" loading="eager"/);
+        expect(res.body).toContain('<img src="https://images.pexels.com/photos/1/truck.jpg?h=650&amp;w=940" alt="" width="1200" height="630" loading="lazy"');
     });
 
     it('leaves the landing page\'s cards the path as stored', async () => {

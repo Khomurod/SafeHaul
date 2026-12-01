@@ -81,6 +81,11 @@ async function unfilledSlots(dueSlotList) {
     return results;
 }
 
+/**
+ * What a public page may read of a post. `featureId` chooses the "In SafeHaul"
+ * box's copy and `keyPoints` fills the "Key points" box; neither reaches the
+ * JSON cards, which pick their own fields (`publicApi/rendering.js` `toCard`).
+ */
 function toPublicPost(doc) {
     const data = doc.data() || {};
     return {
@@ -89,6 +94,8 @@ function toPublicPost(doc) {
         slug: data.slug,
         excerpt: data.excerpt,
         theme: data.theme,
+        featureId: typeof data.featureId === 'string' ? data.featureId : null,
+        keyPoints: Array.isArray(data.keyPoints) ? data.keyPoints : [],
         contentBlocks: data.contentBlocks || [],
         image: data.image || null,
         sources: data.sources || [],

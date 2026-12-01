@@ -13,6 +13,13 @@ const SITE_NAME = 'SafeHaul';
 const SECTION_NAME = 'SafeHaul News & Insights';
 const AUTHOR = 'SafeHaul Editorial Team';
 
+/** Where the pages' "Log in" goes. */
+const APP_URL = 'https://app.safehaul.io';
+/** Where "Book a walkthrough" goes: the home page's contact form, as on the home page. */
+const WALKTHROUGH_URL = '/#contact';
+/** The product in one line, as the home page's opening says it. */
+const PRODUCT_LINE = 'Applications, the DQ file, signed documents and previous-employment verification in one place.';
+
 /** Cards on the landing page and in the index. */
 const LATEST_LIMIT = 3;
 const INDEX_LIMIT = 30;
@@ -36,13 +43,14 @@ function articleUrl(slug) {
     return `${ORIGIN}/news/${slug}`;
 }
 
+/** "Nov 29, 2026": the date as the pages show it. */
 function formatDisplayDate(publicationDate) {
     // Parsed as UTC noon so the displayed date matches `publicationDate`
     // regardless of the renderer's own timezone.
     const parsed = new Date(`${publicationDate}T12:00:00Z`);
     return Number.isNaN(parsed.getTime())
-        ? publicationDate
-        : parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+        ? String(publicationDate ?? '')
+        : parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 /** ISO 8601 timestamp for metadata. */
@@ -159,6 +167,9 @@ module.exports = {
     SITE_NAME,
     SECTION_NAME,
     AUTHOR,
+    APP_URL,
+    WALKTHROUGH_URL,
+    PRODUCT_LINE,
     LATEST_LIMIT,
     INDEX_LIMIT,
     CACHE_CONTROL,

@@ -1,5 +1,11 @@
 /*
- * SafeHaul /news — index and article
+ * SafeHaul /news — index and article, BEFORE THE 2026-12 REDESIGN
+ *
+ * UNUSED, AND DELETED IN THE NEXT CHANGE. The News pages now carry their own
+ * stylesheet (functions/blog/publicApi/news.css). This file stays one more
+ * release only because a merge deploys web/ and the functions side by side:
+ * until the new blog function is live, the Testing site still serves the old
+ * article HTML, which links this file.
  *
  * Extracted from the retired marketing site's `landing/assets/css/styles.css`
  * (3447 lines) when the landing page was removed and the blog kept. Only the

@@ -78,7 +78,7 @@ Single Firebase project **`truckerapp-system`**, region **`us-central1`**.
 | Cloud Functions | `functions/` | Node 22, **mixed v1 and v2** |
 | Firestore rules | `src/firestore.rules` | Deployed from here, not the repo root |
 | Storage rules | `src/storage.rules` | |
-| Public site | `web/` | Hand-written HTML, CSS and one script, **no build step, no framework**. Serves the home page at `/` (its contact form posts to `/api/contact` → `submitWebsiteLead`), the server-rendered blog's assets and the standalone public pages. |
+| Public site | `web/` | Hand-written HTML, CSS and one script, **no build step, no framework**. Serves the home page at `/` (its contact form posts to `/api/contact` → `submitWebsiteLead`), the fonts and images the server-rendered blog uses and the standalone public pages. |
 | Design system | `src/design-system/` | Business-neutral visual contract; see §11 |
 
 **Three communication patterns**: (1) **direct Firestore
@@ -1611,14 +1611,14 @@ log failed (a count of `status == 'failed'`, what `retryFailedAttempts` reads).
   by `FUNCTION_TARGET`; no name, or one it lacks, loads all), from its next
   deploy on. 256 MB stays the floor (`deployedEntryPoint.test.js`): at 128 MB a
   1st Gen function gets ~200 MHz, too little to load all in time.
-- **The blog owns its stylesheet.** `/news`, `/news/{slug}` and `/news/feed.xml`
-  are rendered by `serveBlogPublic` and styled by five files in
-  `web/assets/css/`, cut from the retired marketing site's single sheet at its
-  section boundaries and kept in its source order. **They are one stylesheet; the
-  `<link>` order in the shell is the cascade** — moving a rule between files or
-  re-ordering the tags can make a late override lose to an early rule. The parts
-  from the old sections 6, 16 and 18 style the navbar, cards and footer the blog
-  function emits; nothing in them may assume the homepage's markup exists.
+- **The News pages carry their own stylesheet.** `serveBlogPublic` renders
+  `/news`, `/news/{slug}` and their 404 in the home page's look and puts
+  `functions/blog/publicApi/news.css` in each page's `<style>`, so the look ships
+  with the markup at the merge, on both sites; a sheet in `web/` would reach
+  safehaul.io only at a promotion. Its header, buttons and footer copy
+  `web/assets/css/home.css`: change both. The About and Privacy pages keep the
+  old blog sheets (`web/assets/css/news-*.css`, the Archivo font); the link
+  order there is the cascade.
 
 ---
 
