@@ -20,6 +20,7 @@ jest.mock('firebase-functions/v2/scheduler', () => require('./blogPipeline.suppo
 jest.mock('../../firebaseAdmin', () => require('./blogPipeline.support').firebaseAdminMock());
 jest.mock('../../shared/rateLimiter', () => require('./blogPipeline.support').rateLimiterMock());
 jest.mock('../../ai/tasks/articleGeneration', () => require('./blogPipeline.support').articleGenerationMock());
+jest.mock('../../ai/tasks/articleEditorReview', () => require('./blogPipeline.support').articleEditorReviewMock());
 jest.mock('../../blog/media/credentials', () => require('./blogPipeline.support').mediaCredentialsMock());
 
 const mockChooseArticlePhoto = jest.fn();
@@ -209,6 +210,23 @@ describe('the image of an article about SafeHaul', () => {
             stage: 'publication',
             detail: null,
         });
+    });
+
+    it('publishes even when the photo history cannot be read, which it does not need', async () => {
+        const read = jest.spyOn(store, 'recentImages').mockImplementation(async () => {
+            throw new Error('Firestore unavailable');
+        });
+        try {
+            const { fetchImpl } = feedsAndLibraries();
+
+            const summary = await publishDueSlots({ now: EDUCATION_RUN, fetchImpl, mediaCredentials: LIBRARY_KEYS });
+
+            expect(summary.results.map((entry) => [entry.slot.themeId, entry.outcome])).toEqual([['safehaul-education', 'published']]);
+            expect(read).not.toHaveBeenCalled();
+            expect(mockPosts.get(EDUCATION_SLOT).image.imageUrl).toMatch(/^\/news\/covers\/[a-z-]+\.png$/);
+        } finally {
+            read.mockRestore();
+        }
     });
 
     it('is each capability\'s own, one each time the theme comes round', async () => {

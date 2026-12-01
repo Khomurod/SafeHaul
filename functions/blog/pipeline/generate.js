@@ -11,56 +11,50 @@
  *   5. build a fact package from the sources
  *   6. generate a structured draft through the shared AI router
  *   7. validate title, slug, description and structure
- *   8. verify claims against the sources (a separate AI request)
- *   9. verify SafeHaul claims against the approved capability package
+ *   8. verify SafeHaul claims against the approved capability package
+ *   9. verify claims against the sources (a separate AI request)
  *  10. check originality against recent articles
- *  11. choose the image: a SafeHaul article's drawn cover, or a licensed
+ *  11. the editor: score the draft against the bar; below it, one revision,
+ *      through steps 7 to 10 again and scored again
+ *  12. choose the image: a SafeHaul article's drawn cover, or a licensed
  *      photo that fits, or the SafeHaul illustration
- *  12. sanitize
- *  13. save
+ *  13. sanitize
+ *  14. save
  *
  * Refusing to publish is a valid, recorded outcome. There is no path in this
- * file that fills a slot with a fabricated topic, an unsupported claim or an
- * unlicensed image because the daily count would otherwise be short.
+ * file that fills a slot with a fabricated topic, an unsupported claim, an
+ * unlicensed image or an article below the editor's bar because the daily
+ * count would otherwise be short.
  */
 
 const { getTheme, THEME_IDS } = require('./themes');
 const { gatherSourceItems, fetchDocumentText } = require('../research/fetchSources');
 const { isPrimary } = require('../research/sources');
 const dedupe = require('./dedupe');
-const sanitize = require('./sanitize');
 const { isLicenceComplete } = require('../media/imageProviders');
 const { IMAGE_REPEAT_WINDOW, keyFactsFor, pickArticleImage } = require('../media/pickImage');
 const { productCoverFor } = require('../media/productCovers');
 const knowledgePackage = require('../../ai/knowledge/safehaulCapabilities');
-const { generateArticle, verifyArticleClaims } = require('../../ai/tasks/articleGeneration');
+const { generateArticle } = require('../../ai/tasks/articleGeneration');
 const { MAX_CANDIDATES, isRoadFreightRelevant, buildCandidates } = require('./candidates');
 const { buildFactPackage, sourcingIsSufficient } = require('./evidence');
 const { MIN_WORD_COUNT, validateDraft } = require('./validation');
 const { PUBLIC_ORIGIN, buildSeo } = require('./seo');
-
-/** Outcomes, so a refusal is as legible as a success. */
-const OUTCOME = Object.freeze({
-    PUBLISHED: 'published',
-    SKIPPED_NO_SOURCES: 'skipped_no_sources',
-    SKIPPED_ALL_DUPLICATES: 'skipped_all_duplicates',
-    SKIPPED_VALIDATION: 'skipped_validation',
-    SKIPPED_UNSUPPORTED_CLAIMS: 'skipped_unsupported_claims',
-    SKIPPED_PROHIBITED_CLAIM: 'skipped_prohibited_claim',
-    SKIPPED_NOT_ORIGINAL: 'skipped_not_original',
-    SKIPPED_SLOT_TAKEN: 'skipped_slot_taken',
-    FAILED_GENERATION: 'failed_generation',
-});
+const { OUTCOME } = require('./outcomes');
+const { checkDraft, noteChecks, noteGeneration } = require('./checks');
+const { loadEditorial, runEditor } = require('./editor');
 
 /*
- * `runSlot` is over 350 lines and is deliberately kept whole. It is the pipeline's
- * control-flow spine: thirteen stages in a fixed order, each with a return
- * site that records why a slot was refused, and `runLedger` documents itself
- * against those return sites. The helpers it decides with live in
- * `candidates.js`, `evidence.js`, `validation.js`, `seo.js` and, for the
- * image, `../media/pickImage.js` and `../media/productCovers.js`; decomposing
- * the loop itself is a behaviour-risk refactor that deserves its own unit and
- * its own evidence, not a side effect of a size campaign.
+ * `runSlot` is the pipeline's control-flow spine and is deliberately kept whole:
+ * fourteen stages in a fixed order, each with a return site that records why a
+ * slot was refused, and `runLedger` documents itself against those return
+ * sites. The helpers it decides with live in `candidates.js`, `evidence.js`,
+ * `validation.js`, `seo.js` and, for the image, `../media/pickImage.js` and
+ * `../media/productCovers.js`. Two runs of stages live in their own modules
+ * because they are used twice or decide twice: steps 7 to 10 (`checks.js`),
+ * which the editor's revision passes again, whole; and step 11 (`editor.js`),
+ * the review and the one revision. Each hands back the outcome its stage
+ * refused with, and `runSlot` still returns it through `finish`.
  */
 
 /**
@@ -72,10 +66,16 @@ const OUTCOME = Object.freeze({
  * @param {Map} [context.mediaCredentials]
  * @param {Function} [context.fetchImpl]
  * @param {object} [context.aiDeps]
- * @returns {Promise<{ outcome: string, slot: object, detail?: string, post?: object }>}
+ * @param {Function} [context.clock] the wall clock, for the editor's time budget
+ * @returns {Promise<{ outcome: string, slot: object, detail?: string, post?: object,
+ *   closesDay?: boolean }>} `closesDay` when the editor refused the article
+ *   after its revision: the scheduler closes the day
  */
 async function runSlot(slot, context) {
-    const { store, mediaCredentials = new Map(), fetchImpl, aiDeps = {}, now = Date.now() } = context;
+    const {
+        store, mediaCredentials = new Map(), fetchImpl, aiDeps = {}, now = Date.now(), clock = Date.now,
+    } = context;
+    const startedAt = clock();
     const theme = getTheme(slot.themeId);
     if (!theme) throw new Error(`Unknown theme "${slot.themeId}".`);
 
@@ -88,7 +88,10 @@ async function runSlot(slot, context) {
      * `runSlot` returns it once, at the end, through `finish`.
      */
     const trail = {
-        transactions: { generation: null, verification: null },
+        // `generation` and `verification` are the draft that decided the run
+        // (a revision's, once there is one); `firstDraft` the draft the editor
+        // sent back, and `editor` each review.
+        transactions: { generation: null, verification: null, editor: [], firstDraft: [] },
         verification: null,
         providerId: null,
         model: null,
@@ -104,10 +107,24 @@ async function runSlot(slot, context) {
     }
 
     const recentPosts = await store.recentForDeduplication({ now });
+    // The SafeHaul theme is written from the capability package and gets its
+    // capability's drawn cover; the other themes, from the news, get a photo.
+    const usesKnowledge = theme.id === 'safehaul-education';
     // The photos the latest articles use, read here, before any paid AI
-    // request, so a failed read costs no written article.
-    const usedImages = await store.recentImages({ limit: IMAGE_REPEAT_WINDOW });
+    // request, so a failed read costs no written article. Only for a theme
+    // that uses photos: an article about SafeHaul needs none, so it publishes
+    // even when this read fails.
+    const usedImages = usesKnowledge ? [] : await store.recentImages({ limit: IMAGE_REPEAT_WINDOW });
     const recentTitles = recentPosts.slice(0, 25).map((post) => post.title).filter(Boolean);
+    // The editor's bar, standing notes and examples, also read before any paid
+    // AI request: no draft is judged without the bar, so none is written.
+    let editorial;
+    try {
+        editorial = await loadEditorial(store);
+    } catch (error) {
+        console.error(`[blog/generate] the quality bar could not be read: ${error?.message || 'unknown'}`);
+        return finish({ outcome: OUTCOME.SKIPPED_UNREVIEWED, slot, detail: 'The quality bar could not be read, so no article was written.' });
+    }
 
     // --- 1 & 2. Gather and clean source items ---------------------------------
     let sources = [];
@@ -248,17 +265,20 @@ async function runSlot(slot, context) {
 
     // --- 6. Generate -----------------------------------------------------------
     const knowledge = knowledgePackage.buildKnowledgeBriefing();
-    const usesKnowledge = theme.id === 'safehaul-education';
+    // What the author is told; the editor's revision tells it again.
+    const brief = {
+        theme,
+        topic,
+        sources,
+        knowledge: usesKnowledge ? knowledge : null,
+        recentTitles,
+        standingNotes: editorial.notes,
+        examples: editorial.examples,
+    };
 
     let generated;
     try {
-        generated = await generateArticle({
-            theme,
-            topic,
-            sources,
-            knowledge: usesKnowledge ? knowledge : null,
-            recentTitles,
-        }, aiDeps);
+        generated = await generateArticle(brief, aiDeps);
     } catch (error) {
         return finish({
             outcome: OUTCOME.FAILED_GENERATION,
@@ -272,92 +292,25 @@ async function runSlot(slot, context) {
         });
     }
 
-    trail.transactions.generation = generated.transactionId || null;
-    trail.providerId = generated.providerId || null;
-    trail.model = generated.model || null;
-    trail.fallbackCount = Number.isInteger(generated.fallbackCount) ? generated.fallbackCount : null;
+    noteGeneration(trail, generated);
 
-    // --- 7. Structural validation ---------------------------------------------
-    const validated = validateDraft(generated.article);
-    if (!validated.ok) {
-        return finish({ outcome: OUTCOME.SKIPPED_VALIDATION, slot, detail: validated.problems.join('; ') });
-    }
+    // --- 7 to 10. Validation, SafeHaul claims, fact-check, originality -------
+    const checks = { sources, usesKnowledge, knowledge, recentPosts, aiDeps };
+    const firstCheck = await checkDraft(generated.article, checks);
+    noteChecks(trail, firstCheck);
+    if (!firstCheck.ok) return finish({ outcome: firstCheck.outcome, slot, detail: firstCheck.detail });
 
-    const plainText = sanitize.blocksToPlainText(validated.blocks);
+    // --- 11. The editor ---------------------------------------------------------
+    // Scores the checked draft against the bar. Below it, one revision, checked
+    // again in full and scored again; still below, the day closes.
+    const edited = await runEditor({
+        checked: firstCheck, generated, brief, checks, editorial, trail, store, aiDeps, startedAt, clock,
+    });
+    if (!edited.ok) return finish({ ...edited.refusal, slot });
+    ({ generated } = edited);
+    const { validated, verification, originality } = edited.checked;
 
-    // --- 9. SafeHaul claim check (deterministic, runs for every theme) --------
-    // Deliberately before the AI verification step: it is free, it cannot be
-    // talked out of a verdict, and it applies even to a news article that
-    // mentions SafeHaul in passing. There, only what it says about SafeHaul is
-    // checked: "run an MVR check on every applicant" is advice to a carrier, not
-    // a claim that SafeHaul runs one. The title is its own sentence.
-    const claimCheck = knowledgePackage.checkClaims(
-        `${validated.title}.\n${plainText}`,
-        { scope: usesKnowledge ? 'all' : 'mentions' },
-    );
-    if (!claimCheck.ok) {
-        return finish({
-            outcome: OUTCOME.SKIPPED_PROHIBITED_CLAIM,
-            slot,
-            detail: claimCheck.violations.map((violation) => violation.claim).join('; '),
-        });
-    }
-
-    // --- 8. Source-backed claim verification ---------------------------------
-    let verification = { supported: true, unsupportedClaims: [], notes: 'not run' };
-    if (sources.length > 0 || usesKnowledge) {
-        try {
-            const checked = await verifyArticleClaims({
-                articleText: `${validated.title}\n\n${plainText}`,
-                sources,
-                knowledge: usesKnowledge ? knowledge : null,
-            }, aiDeps);
-            verification = checked.verification;
-            trail.transactions.verification = checked.transactionId || null;
-        } catch {
-            // A verification step that cannot run must not silently pass an
-            // article. Publishing unverified factual claims is the failure mode
-            // this whole pipeline exists to avoid.
-            return finish({ outcome: OUTCOME.SKIPPED_UNSUPPORTED_CLAIMS, slot, detail: 'verification step unavailable' });
-        }
-
-        // A verdict that lists unsupported claims is not a pass, whatever its
-        // flag says: the prompt asks for `supported: false` whenever anything is
-        // listed, and a reply listing claims beside `true` used to publish.
-        const listed = Array.isArray(verification.unsupportedClaims) ? verification.unsupportedClaims : [];
-        verification = { ...verification, unsupportedClaims: listed, supported: verification.supported === true && listed.length === 0 };
-
-        // The verdict, recorded whichever way it went. A successful fact-check
-        // transaction that returned `supported: false` is the case that read as
-        // two green rows and no article.
-        trail.verification = {
-            supported: verification.supported,
-            unsupportedClaimCount: listed.length,
-        };
-
-        if (!verification.supported) {
-            return finish({
-                outcome: OUTCOME.SKIPPED_UNSUPPORTED_CLAIMS,
-                slot,
-                detail: listed.slice(0, 3).join(' | ') || 'the fact-check did not confirm the draft',
-            });
-        }
-    }
-
-    // --- 10. Originality against recent articles ------------------------------
-    const originality = dedupe.checkForDuplicate(
-        { title: validated.title, sourceUrls: sources.map((source) => source.url) },
-        recentPosts,
-    );
-    if (originality.duplicate) {
-        return finish({
-            outcome: OUTCOME.SKIPPED_NOT_ORIGINAL,
-            slot,
-            detail: `${originality.reason} (similarity ${originality.similarity})`,
-        });
-    }
-
-    // --- 11. The image --------------------------------------------------------
+    // --- 12. The image --------------------------------------------------------
     // An article about SafeHaul gets the drawing of the screen its capability
     // lives on (`../media/productCovers.js`): SafeHaul's own picture, so there
     // is no photo search and no photo check. Any other article: several results
@@ -393,7 +346,7 @@ async function runSlot(slot, context) {
         return finish({ outcome: OUTCOME.SKIPPED_VALIDATION, slot, detail: 'no image with complete licence metadata', stage: 'image' });
     }
 
-    // --- 12 & 13. Assemble and save ------------------------------------------
+    // --- 13 & 14. Assemble and save ------------------------------------------
     const post = {
         title: validated.title,
         slug: validated.slug,
@@ -435,6 +388,10 @@ async function runSlot(slot, context) {
             generationTransactionId: trail.transactions.generation || null,
             verificationTransactionId: trail.transactions.verification || null,
         },
+        // The editor's scores, the bar they were judged against, whether the
+        // article was revised, and the remarks. Internal, like `generation`:
+        // `publicApi.js` serves neither, on a page, a card or the feed.
+        editorReview: edited.record,
         knowledgeVersion: knowledge.version,
         normalizedTitle: dedupe.normalizeTitle(validated.title),
         topicTokens: dedupe.topicTokens(validated.title),
@@ -446,8 +403,13 @@ async function runSlot(slot, context) {
 
     const saved = await store.createPost(post);
     if (!saved.created) {
-        // Another run won the race. Correct outcome, not an error.
-        return finish({ outcome: OUTCOME.SKIPPED_SLOT_TAKEN, slot });
+        // Another run won the race, or the editor closed the day while this
+        // article was being written. Correct outcomes, not errors.
+        return finish({
+            outcome: OUTCOME.SKIPPED_SLOT_TAKEN,
+            slot,
+            ...(saved.dayClosed && { detail: 'The editor closed this day while the article was being written.' }),
+        });
     }
 
     return finish({ outcome: OUTCOME.PUBLISHED, slot, post: { ...post, id: saved.id }, ...imageNote });

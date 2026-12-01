@@ -159,9 +159,16 @@ describe('blog store — Firestore query extraction', () => {
                 'listForAdmin',
                 'recentForDeduplication',
                 'recentImages',
+                'recentScoredPosts',
                 'listPublishedSlugs',
             ]),
         );
+    });
+
+    it('reads the editor\'s query as the published list\'s shape, on its declared index', () => {
+        const scored = chains.find((chain) => chain.name === 'recentScoredPosts');
+        expect(scored.wheres).toEqual([{ field: 'status', op: '==' }]);
+        expect(scored.orderBys).toEqual([{ field: 'publicationDate', direction: 'DESCENDING' }]);
     });
 
     it('reads the filters and ordering off each chain', () => {

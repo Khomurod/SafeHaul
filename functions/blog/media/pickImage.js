@@ -24,7 +24,7 @@
  * an article published long ago.
  */
 
-const { cleanText, safeUrl } = require('../pipeline/sanitize');
+const { cleanText, firstSentence, safeUrl } = require('../pipeline/sanitize');
 const {
     PROVIDERS, PROVIDERS_BY_ID, FALLBACK_IMAGE, searchPhotos, trackUnsplashDownload,
 } = require('./imageProviders');
@@ -72,12 +72,6 @@ function searchQueries(article) {
         }
     }
     return queries.length ? queries.slice(0, MAX_QUERIES) : [DEFAULT_QUERY];
-}
-
-function firstSentence(value) {
-    const textValue = cleanText(value, 1000);
-    const [sentence] = textValue.split(/(?<=[.!?])\s+/);
-    return cleanText(sentence, 240);
 }
 
 /**

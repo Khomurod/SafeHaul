@@ -96,6 +96,8 @@ const BLOG_REASONS = Object.freeze({
     skipped_validation: 'черновик не прошёл проверку',
     skipped_prohibited_claim: 'запрещённое утверждение о SafeHaul',
     skipped_unsupported_claims: 'утверждение без подтверждения',
+    skipped_quality: 'статья ниже планки качества редактора',
+    skipped_unreviewed: 'редактор не смог оценить статью',
     failed_generation: 'ИИ не написал статью',
 });
 

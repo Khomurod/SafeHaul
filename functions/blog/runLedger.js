@@ -67,6 +67,9 @@ const STAGE = Object.freeze({
     CLAIM_CHECK: 'claim_check',
     VERIFICATION: 'verification',
     ORIGINALITY: 'originality',
+    // The editor's score against the bar, after every check and before the
+    // image (`pipeline/editor.js`).
+    EDITOR: 'editor',
     IMAGE: 'image',
     PUBLICATION: 'publication',
 });
@@ -87,6 +90,10 @@ const STAGE_BY_OUTCOME = Object.freeze({
     // SafeHaul, the other that a factual claim was not supported by its sources.
     skipped_prohibited_claim: STAGE.CLAIM_CHECK,
     skipped_unsupported_claims: STAGE.VERIFICATION,
+    // Below the bar after one revision, and an editor that could not review:
+    // one stage, two outcomes, because only the first closes the day.
+    skipped_quality: STAGE.EDITOR,
+    skipped_unreviewed: STAGE.EDITOR,
 });
 
 const KNOWN_STAGES = new Set(Object.values(STAGE));
@@ -114,6 +121,11 @@ function shortText(value, limit = MAX_DETAIL_CHARS) {
     return trimmed ? trimmed.slice(0, limit) : null;
 }
 
+/** Transaction ids, at most a few, each bounded. */
+function idList(value, max = 4) {
+    return (Array.isArray(value) ? value : []).map((id) => shortText(id, 64)).filter(Boolean).slice(0, max);
+}
+
 /**
  * Records one slot's result from one run.
  *
@@ -126,7 +138,9 @@ function shortText(value, limit = MAX_DETAIL_CHARS) {
  * @param {object} entry.slot `{ key, themeId, publicationDate }`
  * @param {string} [entry.detail] the pipeline's own short explanation
  * @param {string} [entry.trigger] `scheduled` or `manual`
- * @param {object} [entry.transactions] `{ generation, verification }` ids
+ * @param {object} [entry.transactions] `{ generation, verification, editor,
+ *   firstDraft }`: the draft that decided the run and its fact-check, each of
+ *   the editor's reviews, and the draft it sent back for revision
  * @param {object} [entry.verification] `{ supported, unsupportedClaimCount }`
  */
 async function recordSlotRun(entry) {
@@ -148,6 +162,11 @@ async function recordSlotRun(entry) {
             // timeline could not be connected by anything at all.
             generationTransactionId: shortText(entry?.transactions?.generation, 64),
             verificationTransactionId: shortText(entry?.transactions?.verification, 64),
+            // Added with the editor: its reviews, and, once it asked for a
+            // revision, the first draft's generation and fact-check. The two
+            // fields above are then the revision's.
+            editorTransactionIds: idList(entry?.transactions?.editor),
+            firstDraftTransactionIds: idList(entry?.transactions?.firstDraft),
             // The fact-check *verdict*, which is not the same fact as whether the
             // fact-check transaction succeeded. `supported: false` is a valid
             // response, so the transaction is a success and the article is
@@ -204,6 +223,8 @@ async function readRecentSlotRuns(limit = DEFAULT_PAGE) {
                 trigger: data.trigger || null,
                 generationTransactionId: data.generationTransactionId || null,
                 verificationTransactionId: data.verificationTransactionId || null,
+                editorTransactionIds: idList(data.editorTransactionIds),
+                firstDraftTransactionIds: idList(data.firstDraftTransactionIds),
                 verificationSupported: typeof data.verificationSupported === 'boolean'
                     ? data.verificationSupported
                     : null,

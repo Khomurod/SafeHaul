@@ -2,7 +2,8 @@
 
 An automated blog. One article publishes every calendar day, its theme rotating
 through three, generated through the [shared AI platform](./ai-platform.md) from
-researched sources and an approved capability package.
+researched sources and an approved capability package, once an AI editor has
+scored it at or above a quality bar that rises with the blog.
 
 - [Themes and schedule](#themes-and-schedule)
 - [Why the timezone work matters](#why-the-timezone-work-matters)
@@ -10,6 +11,7 @@ researched sources and an approved capability package.
 - [Research source policy](#research-source-policy)
 - [SafeHaul knowledge package](#safehaul-knowledge-package)
 - [Generation pipeline](#generation-pipeline)
+- [The editor](#the-editor)
 - [Duplicate prevention](#duplicate-prevention)
 - [Image licensing](#image-licensing)
 - [Content safety](#content-safety)
@@ -43,7 +45,9 @@ function's 540-second timeout. Once any of the day's three slots holds an articl
 a deleted one included, every later run that day does nothing. That provides four
 properties without extra machinery: it is idempotent, retry-safe, it recovers a
 day missed during a provider outage (the day stays open until midnight), and it
-never publishes two articles in a day.
+never publishes two articles in a day. A day also closes with no article when
+the editor scored its draft below the bar after one revision
+([The editor](#the-editor)); nothing else a run refuses closes it.
 
 It was three a day, one per theme at 07:00, 12:00 and 17:00, until the owner
 chose fewer articles in October 2026. Article keys did not change.
@@ -189,25 +193,32 @@ recorded refusal out:
    that one is a safety control, not a convenience.
 4. Compare against the last 60 days.
 5. Build a fact package from the lead item plus topically-related corroboration.
-6. Generate a structured draft through the shared router.
+6. Generate a structured draft through the shared router, with the editor's
+   standing notes and the two best recent articles as examples.
 7. Validate title, slug, meta description, excerpt, structure and word count.
 8. Check SafeHaul claims deterministically against the knowledge package.
 9. Verify factual claims against the sources — a **separate** AI request, because
    a model asked to check its own work in the same breath tends to approve it.
 10. Check originality against recent articles.
-11. Choose the image: an article about SafeHaul gets its capability's drawn
+11. The editor: score the draft against the bar; below it, one revision that
+    passes steps 7 to 10 again and is scored again ([The editor](#the-editor)).
+12. Choose the image: an article about SafeHaul gets its capability's drawn
     cover; any other, a licensed photo that fits, checked by an AI, or the
     SafeHaul illustration ([Image licensing](#image-licensing)).
-12. Sanitize.
-13. Save.
+13. Sanitize.
+14. Save.
+
+Steps 7 to 10 are one function (`pipeline/checks.js`) and step 11 its own module
+(`pipeline/editor.js`), so a revision passes exactly the checks its draft did.
 
 **Refusing to publish is a valid, recorded outcome.** No path fills a slot with a
 fabricated topic, an unsupported claim or an unlicensed image to reach the daily
 count. Recorded outcomes: `published`, `skipped_no_sources`,
 `skipped_all_duplicates`, `skipped_validation`, `skipped_unsupported_claims`,
-`skipped_prohibited_claim`, `skipped_not_original`, `skipped_slot_taken` and
-`failed_generation`. Rows from before one article a day may also carry
-`deferred_to_next_run`: a second due slot held for the next hour.
+`skipped_prohibited_claim`, `skipped_not_original`, `skipped_quality`,
+`skipped_unreviewed`, `skipped_slot_taken` and `failed_generation`. Rows from
+before one article a day may also carry `deferred_to_next_run`: a second due
+slot held for the next hour.
 
 If the verification step itself cannot run, the article is **not** published.
 Publishing unverified factual claims is the failure mode the pipeline exists to
@@ -227,12 +238,13 @@ manual:
 | Field | Notes |
 | --- | --- |
 | `outcome` | one of the values above |
-| `stage` | `scheduling`, `sourcing`, `generation`, `validation`, `claim_check`, `verification`, `originality`, `image`, `publication` |
+| `stage` | `scheduling`, `sourcing`, `generation`, `validation`, `claim_check`, `verification`, `originality`, `editor`, `image`, `publication` |
 | `slotKey`, `themeId`, `publicationDate`, `trigger` | which slot, and whether the schedule or an operator started it |
 | `detail` | the safe reason, bounded. On an article published with the SafeHaul illustration, why no photo was used (stage `image`) |
 | `slug` | present when something published |
-| `generationTransactionId`, `verificationTransactionId` | join keys into AI Integrations' Log tab |
-| `verificationSupported`, `unsupportedClaimCount` | the fact-check's own answer, separate from its transaction succeeding |
+| `generationTransactionId`, `verificationTransactionId` | join keys into AI Integrations' Log tab: the draft that decided the run and its fact-check, so a revision's once there is one |
+| `editorTransactionIds`, `firstDraftTransactionIds` | the editor's reviews, and the draft it sent back for revision (its generation and fact-check); empty on rows from before the editor |
+| `verificationSupported`, `unsupportedClaimCount` | the latest fact-check's own answer, separate from its transaction succeeding |
 | `providerId`, `model`, `fallbackCount` | who served the generation |
 | `createdAt`, `expiresAt` | 30-day TTL, following the `ai_telemetry` precedent |
 
@@ -245,6 +257,67 @@ factual claim was not supported by its sources.
 Writing a ledger row can never fail a run: `recordSlotRun` swallows its own
 errors. A publication that happened must not be reported as a failure because its
 bookkeeping did not land.
+
+## The editor
+
+A second AI request after the author, `article_editor_review` in the `blog` job
+(`functions/ai/tasks/articleEditorReview.js`), scores every draft that passed
+steps 7 to 10, before its image is chosen.
+
+- **The rubric.** Six points, each a whole number from 1 to 10 on one scale with
+  a line per level: usefulness to a carrier; specifics (numbers, dates, rule
+  citations); clarity; novelty against the recently published titles; the
+  headline; sources. 7 is a solid article a carrier would be glad to read; 9 and
+  10 are rare. An article about SafeHaul, written from the capability package,
+  is told not to lose points for citing no outside source. Temperature 0. The
+  answer also holds up to five concrete remarks and up to three short standing
+  rules for the author ("lessons"). The overall score is the mean of the six, to
+  one decimal, worked out in code: the schema allows no overall, and the bar is
+  not in the prompt.
+- **The bar.** The average overall score of the 10 most recent published
+  articles that have one, never below 7 and never above 8.5
+  (`pipeline/quality.js`). Older articles have no score and do not count;
+  deleted ones never do. The cap matters because only published articles
+  count: a bar above what the editor gives most drafts would refuse every draft,
+  no new score would bring it down, and the blog would stop for good.
+- **At or above the bar** the article goes on to its image and publishes.
+- **Below it, one revision.** The author is asked again with the same brief,
+  the editor's remarks and its previous draft; the revision passes validation,
+  the SafeHaul claim check, the fact-check and originality again, whole, and the
+  editor scores it again. Never a second revision, and never an unchecked one.
+  A revision a check refuses is recorded under that check's outcome, its
+  `detail` starting `revision:`; one that cannot be written is
+  `failed_generation`.
+- **Still below: `skipped_quality`**, stage `editor`, its `detail` naming both
+  scores and the bar. The scheduler then writes `blog_days/{publicationDate}`
+  and every later run that day does nothing, as for a published day
+  (`dayState` in `scheduler.js`); `createPost` reads the same document in its
+  transaction, so an article written meanwhile stands down too. The next day
+  opens as usual. A failed write leaves the day open and says so in the row.
+- **No review: `skipped_unreviewed`**, stage `editor`: no service answered, the
+  answer had no score, the bar could not be read (checked before any paid
+  request), or no time was left. Never published unreviewed. The day stays open,
+  as after a failed generation, so a later run tries again.
+- **Time.** A run has the function's 540 seconds and the image step may take
+  about 100. A review is capped at 60 s (30 s a service); a revision's three
+  requests each get what is left before 420 s, up to their own ceilings (180,
+  120, 60 s), less the least the later ones need. A revision there is no time
+  for is not started: `skipped_quality` with the day left open.
+- **Standing notes.** Each review's lessons are merged into
+  `blog_settings/editorLessons` in a transaction: duplicates merge by their
+  words (case, punctuation and contractions aside), the newest wording first,
+  at most 20, the ones not repeated for longest dropped. The author gets them as
+  "Editor's standing notes", framed as writing guidance to apply where it fits,
+  never a source of claims, with the titles and first sentences of the two
+  highest-scored of the latest 10 scored articles as the standard expected.
+  Every later prompt carries a lesson, so one that carries a link, an address
+  or a domain, names SafeHaul, or asks to promote, endorse, sell or recommend
+  something by name is dropped. A notes read or write that fails is logged and
+  never fails the run.
+
+The editor's answer and its verdict reach the Log tab like the fact-check's:
+`meets_bar`, or `below_bar` in the warning tone. Nothing about the editor
+reaches a public page, card or feed.
 
 ## Duplicate prevention
 
@@ -466,6 +539,7 @@ client including Super Admins.
 | `previousImages` | The image records the article showed before, each with `replacedAt` and `reason`; appended, never removed. Internal |
 | `imageBackfill` | Only once [its older picture was replaced](#older-articles-a-new-picture): `replacedAt`, `reason`, `outcome` (`photo`, `cover`, `illustration`), `coverMatch`, `transactionIds`, `libraryRequests`, `refused`. Internal |
 | `imageBackfillAttempts` | An older article searched and left as it was: each attempt's `at`, `libraryRequests` and `refused`, the last hour's only, for the hourly budget. Internal |
+| `editorReview` | [The editor](#the-editor)'s verdict on the published text: `scores` (the six), `overall`, the `bar` it was judged against, `revised`, `remarks`, `transactionIds`; when revised, `firstReview` (`scores`, `overall`, `remarks`) and `firstDraftTransactionIds`. Internal. Older articles have none |
 | `seo` | canonicalUrl, metaDescription, openGraph, twitter, author, publicationDate |
 | `generation` | provider, model, fallbackCount, wordCount, verification summary, claim-check result, originality similarity, source count, hasPrimarySource, and the generation/verification `transactionId`s |
 | `knowledgeVersion` | Which knowledge package authorised the SafeHaul claims |
@@ -483,6 +557,11 @@ internal.
 
 The article keeps its own copy of the transaction ids because it outlives the
 ledger row: `blog_runs` expires after 30 days and a published article does not.
+
+`blog_settings/editorLessons` (`lessons`: `text`, `addedAt`, `lastSeenAt`,
+`times`; `updatedAt`) and `blog_days/{publicationDate}` (`closed`, `reason:
+'quality'`, `slotKey`, `themeId`, `detail`, `closedAt`) are server-only too: no
+rule names them, so every client is refused, and only the Admin SDK writes them.
 
 `blog_runs/{runId}` — also **server-only** (`allow read, write: if false`), read
 through the `listBlogRuns` callable. Fields are listed under
@@ -712,7 +791,11 @@ the article from every public surface, and that day has no article.
 ## Super Admin operation
 
 **Super Admin → Blog Posts** is deliberately minimal: article titles, a
-publication date to disambiguate similar titles, and Delete. No editor, no
+publication date to disambiguate similar titles, the editor's score ("8.2 / 10",
+with the bar it met and "revised"; "—" for an article from before the editor),
+and Delete. Above the list, two tiles say the bar a new article must
+reach and the average of the last 10 scored articles, with how the latest moved
+it, and **Editor's standing notes** opens the standing notes, read-only. No editor, no
 approval queue, no status workflow — publishing is automatic and the articles are
 not meant to be hand-edited, so every one of those additions would be surface
 area with no user.
@@ -721,8 +804,11 @@ area with no user.
 uses, so it cannot double-publish. It is useful for publishing the day's article
 after a provider outage without waiting for the next hour, and it offers the day
 to the theme that hour's scheduled run would. A run that publishes nothing is
-usually correct — the day's article is out, or not due before 07:00 — and is
-reported as information, not as a failure.
+usually correct — the day's article is out, or not due before 07:00, or the
+editor closed the day (`daySkipped`) — and is reported as information, not as a
+failure. Until a release is promoted, Production's older screen does not know
+`daySkipped` and calls a closed day's check "already published"; Publication
+runs says what happened.
 
 **Publication runs** reads the ledger: one row per slot per run, with the stage
 that refused, the safe detail, the trigger, and the fact-check's own verdict where
@@ -759,9 +845,21 @@ the keys above it.
 ## Testing
 
 The `functions/test/unit/blogPipeline.*.test.js` suites, `claimScope.test.js`,
-`articleFactCheck.test.js`, for photos `blogMedia.*.test.js` and
+`articleFactCheck.test.js`, for the editor `articleEditorReview.test.js`,
+`blogQuality.test.js`, `articleGeneration.prompt.test.js` and
+`blogPipeline.editor.test.js` (on the screen `BlogPostsView.contract.quality.test.jsx`), for photos `blogMedia.*.test.js` and
 `articleImageSelection.test.js`, and for covers `blogProductCovers.test.js`. No
 test contacts a real feed, AI provider or image provider.
+
+The editor: the rubric, six whole scores and nothing else in the schema, the
+overall worked out in code and a model-written one ignored; the bar with its
+floor, its cap and no scored articles; one revision guided by the remarks,
+checked again in full and scored again, never a second; the day closed after
+it, offered to no other theme, and an article written meanwhile standing down;
+an editor that cannot answer, a revision a check refuses and one there is no
+time for leaving the day open; the lessons merged, deduplicated and kept to 20;
+the notes and examples in the author's prompt; nothing of it on a public page;
+and the callables' added fields.
 
 Covers: a drawing for each capability the SafeHaul theme can write about and no
 other, each a 1600×1000 PNG of at most 200 KB with complete licence fields; the
@@ -877,6 +975,13 @@ Stated honestly rather than omitted:
   its score enforces them, so a photo that breaks one can still pass if the
   model misjudges it; no test can prove a real model's eye. Openverse photos are
   only as well described as their uploaders made them.
+- **The editor is an AI's judgement.** Its scale is anchored in its prompt and
+  only its scores decide; a model that scores generously or harshly moves the
+  bar with it, within 7 to 8.5. A day can pass with no article: that is the
+  owner's choice ("skip the day"), and the hourly watcher reports it in Telegram
+  after midnight like any day without one. On Groq's free tier the review, a
+  third request after the writing and the fact-check, does not fit the same
+  minute's tokens, so it fails over or the article waits for a later run.
 - **The enforced word floor is 150**, a long way below the 700–1,200 words
   originally specified. That is a recorded owner decision taken three times
   against free-tier provider limits, not drift. Raising a provider tier is what

@@ -136,6 +136,12 @@ function blocksToPlainText(blocks) {
     )).join('\n');
 }
 
+/** The first sentence of a text, bounded: an article's opening line. */
+function firstSentence(value) {
+    const [sentence] = cleanText(value, 1000).split(/(?<=[.!?])\s+/);
+    return cleanText(sentence, 240);
+}
+
 function wordCount(blocks) {
     const text = blocksToPlainText(blocks);
     return text ? text.split(/\s+/).filter(Boolean).length : 0;
@@ -181,6 +187,7 @@ module.exports = {
     sanitizeBlocks,
     renderBlocksToHtml,
     blocksToPlainText,
+    firstSentence,
     wordCount,
     slugify,
     isValidSlug,

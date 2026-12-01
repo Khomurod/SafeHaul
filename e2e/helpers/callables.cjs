@@ -106,24 +106,31 @@ const WEBSITE_LEADS = Object.freeze({
 
 /**
  * Three articles as `listBlogPosts` returns them, one with a long title and one
- * removed, and an empty run ledger as `listBlogRuns` returns it. Made up.
+ * removed, with the editor's scores (the newest revised once, the removed one
+ * from before the editor) and its figures and standing notes; and an empty run
+ * ledger as `listBlogRuns` returns it. Made up.
  */
 const BLOG_POSTS = Object.freeze({
   posts: [
     {
       id: '2026-10-23_industry-news', slug: 'hours-of-service-changes-before-the-winter-peak',
       title: 'Hours-of-service changes every dispatcher should know before the winter peak',
-      publicationDate: '2026-10-23', status: 'published',
+      publicationDate: '2026-10-23', status: 'published', score: 8.2, scoreBar: 7.5, revised: true,
     },
     {
       id: '2026-10-22_recruitment', slug: 'why-drivers-stay', title: 'Why drivers stay: five retention habits',
-      publicationDate: '2026-10-22', status: 'published',
+      publicationDate: '2026-10-22', status: 'published', score: 7.5, scoreBar: 7, revised: false,
     },
     {
       id: '2026-10-20_safehaul-education', slug: 'removed-article', title: 'An article that was removed',
-      publicationDate: '2026-10-20', status: 'deleted',
+      publicationDate: '2026-10-20', status: 'deleted', score: null, scoreBar: null, revised: false,
     },
   ],
+  quality: {
+    bar: 7.9, floor: 7, cap: 8.5, window: 10, average: 7.9, count: 2, previousAverage: 7.5,
+    lessons: ["Don't open with a definition.", 'Cite the rule number and its effective date.', 'Put the deadline in the first paragraph.'],
+    maxLessons: 20,
+  },
 });
 const BLOG_RUNS = Object.freeze({ runs: [], truncated: false, unavailable: false, retentionDays: 30 });
 
@@ -399,8 +406,8 @@ const AI_PROVIDERS = Object.freeze({
         ['text', 'structured_json', 'long_context', 'vision']),
       aiJob('edoc_fields', 'Place fields in E-Docs', "The AI Field Assistant's signer-field placement on E-Doc pages.",
         ['edoc_field_placement'], 'photos', ['vision', 'structured_json']),
-      aiJob('blog', 'Write daily blog articles', 'Writing and fact-checking News & Insights articles.',
-        ['article_generation', 'article_fact_check', 'capability_claim_check', 'topic_selection'], 'text',
+      aiJob('blog', 'Write daily blog articles', 'Writing, fact-checking and scoring News & Insights articles.',
+        ['article_generation', 'article_fact_check', 'article_editor_review', 'capability_claim_check', 'topic_selection'], 'text',
         ['article_writing', 'structured_json', 'long_context', 'text']),
     ],
   },

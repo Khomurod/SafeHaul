@@ -18,6 +18,7 @@ jest.mock('firebase-functions/v2/scheduler', () => require('./blogPipeline.suppo
 jest.mock('../../firebaseAdmin', () => require('./blogPipeline.support').firebaseAdminMock());
 jest.mock('../../shared/rateLimiter', () => require('./blogPipeline.support').rateLimiterMock());
 jest.mock('../../ai/tasks/articleGeneration', () => require('./blogPipeline.support').articleGenerationMock());
+jest.mock('../../ai/tasks/articleEditorReview', () => require('./blogPipeline.support').articleEditorReviewMock());
 jest.mock('../../blog/media/credentials', () => require('./blogPipeline.support').mediaCredentialsMock());
 
 const generate = require('../../blog/pipeline/generate');
@@ -25,7 +26,7 @@ const store = require('../../blog/store');
 const { publishDueSlots } = require('../../blog/scheduler');
 const runLedger = require('../../blog/runLedger');
 const {
-    mockLedger, mockPosts, mockVerifyArticleClaims, researchFetch,
+    mockLedger, mockPosts, mockSettings, mockVerifyArticleClaims, researchFetch,
     resetBlogState,
 } = require('./blogPipeline.support');
 
@@ -199,6 +200,81 @@ describe('Super Admin blog callables', () => {
         });
         // Deliberately not a content-management screen: no body, no sources.
         expect(response.posts[0]).not.toHaveProperty('contentBlocks');
+    });
+
+    it("adds the editor's score, the bar it met and whether it was revised, keeping every older field", async () => {
+        mockPosts.set('2026-08-03_recruitment', {
+            title: 'A scored article', slug: 'a-scored-article', theme: 'recruitment',
+            status: 'published', publicationDate: '2026-08-03',
+            editorReview: { overall: 8.2, bar: 7.4, revised: true, remarks: ['Internal remark.'], scores: {} },
+        });
+
+        const response = await callables.listBlogPosts({ auth: SUPER_ADMIN, data: {} });
+
+        expect(response.posts).toEqual([
+            {
+                id: '2026-08-03_recruitment', title: 'A scored article', slug: 'a-scored-article',
+                publicationDate: '2026-08-03', status: 'published', score: 8.2, scoreBar: 7.4, revised: true,
+            },
+            // An article from before the editor: no score.
+            {
+                id: '2026-08-02_industry-news', title: 'A published article', slug: 'a-published-article',
+                publicationDate: '2026-08-02', status: 'published', score: null, scoreBar: null, revised: false,
+            },
+        ]);
+        // The remarks stay on the article.
+        expect(JSON.stringify(response.posts)).not.toContain('Internal remark');
+    });
+
+    it("gives the screen the bar, the average of the last 10 and how it moved, and the standing notes", async () => {
+        for (let day = 1; day <= 11; day += 1) {
+            const date = `2026-07-${String(day).padStart(2, '0')}`;
+            // Ten at 7.5, then the newest at 8.5.
+            mockPosts.set(`${date}_recruitment`, {
+                title: `Note ${day}`, theme: 'recruitment', status: 'published', publicationDate: date,
+                editorReview: { overall: day === 11 ? 8.5 : 7.5 },
+            });
+        }
+        mockSettings.set('editorLessons', { lessons: [{ text: 'Cite the rule number.' }, { text: "Don't open with a definition." }] });
+
+        const { quality } = await callables.listBlogPosts({ auth: SUPER_ADMIN, data: {} });
+
+        expect(quality).toEqual({
+            bar: 7.6,
+            floor: 7,
+            cap: 8.5,
+            window: 10,
+            average: 7.6,
+            count: 10,
+            previousAverage: 7.5,
+            lessons: ['Cite the rule number.', "Don't open with a definition."],
+            maxLessons: 20,
+        });
+    });
+
+    it("still lists the articles when the editor's figures cannot be read", async () => {
+        const read = jest.spyOn(store, 'recentScoredPosts').mockRejectedValue(new Error('firestore down'));
+        const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const response = await callables.listBlogPosts({ auth: SUPER_ADMIN, data: {} });
+            expect(response.posts).toHaveLength(1);
+            expect(response.quality).toBeNull();
+        } finally {
+            read.mockRestore();
+            quiet.mockRestore();
+        }
+    });
+
+    it("lists the runs with the editor's transactions, and none for a row from before it", async () => {
+        await publishDueSlots({ now: Date.parse('2026-08-04T12:30:00Z'), fetchImpl: researchFetch(), mediaCredentials: new Map() });
+        mockLedger.push({ outcome: 'skipped_no_sources', stage: 'sourcing', slotKey: 'older', createdAt: null });
+
+        const response = await callables.listBlogRuns({ auth: SUPER_ADMIN, data: {} });
+
+        expect(response.runs.map((run) => [run.outcome, run.editorTransactionIds, run.firstDraftTransactionIds])).toEqual([
+            [expect.any(String), ['txn-review-1'], []],
+            ['skipped_no_sources', [], []],
+        ]);
     });
 
     it('denies a company admin', async () => {

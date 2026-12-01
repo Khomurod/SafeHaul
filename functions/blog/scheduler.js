@@ -16,6 +16,13 @@
  *  - **One article a day.** A run does nothing once any of the day's slots holds
  *    an article, and makes one attempt at most.
  *
+ * A day also closes without an article when the editor scored the day's draft
+ * below the bar after its one revision (`skipped_quality`): the run records
+ * it in `blog_days/{publicationDate}` (`store.closeDay`), and every later run
+ * that day does nothing, as for a published one. Only that verdict closes a
+ * day. A refused draft, a failed generation or an editor that could not
+ * answer leaves it open for the next theme an hour later, as before.
+ *
  * It never reaches into a previous day: yesterday's missed article is not
  * published today under today's date.
  */
@@ -29,13 +36,32 @@ const mediaStore = require('./media/credentials');
 const { recordSlotRun } = require('./runLedger');
 
 /**
- * Whether the day already has its article: any of its three slots filled. A
- * deleted article counts, because `slotIsFilled` sees its tombstone; deleting
- * the day's article does not invite a second one (docs/news-and-insights.md).
+ * Whether the day is done: `published` when any of its three slots holds an
+ * article, `skipped` when the editor closed it, otherwise `open`. A deleted
+ * article counts, because `slotIsFilled` sees its tombstone; deleting the day's
+ * article does not invite a second one (docs/news-and-insights.md).
  */
-async function dayIsTaken(publicationDate) {
+async function dayState(publicationDate) {
     const day = allSlotsFor(publicationDate);
-    return (await store.unfilledSlots(day)).length < day.length;
+    if ((await store.unfilledSlots(day)).length < day.length) return 'published';
+    return (await store.dayIsClosed(publicationDate)) ? 'skipped' : 'open';
+}
+
+/**
+ * Closes the day a run's draft was refused on by the editor, after its one
+ * revision. A failed write cannot unpublish anything: it leaves the day open,
+ * so a later run may offer it to another theme, and the ledger says so.
+ *
+ * @returns {Promise<string|null>} the detail to record
+ */
+async function closeDay(slot, detail) {
+    try {
+        await store.closeDay(slot.publicationDate, { slotKey: slot.key, themeId: slot.themeId, detail });
+        return detail;
+    } catch (error) {
+        console.error(`[blog/scheduler] could not close ${slot.publicationDate}: ${error?.message || 'unknown'}`);
+        return `${detail || ''} The day could not be closed, so a later run may try another theme.`.trim();
+    }
 }
 
 /**
@@ -46,8 +72,17 @@ async function publishDueSlots({
     now = Date.now(), fetchImpl, aiDeps, mediaCredentials, trigger = 'scheduled',
 } = {}) {
     const slots = dueSlots(now);
-    if (slots.length === 0 || await dayIsTaken(slots[0].publicationDate)) {
-        return { attempted: 0, published: 0, results: [], dueCount: slots.length };
+    const state = slots.length === 0 ? 'open' : await dayState(slots[0].publicationDate);
+    if (slots.length === 0 || state !== 'open') {
+        return {
+            attempted: 0,
+            published: 0,
+            results: [],
+            dueCount: slots.length,
+            // Added for the console: nothing was attempted because the editor
+            // closed the day, not because its article is out.
+            ...(state === 'skipped' && { daySkipped: true }),
+        };
     }
 
     const credentials = mediaCredentials || await mediaStore.readAllMediaCredentials();
@@ -67,6 +102,7 @@ async function publishDueSlots({
         }
 
         if (result.outcome === OUTCOME.PUBLISHED) published += 1;
+        if (result.closesDay) result.detail = await closeDay(slot, result.detail || null);
 
         results.push({
             outcome: result.outcome,

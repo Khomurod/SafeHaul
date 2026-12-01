@@ -49,7 +49,9 @@ describe('listing', () => {
 
         // No editor, no body, no publish/unpublish controls, no draft state.
         expect(screen.queryByRole('textbox')).toBeNull();
-        expect(screen.queryByRole('button', { name: /edit/i })).toBeNull();
+        // A whole word, so the editor's standing notes, a read-only list behind
+        // a disclosure, are not taken for an edit control.
+        expect(screen.queryByRole('button', { name: /\bedit\b/i })).toBeNull();
         expect(screen.queryByRole('button', { name: /approve/i })).toBeNull();
         expect(screen.queryByRole('button', { name: /publish article/i })).toBeNull();
     });

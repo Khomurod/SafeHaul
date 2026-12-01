@@ -32,6 +32,7 @@ const { generateArticle, verifyArticleClaims } = require('../../ai/tasks/article
 const { chooseArticlePhoto, MAX_PHOTOS_PER_REQUEST } = require('../../ai/tasks/articleImageSelection');
 const { writePhotoSearches } = require('../../ai/tasks/articleImageQueries');
 const { chooseCoverFeature } = require('../../ai/tasks/articleCoverChoice');
+const { reviewArticle } = require('../../ai/tasks/articleEditorReview');
 
 const PAGE = 'data:image/jpeg;base64,AAAA';
 const THEME = { name: 'Compliance', description: 'Rules.', editorialAngle: 'Plain.' };
@@ -67,6 +68,12 @@ const SENDERS = [
         null],
     [TASK_TYPES.ARTICLE_FACT_CHECK,
         () => verifyArticleClaims({ articleText: 'A draft.', sources: [], knowledge: null }),
+        null],
+    [TASK_TYPES.ARTICLE_EDITOR_REVIEW,
+        // The stand-in answer carries no scores, which the task refuses to
+        // read; only the request it sent matters here.
+        () => reviewArticle({ article: { title: 'A rule' }, theme: THEME, bar: 7 })
+            .catch((error) => expect(error.message).toMatch(/no usefulness score/)),
         null],
     [TASK_TYPES.ARTICLE_IMAGE_SELECTION,
         () => chooseArticlePhoto({ article: { title: 'A rule' }, photos: [{ id: 'p1', dataUrl: PAGE }] }),
@@ -119,7 +126,8 @@ describe('which job each task type belongs to', () => {
             ['reports', ['psp_report_extraction', 'mvr_extraction']],
             ['company_documents', ['application_document_extraction', 'medical_card_extraction']],
             ['edoc_fields', ['edoc_field_placement']],
-            ['blog', ['article_generation', 'article_fact_check', 'capability_claim_check', 'topic_selection']],
+            // The editor scores each article in the blog's own job, after the fact-check.
+            ['blog', ['article_generation', 'article_fact_check', 'article_editor_review', 'capability_claim_check', 'topic_selection']],
             // Its own job, so the blog's writing keeps its text-only services.
             // Replacing an older article's picture asks its two text questions here.
             ['article_photos', ['article_image_selection', 'article_image_queries', 'article_cover_choice']],

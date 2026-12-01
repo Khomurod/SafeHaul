@@ -257,6 +257,21 @@ describe('when it speaks', () => {
         expect(mockUnfilledSlots.mock.calls.map(([slots]) => slots[0].publicationDate)).toEqual(['2026-08-02', '2026-08-01']);
     });
 
+    it("names the editor's refusals in plain words", async () => {
+        mockUnfilledSlots.mockImplementation(async (slots) => slots);
+        mockReadRecentSlotRuns.mockResolvedValue({
+            entries: [
+                { publicationDate: '2026-08-02', outcome: 'skipped_unreviewed' },
+                { publicationDate: '2026-08-01', outcome: 'skipped_quality' },
+            ],
+        });
+
+        await runWatch({ now: NOW });
+
+        expect(mockSendMessage.mock.calls[0][2])
+            .toContain('Причины: редактор не смог оценить статью, статья ниже планки качества редактора.');
+    });
+
     it('clears the blog as soon as an article is out, a deleted one included', async () => {
         mockSettings.readSettings.mockResolvedValue(saved({ checks: { blog: { status: 'down', since: 'earlier' } } }));
         // Today's slots: one holds an article (perhaps since deleted, which still counts).

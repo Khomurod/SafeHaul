@@ -18,6 +18,7 @@ jest.mock('firebase-functions/v2/scheduler', () => require('./blogPipeline.suppo
 jest.mock('../../firebaseAdmin', () => require('./blogPipeline.support').firebaseAdminMock());
 jest.mock('../../shared/rateLimiter', () => require('./blogPipeline.support').rateLimiterMock());
 jest.mock('../../ai/tasks/articleGeneration', () => require('./blogPipeline.support').articleGenerationMock());
+jest.mock('../../ai/tasks/articleEditorReview', () => require('./blogPipeline.support').articleEditorReviewMock());
 jest.mock('../../blog/media/credentials', () => require('./blogPipeline.support').mediaCredentialsMock());
 
 const mockChooseArticlePhoto = jest.fn();
@@ -186,9 +187,13 @@ describe('the last 30 articles', () => {
         });
         try {
             const { fetchImpl } = feedsAndPhotos();
-            await run(fetchImpl).catch(() => {});
+            // Not caught here: `publishDueSlots` records a slot that failed
+            // itself, so a rejection would be a fault of its own.
+            await run(fetchImpl);
+            expect(read).toHaveBeenCalled();
             expect(mockGenerateArticle).not.toHaveBeenCalled();
             expect(mockChooseArticlePhoto).not.toHaveBeenCalled();
+            expect(mockLedger.map((row) => row.outcome)).toEqual(['failed_generation']);
         } finally {
             read.mockRestore();
         }
