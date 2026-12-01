@@ -104,6 +104,9 @@ async function runSlot(slot, context) {
     }
 
     const recentPosts = await store.recentForDeduplication({ now });
+    // The photos the latest articles use, read here, before any paid AI
+    // request, so a failed read costs no written article.
+    const usedImages = await store.recentImages({ limit: IMAGE_REPEAT_WINDOW });
     const recentTitles = recentPosts.slice(0, 25).map((post) => post.title).filter(Boolean);
 
     // --- 1 & 2. Gather and clean source items ---------------------------------
@@ -372,7 +375,7 @@ async function runSlot(slot, context) {
             queries: generated.article.imageQueries,
             query: generated.article.imageQuery,
         },
-        usedImages: await store.recentImages({ limit: IMAGE_REPEAT_WINDOW }),
+        usedImages,
         credentials: mediaCredentials,
         fetchImpl,
         aiDeps,

@@ -180,6 +180,20 @@ describe('the photo a run publishes', () => {
 });
 
 describe('the last 30 articles', () => {
+    it('are read before any paid AI request, so a failed read costs no written article', async () => {
+        const read = jest.spyOn(store, 'recentImages').mockImplementation(async () => {
+            throw new Error('Firestore unavailable');
+        });
+        try {
+            const { fetchImpl } = feedsAndPhotos();
+            await run(fetchImpl).catch(() => {});
+            expect(mockGenerateArticle).not.toHaveBeenCalled();
+            expect(mockChooseArticlePhoto).not.toHaveBeenCalled();
+        } finally {
+            read.mockRestore();
+        }
+    });
+
     it('are counted in articles, not days, so an older one inside them still keeps its photo', async () => {
         // Three months before the run: outside the 60-day window the text
         // checks read, still among the last 30 articles.
