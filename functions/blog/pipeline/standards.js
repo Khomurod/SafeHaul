@@ -88,6 +88,10 @@ function keyPointsProblem(keyPoints) {
 
 const FLEET_HEADING = /^what (?:this|it) means for (?:your|a|the) fleet\b/;
 
+/** The concrete steps the fleet section lists, as the author is asked for them. */
+const FLEET_MIN_STEPS = 3;
+const FLEET_MAX_STEPS = 5;
+
 /** Why a draft has no "What this means for your fleet" section with steps, or null. */
 function fleetSectionProblem(blocks) {
     const list = Array.isArray(blocks) ? blocks : [];
@@ -99,7 +103,8 @@ function fleetSectionProblem(blocks) {
         if (block?.type === 'heading' && block.level <= list[at].level) break;
         if (block?.type === 'list') steps += block.items.length;
     }
-    return steps >= 2 ? null : `the "${STRUCTURE.fleetHeading}" section lists no concrete steps`;
+    if (steps >= FLEET_MIN_STEPS && steps <= FLEET_MAX_STEPS) return null;
+    return `the "${STRUCTURE.fleetHeading}" section lists ${steps || 'no'} concrete step${steps === 1 ? '' : 's'}, three to five needed`;
 }
 
 /**

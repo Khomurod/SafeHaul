@@ -300,8 +300,8 @@ answer a set of questions without padding, so it is an analysis even after one.
 
 **The one structure**, whatever the format: `keyPoints`, three short sentences
 shown above the body as "Key points"; the body under h2 headings; a section
-headed "What this means for your fleet" (asked for last) with a list of at least
-two concrete steps; the sources, listed by the page itself. The author's schema
+headed "What this means for your fleet" (asked for last) with a list of three to
+five concrete steps; the sources, listed by the page itself. The author's schema
 takes two to four key points or none, so a wrong count does not fail the draft
 over to another service; after cleaning (bullets and numbers stripped, a full
 stop added, repeats dropped) there must be exactly three, each of 3 to 40 words
@@ -352,7 +352,7 @@ steps 7 to 10, before its image is chosen.
   headline must not repeat the pattern of one of the last 10 (the same words
   after a colon, or the same first or last three words, case and stop words
   aside; the author is shown the 10 and the rule); exactly three key points; a
-  "What this means for your fleet" section with at least two steps. Each broken
+  "What this means for your fleet" section with three to five steps. Each broken
   rule is a failed point beside the six scores.
 - **At or above the bar, no rule broken,** the article goes on to its image and
   publishes.

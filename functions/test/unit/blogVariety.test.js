@@ -116,14 +116,26 @@ describe('the one structure', () => {
 
     it('is "What this means for your fleet" with a list of steps, in any case, under its own heading', () => {
         const heading = (text, level = 2) => ({ type: 'heading', level, text });
-        const steps = { type: 'list', items: ['Check the records.', 'Brief the team.'] };
+        const steps = { type: 'list', items: ['Check the records.', 'Brief the team.', 'Confirm the dates.'] };
         expect(fleetSectionProblem([heading('What This Means for Your Fleet:'), steps])).toBeNull();
         expect(fleetSectionProblem([heading('What it means for your fleet'), heading('Step one', 3), steps])).toBeNull();
         expect(fleetSectionProblem([heading('Background'), steps])).toBe('no "What this means for your fleet" section');
         expect(fleetSectionProblem([heading('What this means for your fleet'), { type: 'paragraph', text: 'Act now.' }, heading('Next'), steps]))
-            .toBe('the "What this means for your fleet" section lists no concrete steps');
+            .toBe('the "What this means for your fleet" section lists no concrete steps, three to five needed');
         expect(fleetSectionProblem([heading('What this means for your fleet'), { type: 'list', items: ['Only one.'] }]))
-            .toBe('the "What this means for your fleet" section lists no concrete steps');
+            .toBe('the "What this means for your fleet" section lists 1 concrete step, three to five needed');
+    });
+
+    it('lists three to five steps in that section, as the author is asked', () => {
+        const fleet = { type: 'heading', level: 2, text: 'What this means for your fleet' };
+        const list = (count) => ({ type: 'list', items: Array.from({ length: count }, (_, index) => `Take step ${index + 1} now.`) });
+        expect(fleetSectionProblem([fleet, list(2)]))
+            .toBe('the "What this means for your fleet" section lists 2 concrete steps, three to five needed');
+        expect(fleetSectionProblem([fleet, list(3)])).toBeNull();
+        expect(fleetSectionProblem([fleet, list(2), { type: 'paragraph', text: 'And then.' }, list(3)])).toBeNull();
+        expect(fleetSectionProblem([fleet, list(5)])).toBeNull();
+        expect(fleetSectionProblem([fleet, list(6)]))
+            .toBe('the "What this means for your fleet" section lists 6 concrete steps, three to five needed');
     });
 
     it('names each broken rule, the headline first, with the outcome a revision still breaking it gets', () => {
