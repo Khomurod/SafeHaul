@@ -7,7 +7,7 @@ import { ErrorState } from '@design-system/patterns';
 
 import { AiDefaultOrderCard, AiJobCard } from './AiOrderCards';
 
-/** The page's shape while the list is on its way: the notice, the default order and five jobs. */
+/** The page's shape while the list is on its way: the notice, the default order and six jobs. */
 function JobsSkeleton() {
     return (
         <Stack gap="lg">
@@ -15,7 +15,7 @@ function JobsSkeleton() {
             <p role="status" className="sr-only">Loading the AI jobs and their order.</p>
             <div aria-hidden="true" className="flex flex-col gap-ds-6">
                 <Card padding="md"><p className="text-ds-heading-sm"><Skeleton width="half" /></p></Card>
-                {[0, 1, 2, 3, 4, 5].map((key) => (
+                {[0, 1, 2, 3, 4, 5, 6].map((key) => (
                     <Card key={key} padding="md">
                         <p className="text-ds-heading-sm"><Skeleton width="three-quarters" /></p>
                         <p className="mt-ds-3 text-ds-body"><Skeleton width="half" /></p>
