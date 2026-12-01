@@ -304,8 +304,8 @@ headed "What this means for your fleet" (asked for last) with a list of three to
 five concrete steps; the sources, listed by the page itself. The author's schema
 takes two to four key points or none, so a wrong count does not fail the draft
 over to another service; after cleaning (bullets and numbers stripped, a full
-stop added, repeats dropped) there must be exactly three, each of 3 to 40 words
-and 240 characters at most. The key points pass the SafeHaul claim check and the
+stop added, repeats dropped) there must be exactly three, each one sentence (read
+as summaries are, below) of 3 to 40 words and 240 characters at most. The key points pass the SafeHaul claim check and the
 fact-check with the body.
 
 **Whole summaries.** The excerpt is cut to 320 characters and the meta
