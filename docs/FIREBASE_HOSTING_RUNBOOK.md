@@ -589,8 +589,9 @@ renders holds its stylesheet in a `<style>` element
 the merge, page and look together, with no stylesheet route and no file in
 `web/` to wait for a promotion. The pages still load from `web/` the two fonts
 (`/assets/fonts/inter-variable-latin.woff2`, `geist-mono-variable.woff2`), the
-logo and the illustration, which both sites already serve: a change that moves
-or renames one of those must keep the old path until the next promotion.
+logo and the illustration, at paths both sites already serve. To move one, add
+the new file first, and change the pages to name it only once a promotion has
+put it on safehaul.io.
 
 `/` is the static `web/index.html`, and **there must be no redirect for `/`**:
 Hosting applies redirects before static files, so one would hide the home page.

@@ -224,7 +224,7 @@ part of the file rather than something every call site has to remember.
   because the footer prints on white.
 
 **The mark is also the favicon and the blog's JSON-LD publisher logo.** A
-recolour lands on every public page.
+recolour lands on three surfaces.
 
 **A standalone `.svg` is parsed as XML, so its comments may not contain a double
 hyphen.** Naming a CSS custom property in one silently breaks the whole file —

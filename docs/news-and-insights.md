@@ -610,9 +610,9 @@ draws the pieces, `chrome.js` the page around them).
 - **Article.** Back link, theme, date and reading time, title, excerpt, byline
   with the number of sources, the picture with its credit, "Key points" (only
   when the article stores a non-empty `keyPoints` list of strings; no article
-  does yet, and the pipeline does not write one), the body,
-  its sources and the line "General information, not legal advice." (kept on an
-  article with no sources), "In SafeHaul" (only on an article about SafeHaul:
+  does yet, and the pipeline does not write one), the body, its sources and the
+  line "General information, not legal advice." (kept on an article with no
+  sources), "In SafeHaul" (only on an article about SafeHaul:
   its capability's first approved claim from the knowledge package, with its
   first limitation when the capability is partial; for `overview`, or a
   capability not built today, the home page's one-line summary of the product),
@@ -625,8 +625,9 @@ draws the pieces, `chrome.js` the page around them).
   whole. Each `<img>` keeps its width and height; the article's picture and the
   index's lead load at once, every other lazily. A card's picture has empty alt
   text, because its title names the article; the article's own keeps the
-  check's alt text. An article without a usable picture takes the whole width. Excerpts show whole: CSS line clamping cuts mid-word in
-  Chromium, and the pipeline caps an excerpt at 320 characters.
+  check's alt text. An article without a usable picture takes the whole width.
+  Excerpts show whole: CSS line clamping cuts mid-word in Chromium, and the
+  pipeline caps an excerpt at 320 characters.
 
 ### The stylesheet is inside each page
 
@@ -652,8 +653,9 @@ The file name is written out in `styles.js` so the incremental deploy
 (`scripts/deploy-functions-resolve.mjs`) redeploys `serveBlogPublic` when the
 sheet changes. The fonts, logo and illustration still come from `web/` at paths
 both sites serve. The sheet's header, buttons and footer copy `home.css`;
-change both together. The public site sends no Content-Security-Policy; one that ever does
-must allow this `<style>` (its hash or `'unsafe-inline'`) on `/news`.
+change both together. The public site sends no Content-Security-Policy; one
+that ever does must allow this `<style>` (its hash or `'unsafe-inline'`) on
+`/news`.
 
 `news-foundation`, `news-chrome`, `news-footer` and `news-responsive.css`, with
 the Archivo font, now dress only the About and Privacy pages, which keep the old
@@ -823,9 +825,10 @@ paging control, and the owner's removed line absent; an article's parts in
 order, sources only with a usable address, the legal line without sources;
 "Key points" only from a non-empty list of strings, escaped; "In SafeHaul" only
 on an article about SafeHaul, in the package's words, a partial capability with
-its limitation, and never another capability's words; each kind of picture and credit; "Read next" without the article
-itself and without failing it; no generation record, photo verdict, picture
-history or capability id on a page; every stored value escaped; the JSON cards'
+its limitation, and never another capability's words; each kind of picture and
+credit; an article without a picture at full width; "Read next" without the
+article itself, read only for an article that exists, and without failing it;
+no generation record, photo verdict, picture history or capability id on a page; every stored value escaped; the JSON cards'
 fields unchanged; the chrome's text through `checkClaims`; and the stylesheet in
 one `<style>` on every page, comment-free, with no `<`, no import, only the two
 fonts both sites serve, and no route that serves it.
