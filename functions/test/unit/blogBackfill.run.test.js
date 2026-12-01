@@ -24,7 +24,7 @@ const {
 const {
     MAX_POSTS_PER_RUN, TIME_BUDGET_MS, POST_RESERVE_MS, AI_WAIT_SECONDS, checkOldPictures, replaceOldPictures,
 } = require('../../blog/backfill/replaceImages');
-const { REPLACE_REASON } = require('../../blog/backfill/selection');
+const { REPLACE_REASON, scanPosts } = require('../../blog/backfill/selection');
 const { REFUSAL_WAIT_SECONDS } = require('../../blog/backfill/libraries');
 const { PRODUCT_COVERS } = require('../../blog/media/productCovers');
 const { FALLBACK_IMAGE } = require('../../blog/media/imageProviders');
@@ -115,7 +115,8 @@ describe('an article of the news and recruiting themes', () => {
             reason: REPLACE_REASON,
             outcome: 'photo',
             libraryRequests: { pexels: 2, unsplash: 2, openverse: 0 },
-            transactionIds: [expect.stringMatching(/^txn-article_image_queries-/)],
+            // Its searches, then the photo check's two requests.
+            transactionIds: ['txn-article_image_queries-1', 'txn-article_image_selection-2', 'txn-article_image_selection-3'],
         });
         expect(after.modifiedAt).toBe(SERVER_TIME);
         // The stored social card follows the picture.
@@ -348,8 +349,36 @@ describe('the photo libraries’ limits', () => {
         expect(result).toMatchObject({ done: true, replaced: { photos: 3 }, limited: ['unsplash'], failed: [] });
         // Asked by the first article only, with its one search.
         expect(web.searches('api.unsplash.com')).toHaveLength(1);
-        expect(post('2026-08-03_industry-news').imageBackfill.libraryRequests).toEqual({ pexels: 1, unsplash: 1, openverse: 0 });
+        expect(post('2026-08-03_industry-news').imageBackfill).toMatchObject({
+            libraryRequests: { pexels: 1, unsplash: 1, openverse: 0 }, refused: ['unsplash'],
+        });
         expect(post('2026-08-01_industry-news').imageBackfill.libraryRequests).toEqual({ pexels: 1, unsplash: 0, openverse: 0 });
+        expect(post('2026-08-01_industry-news').imageBackfill).not.toHaveProperty('refused');
+    });
+
+    it('leaves a library that refused alone for fifteen minutes, across rounds', async () => {
+        const refusedAgo = (minutes) => article('2026-11-30_industry-news', {
+            image: { ...pexelsImage(80), selection: { chosen: true } },
+            extra: {
+                imageBackfill: {
+                    replacedAt: new Date(NOW - minutes * 60 * 1000).toISOString(), reason: REPLACE_REASON, outcome: 'photo',
+                    libraryRequests: { pexels: 1, unsplash: 1, openverse: 0 }, refused: ['unsplash'],
+                },
+            },
+        });
+        web = photoWeb({ fallback: { pexels: [11], unsplash: ['u1'] } });
+        mockRunAiTask.mockImplementation(aiStandIn({ scores: { 'pexels 11': 8 } }));
+
+        seed(world, [refusedAgo(5), article('2026-08-02_industry-news', { title: 'Soon after' })]);
+        const soon = await round();
+        expect(web.searches('api.unsplash.com')).toHaveLength(0);
+        expect(soon).toMatchObject({ limited: ['unsplash'], replaced: { photos: 1 } });
+
+        web = photoWeb({ fallback: { pexels: [11], unsplash: ['u1'] } });
+        seed(world, [refusedAgo(20), article('2026-08-02_industry-news', { title: 'Later' })]);
+        const later = await round();
+        expect(web.searches('api.unsplash.com')).toHaveLength(1);
+        expect(later.limited).toEqual([]);
     });
 
     it('leaves an article as it is when it got no photo while a library refused its search, and waits', async () => {
@@ -365,6 +394,26 @@ describe('the photo libraries’ limits', () => {
         });
         expect(post('2026-08-02_industry-news')).not.toHaveProperty('imageBackfill');
         expect(post('2026-08-02_industry-news').image).toEqual(flickrImage('2026-08-02_industry-news'));
+        // What it cost is kept, with the refusal, so the next rounds count it.
+        expect(post('2026-08-02_industry-news').imageBackfillAttempts).toEqual([
+            { at: AT, libraryRequests: { pexels: 1, unsplash: 1, openverse: 1 }, refused: ['pexels'] },
+        ]);
+    });
+
+    it('leaves an article that saw no photo because the library it fell back on was left out', async () => {
+        seed(world, [article('2026-08-03_industry-news', { title: 'One' }), article('2026-08-02_industry-news', { title: 'Two' })]);
+        // Pexels and Unsplash have nothing new; Openverse refuses the first article's search.
+        web = photoWeb({ status: { openverse: 429 } });
+
+        const result = await round();
+
+        expect(result).toMatchObject({
+            done: false, remaining: 2, limited: ['openverse'], stopped: 'libraries', waitSeconds: REFUSAL_WAIT_SECONDS,
+            replaced: { photos: 0, covers: 0, illustrations: 0 },
+        });
+        // The second article was not given the illustration for want of Openverse.
+        expect(post('2026-08-02_industry-news')).not.toHaveProperty('imageBackfill');
+        expect(web.searches('api.openverse.org')).toHaveLength(1);
     });
 
     it('names a library whose search failed, without waiting while another article was done', async () => {
@@ -468,7 +517,7 @@ describe('when the AI does not answer', () => {
         console.warn.mockRestore();
     });
 
-    it('never gives the illustration because the photo check failed', async () => {
+    it('never gives the illustration because the photo check failed, and counts what the searches cost', async () => {
         seed(world, [article('2026-08-02_industry-news')]);
         web = photoWeb({ fallback: { pexels: [11] } });
         mockRunAiTask.mockImplementation(aiStandIn({ failing: ['article_image_selection'] }));
@@ -476,7 +525,30 @@ describe('when the AI does not answer', () => {
         const result = await round();
 
         expect(result).toMatchObject({ remaining: 1, stopped: 'ai', replaced: { illustrations: 0 } });
-        expect(world.writes).toBe(0);
+        const stored = post('2026-08-02_industry-news');
+        expect(stored).not.toHaveProperty('imageBackfill');
+        expect(stored.image).toEqual(flickrImage('2026-08-02_industry-news'));
+        expect(stored.imageBackfillAttempts).toEqual([{ at: AT, libraryRequests: { pexels: 1, unsplash: 1, openverse: 0 } }]);
+        // The next round's budget sees them.
+        expect((await scanPosts(db)).usage).toEqual([{ at: NOW, requests: { pexels: 1, unsplash: 1, openverse: 0 } }]);
+    });
+
+    it('keeps only the last hour of an article’s attempts', async () => {
+        seed(world, [article('2026-08-02_industry-news', {
+            extra: {
+                imageBackfillAttempts: [
+                    { at: new Date(NOW - 2 * 60 * 60 * 1000).toISOString(), libraryRequests: { pexels: 2, unsplash: 2, openverse: 0 } },
+                    { at: new Date(NOW - 10 * 60 * 1000).toISOString(), libraryRequests: { pexels: 2, unsplash: 2, openverse: 0 } },
+                ],
+            },
+        })]);
+        web = photoWeb({ fallback: { pexels: [11] } });
+        mockRunAiTask.mockImplementation(aiStandIn({ failing: ['article_image_selection'] }));
+
+        await round();
+
+        expect(post('2026-08-02_industry-news').imageBackfillAttempts.map((attempt) => attempt.at))
+            .toEqual([new Date(NOW - 10 * 60 * 1000).toISOString(), AT]);
     });
 
     it('fails the round on an error that is not the AI’s', async () => {

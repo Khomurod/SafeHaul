@@ -99,6 +99,9 @@ describe('one article’s requests', () => {
         expect(response.status).toBe(429);
         expect(calls).toEqual([]);
         expect(meter.requests.openverse).toBe(0);
+        // The article notes it went without it.
+        expect([...meter.skipped]).toEqual(['openverse']);
+        expect(meter.trouble.size).toBe(0);
     });
 });
 

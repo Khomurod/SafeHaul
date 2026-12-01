@@ -87,8 +87,16 @@ describe('reading every article once', () => {
                     previousImages: [{ image: flickrImage('f2'), replacedAt: '2026-12-01T12:30:00.000Z', reason: REPLACE_REASON }],
                     imageBackfill: {
                         replacedAt: '2026-12-01T12:30:00.000Z', reason: REPLACE_REASON, outcome: 'photo',
-                        libraryRequests: { pexels: 2, unsplash: 3, openverse: 0 },
+                        libraryRequests: { pexels: 2, unsplash: 3, openverse: 0 }, refused: ['unsplash'],
                     },
+                },
+            }),
+            // Searched once and not changed: its cost still counts.
+            article('2026-08-03_industry-news', {
+                extra: {
+                    imageBackfillAttempts: [{
+                        at: '2026-12-01T12:40:00.000Z', libraryRequests: { pexels: 2, unsplash: 0, openverse: 1 }, refused: ['openverse'],
+                    }],
                 },
             }),
         ]);
@@ -97,8 +105,18 @@ describe('reading every article once', () => {
 
         expect(scan.usedImages.map((image) => image.sourceUrl)).toEqual([
             flickrImage('f1').sourceUrl, pexelsImage(9).sourceUrl, flickrImage('f2').sourceUrl,
+            flickrImage('2026-08-03_industry-news').sourceUrl,
         ]);
-        expect(scan.usage).toEqual([{ at: Date.parse('2026-12-01T12:30:00.000Z'), requests: { pexels: 2, unsplash: 3, openverse: 0 } }]);
+        expect(scan.usage).toEqual([
+            { at: Date.parse('2026-12-01T12:30:00.000Z'), requests: { pexels: 2, unsplash: 3, openverse: 0 } },
+            { at: Date.parse('2026-12-01T12:40:00.000Z'), requests: { pexels: 2, unsplash: 0, openverse: 1 } },
+        ]);
+        expect(scan.refusals).toEqual([
+            { at: Date.parse('2026-12-01T12:30:00.000Z'), library: 'unsplash' },
+            { at: Date.parse('2026-12-01T12:40:00.000Z'), library: 'openverse' },
+        ]);
+        // An attempt does not take an article off the list.
+        expect(scan.pending.map((post) => post.id)).toEqual(['2026-08-03_industry-news', '2026-08-01_industry-news']);
     });
 
 });

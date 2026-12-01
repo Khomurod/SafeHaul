@@ -46,8 +46,13 @@ function needsNewPicture(data) {
     return !isProductCover(image);
 }
 
-/** The fields a scan reads: enough to choose, to count, and to know every picture shown. */
-const SCAN_FIELDS = Object.freeze(['publicationDate', 'theme', 'image', 'previousImages', 'imageBackfill']);
+/**
+ * The fields a scan reads: enough to choose, to count, to know every picture
+ * shown, and what the job asked of the photo libraries.
+ */
+const SCAN_FIELDS = Object.freeze([
+    'publicationDate', 'theme', 'image', 'previousImages', 'imageBackfill', 'imageBackfillAttempts',
+]);
 
 /**
  * Every picture an article shows or showed: its image and the ones it replaced.
@@ -64,27 +69,50 @@ function picturesOf(data) {
 }
 
 /**
+ * What the job asked of the photo libraries for an article, and which refused
+ * (429): when it replaced the picture (`imageBackfill`), and each time it
+ * searched and saved nothing (`imageBackfillAttempts`), so the hourly budget
+ * counts every request, kept or not.
+ */
+function libraryRecordsOf(data) {
+    const records = [];
+    const replaced = data.imageBackfill && typeof data.imageBackfill === 'object' ? data.imageBackfill : null;
+    if (replaced) records.push({ at: replaced.replacedAt, requests: replaced.libraryRequests, refused: replaced.refused });
+    for (const attempt of Array.isArray(data.imageBackfillAttempts) ? data.imageBackfillAttempts : []) {
+        if (attempt && typeof attempt === 'object') {
+            records.push({ at: attempt.at, requests: attempt.libraryRequests, refused: attempt.refused });
+        }
+    }
+    return records;
+}
+
+/**
  * Reads every article once, deleted ones included.
  *
  * @param {object} db Firestore
  * @returns {Promise<{ total: number, pending: Array<{ id: string, theme: string|null,
  *   publicationDate: string }>, usedImages: object[], usage: Array<{ at: number,
- *   requests: object }> }>} `pending`, newest first, are the articles to replace;
- *   `usedImages` every picture any article shows or showed; `usage` when this job
- *   changed an article and what it asked of each photo library for it
+ *   requests: object }>, refusals: Array<{ at: number, library: string }> }>}
+ *   `pending`, newest first, are the articles to replace; `usedImages` every
+ *   picture any article shows or showed; `usage` what the job asked of each
+ *   photo library, and when; `refusals` when a library refused it
  */
 async function scanPosts(db) {
     const snapshot = await db.collection(COLLECTION).select(...SCAN_FIELDS).get();
     const pending = [];
     const usedImages = [];
     const usage = [];
+    const refusals = [];
 
     for (const doc of snapshot.docs) {
         const data = doc.data() || {};
         usedImages.push(...picturesOf(data));
-        const replaced = data.imageBackfill && typeof data.imageBackfill === 'object' ? data.imageBackfill : null;
-        const at = Date.parse(replaced?.replacedAt);
-        if (Number.isFinite(at)) usage.push({ at, requests: replaced.libraryRequests || {} });
+        for (const record of libraryRecordsOf(data)) {
+            const at = Date.parse(record.at);
+            if (!Number.isFinite(at)) continue;
+            usage.push({ at, requests: record.requests && typeof record.requests === 'object' ? record.requests : {} });
+            for (const library of Array.isArray(record.refused) ? record.refused : []) refusals.push({ at, library });
+        }
         if (needsNewPicture(data)) {
             pending.push({
                 id: doc.id,
@@ -95,7 +123,9 @@ async function scanPosts(db) {
     }
 
     pending.sort((a, b) => b.publicationDate.localeCompare(a.publicationDate) || b.id.localeCompare(a.id));
-    return { total: snapshot.docs.length, pending, usedImages, usage };
+    return {
+        total: snapshot.docs.length, pending, usedImages, usage, refusals,
+    };
 }
 
 module.exports = {

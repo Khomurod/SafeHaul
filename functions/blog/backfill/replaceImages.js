@@ -15,13 +15,19 @@
  * No photo is used twice: every picture any article shows or showed, and each
  * one this round gives, is out. Before an article's image changes, the old
  * record is added to `previousImages`; nothing is deleted. `imageBackfill` says
- * when and why, which picture it became, and what it asked of each library.
+ * when and why, which picture it became, its AI requests and what it asked of
+ * each library.
  *
- * Only an answer is ever saved. An article whose photo check failed, or that
- * got no photo while a library refused or failed its searches, is left as it is
- * for a later round: the illustration means nothing fitted, never that a
- * service was down. The photo libraries are spent within an hourly budget
- * (`./libraries.js`); a library that refuses is not asked again this round.
+ * The illustration is given only on an answer: the photo check judged the
+ * photos it was shown, or every library asked answered with nothing new. An
+ * article whose photo check failed, or that saw no photo at all while a library
+ * refused, failed or was left out after refusing, is left as it is for a later
+ * round. The libraries are asked as for a new article, less those with no room
+ * left in their hourly budget (`./libraries.js`) and those left out: a library
+ * that refused (429) for `REFUSAL_WAIT_SECONDS`, across rounds; one that failed
+ * for the rest of the round. What an article cost each library is recorded
+ * whether or not it changed (`imageBackfill`, else `imageBackfillAttempts`), so
+ * the budget counts every request.
  *
  * A round stops after `MAX_POSTS_PER_RUN` articles or before `TIME_BUDGET_MS`
  * (inside the function's 540 s), and answers what it did, what is left, and
@@ -98,7 +104,8 @@ async function coverChange(post, aiDeps) {
 
 /**
  * Any other article: a photo, the illustration, or `left` (not now) or
- * `ai-trouble`. AI search-writing failures throw.
+ * `ai-trouble`, each with what it asked of the libraries, which refused, and
+ * its AI requests. AI search-writing failures throw.
  */
 async function photoChange(post, round) {
     const theme = getTheme(post.theme)?.name || '';
@@ -123,24 +130,37 @@ async function photoChange(post, round) {
         now: round.clock(),
     });
 
+    const now = round.clock();
     const requests = { ...meter.requests };
-    round.usage.push({ at: round.clock(), requests });
+    const refused = [];
+    round.usage.push({ at: now, requests });
     for (const [library, kind] of meter.trouble) {
         round.closed.add(library);
+        if (kind === 'limited') {
+            refused.push(library);
+            round.refusedAt.set(library, now);
+        }
         if (round.refused.get(library) !== 'limited') round.refused.set(library, kind);
     }
 
-    const transactionIds = written.transactionId ? [written.transactionId] : [];
-    if (picked.chosen) return { kind: 'photo', image: picked.image, requests, transactionIds };
-    if (picked.failure) return { kind: 'ai-trouble' };
-    if (meter.trouble.size > 0) return { kind: 'left' };
+    const base = {
+        requests,
+        refused,
+        transactionIds: [written.transactionId, ...(picked.transactionIds || [])].filter(Boolean),
+    };
+    if (picked.chosen) return { ...base, kind: 'photo', image: picked.image };
+    if (picked.failure) return { ...base, kind: 'ai-trouble' };
+    // No photo seen at all while a library it would have asked refused, failed
+    // or was left out: that is no answer, so no illustration either.
+    if (picked.candidateCount === 0 && (meter.trouble.size > 0 || meter.skipped.size > 0)) {
+        return { ...base, kind: 'left' };
+    }
     return {
+        ...base,
         kind: 'illustration',
         image: picked.image,
         // No photo to look at, or none of those looked at fitted.
         reason: picked.candidateCount > 0 ? 'noFit' : 'noPhotos',
-        requests,
-        transactionIds,
     };
 }
 
@@ -167,6 +187,7 @@ async function save({ db, FieldValue }, ref, change, at) {
                 libraryRequests: change.requests,
                 transactionIds: change.transactionIds,
                 ...(change.coverMatch ? { coverMatch: change.coverMatch } : {}),
+                ...(change.refused?.length ? { refused: change.refused } : {}),
             },
             modifiedAt: FieldValue.serverTimestamp(),
         };
@@ -179,6 +200,30 @@ async function save({ db, FieldValue }, ref, change, at) {
         }
         transaction.update(ref, update);
         return true;
+    });
+}
+
+/**
+ * What an article that was searched and not changed cost each library, so the
+ * next rounds count it (`../backfill/selection.js` reads it back). Only the
+ * last hour's attempts are kept; an article replaced since is left alone.
+ */
+async function noteAttempt({ db }, ref, change, at) {
+    if (!Object.values(change.requests || {}).some((value) => value > 0)) return;
+    await db.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(ref);
+        const data = snapshot.exists ? (snapshot.data() || {}) : null;
+        if (!needsNewPicture(data)) return;
+        const since = Date.parse(at) - libraries.HOUR_MS;
+        const kept = (Array.isArray(data.imageBackfillAttempts) ? data.imageBackfillAttempts : [])
+            .filter((attempt) => Date.parse(attempt?.at) > since);
+        transaction.update(ref, {
+            imageBackfillAttempts: [...kept, {
+                at,
+                libraryRequests: change.requests,
+                ...(change.refused?.length ? { refused: change.refused } : {}),
+            }],
+        });
     });
 }
 
@@ -202,13 +247,33 @@ async function checkOldPictures({ db, credentials }) {
     };
 }
 
-/** How long the round asks the screen to wait, and why, when only photo articles were left and no library could take them. */
-function waitForLibraries({ keyed, closed, usage, now }) {
-    if (keyed.length === 0) return { stopped: 'libraries', waitSeconds: libraries.REFUSAL_WAIT_SECONDS };
-    const waits = keyed.map((library) => (closed.has(library)
-        ? { stopped: 'libraries', waitSeconds: libraries.REFUSAL_WAIT_SECONDS }
-        : { stopped: 'hourly-limit', waitSeconds: libraries.secondsUntilRoom(usage, library, now) }));
+/**
+ * How long the round asks the screen to wait, and why, when only photo
+ * articles were left and no library could take them: until the soonest keyed
+ * library has room again, or its refusal is old enough to ask again.
+ */
+function waitForLibraries({ keyed, round, now }) {
+    const afterRefusal = (library) => {
+        const at = round.refusedAt.get(library);
+        if (at === undefined) return libraries.REFUSAL_WAIT_SECONDS;
+        return Math.max(1, Math.ceil((at + (libraries.REFUSAL_WAIT_SECONDS * 1000) - now) / 1000));
+    };
+    if (keyed.length === 0) return { stopped: 'libraries', waitSeconds: afterRefusal('openverse') };
+    const waits = keyed.map((library) => (round.closed.has(library)
+        ? { stopped: 'libraries', waitSeconds: afterRefusal(library) }
+        : { stopped: 'hourly-limit', waitSeconds: libraries.secondsUntilRoom(round.usage, library, now) }));
     return waits.reduce((soonest, wait) => (wait.waitSeconds < soonest.waitSeconds ? wait : soonest));
+}
+
+/** The libraries that refused (429) recently enough to be left alone still, with when. */
+function recentRefusals(refusals, now) {
+    const since = now - (libraries.REFUSAL_WAIT_SECONDS * 1000);
+    const latest = new Map();
+    for (const { at, library } of refusals) {
+        if (!libraries.LIBRARIES.includes(library) || !(at > since)) continue;
+        if (!(latest.get(library) >= at)) latest.set(library, at);
+    }
+    return latest;
 }
 
 /**
@@ -229,6 +294,8 @@ async function replaceOldPictures({
     const scan = await scanPosts(db);
     const keys = keysOf(credentials);
     const keyed = libraries.KEYED.filter((library) => keys[library]);
+    // A library that refused in a recent round is left alone until its wait is over.
+    const refusedAt = recentRefusals(scan.refusals, startedAt);
     const round = {
         aiDeps,
         clock,
@@ -236,8 +303,9 @@ async function replaceOldPictures({
         fetchImpl,
         usedImages: [...scan.usedImages],
         usage: [...scan.usage],
-        closed: new Set(),
-        refused: new Map(),
+        closed: new Set(refusedAt.keys()),
+        refused: new Map([...refusedAt.keys()].map((library) => [library, 'limited'])),
+        refusedAt,
         open: [],
     };
     const replaced = { photos: 0, covers: 0, illustrations: 0 };
@@ -283,20 +351,23 @@ async function replaceOldPictures({
             console.warn(`[blog/backfill] ${candidate.id}: the AI did not answer (${error.category})`);
             change = { kind: 'ai-trouble' };
         }
+        const at = new Date(clock()).toISOString();
         if (change.kind === 'ai-trouble') {
+            await noteAttempt({ db }, ref, change, at);
             stopped = 'ai';
             waitSeconds = AI_WAIT_SECONDS;
             break;
         }
         // A picture without its full licence record is never stored (the covers
         // and the illustration always have one); the article waits instead.
-        if (change.kind !== 'left' && !isLicenceComplete(change.image)) change = { kind: 'left' };
+        if (change.kind !== 'left' && !isLicenceComplete(change.image)) change = { ...change, kind: 'left' };
         if (change.kind === 'left') {
+            await noteAttempt({ db }, ref, change, at);
             leftForLater = true;
             continue;
         }
 
-        if (await save({ db, FieldValue }, ref, change, new Date(clock()).toISOString())) {
+        if (await save({ db, FieldValue }, ref, change, at)) {
             replaced[`${change.kind}s`] += 1;
             if (change.kind === 'illustration') illustrationReasons[change.reason] += 1;
             round.usedImages.push(change.image);
@@ -310,9 +381,7 @@ async function replaceOldPictures({
     // the same refusal.
     const replacedNow = replaced.photos + replaced.covers + replaced.illustrations;
     if (!stopped && waitingForLibraries) {
-        ({ stopped, waitSeconds } = waitForLibraries({
-            keyed, closed: round.closed, usage: round.usage, now: clock(),
-        }));
+        ({ stopped, waitSeconds } = waitForLibraries({ keyed, round, now: clock() }));
     } else if (!stopped && leftForLater && replacedNow === 0) {
         stopped = 'libraries';
         waitSeconds = libraries.REFUSAL_WAIT_SECONDS;

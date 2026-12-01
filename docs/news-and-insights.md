@@ -382,18 +382,22 @@ article would get, at once and with no review, the owner's decision
   `previousImages`), nor one given earlier in the round.
 - **Nothing is lost.** The old record is appended to `previousImages`;
   `imageBackfill` says when, why, which kind of picture it became, how the
-  capability was found, the AI request and what each library was asked. The
+  capability was found, its AI requests and what each library was asked. The
   stored social-card fields and `modifiedAt` follow the picture.
-- **Only an answer is saved.** An article whose photo check failed, or that got
-  no photo while a library refused or failed its search, is left for a later
-  round.
+- **The illustration only on an answer**: the photo check judged the photos it
+  saw, or every library asked had nothing new. An article whose check failed, or
+  that saw no photo at all while a library refused, failed or was left out, is
+  left for a later round.
 - **Limits.** Pexels allows 200 requests an hour and a new Unsplash key 50,
   download events included. The job keeps to 150 and 35 over the last hour,
-  counted from the articles it changed (`imageBackfill.libraryRequests`), which
-  leaves the daily article room. A library without room, or that refused (429)
-  or failed in the round, is left out of it and named in the answer; with a key
-  set and no keyed library left, photo articles wait rather than search
-  Openverse alone. With no key, Openverse is the only source, which the screen
+  counted from what each article cost, changed or not (`imageBackfill`,
+  `imageBackfillAttempts`), which leaves the daily article room. A library
+  without room is not asked; one that refused (429) is left alone for 15
+  minutes, across rounds, and one that failed for the rest of the round, each
+  named in the answer. Articles are searched in the libraries left, as a new
+  article is in those with a key: past Unsplash's budget, in Pexels alone. With a
+  key set and no keyed library left, photo articles wait rather than search
+  Openverse alone; with no key, Openverse is the only source, which the screen
   warns of.
 - **Rounds.** At most 10 articles, none started without 140 s left of a 480 s
   budget inside the function's 540 s. Each answers what it did, what is left,
@@ -459,7 +463,8 @@ client including Super Admins.
 | `sources[]` | title, publisher, url, summary, publishedAt, sourceId, tier, retrievedAt |
 | `image` | Full licence metadata and the credit's links (see above); a drawn cover adds its `width` and `height`; `selection` holds the photo check's verdict (chosen or not, score, reason, transaction ids), internal. Older records have neither |
 | `previousImages` | The image records the article showed before, each with `replacedAt` and `reason`; appended, never removed. Internal |
-| `imageBackfill` | Only once [its older picture was replaced](#older-articles-a-new-picture): `replacedAt`, `reason`, `outcome` (`photo`, `cover`, `illustration`), `coverMatch`, `transactionIds`, `libraryRequests`. Internal |
+| `imageBackfill` | Only once [its older picture was replaced](#older-articles-a-new-picture): `replacedAt`, `reason`, `outcome` (`photo`, `cover`, `illustration`), `coverMatch`, `transactionIds`, `libraryRequests`, `refused`. Internal |
+| `imageBackfillAttempts` | An older article searched and left as it was: each attempt's `at`, `libraryRequests` and `refused`, the last hour's only, for the hourly budget. Internal |
 | `seo` | canonicalUrl, metaDescription, openGraph, twitter, author, publicationDate |
 | `generation` | provider, model, fallbackCount, wordCount, verification summary, claim-check result, originality similarity, source count, hasPrimarySource, and the generation/verification `transactionId`s |
 | `knowledgeVersion` | Which knowledge package authorised the SafeHaul claims |
@@ -725,7 +730,8 @@ Older articles (`blogBackfill.*.test.js`, `articleImageQueries.test.js`,
 first, deleted ones included; the capability by name, by AI among the ids, or
 `overview`; two of the searches the AI wrote; no photo any article shows or
 showed, nor two the same in a round; the old record kept; a refusal leaving the
-library out and the article as it was; the hourly budget and the wait; the post
+library out, for 15 minutes across rounds, and an article that saw no photo as it
+was; every attempt's cost counted; the hourly budget and the wait; the post
 cap and the time budget, each resumed by the next round; the AI's failures; Super
 Admin, recent sign-in and the audit record; and the screen's count, warning,
 confirmation, rounds, Stop, wait, summary, failure and password prompt.

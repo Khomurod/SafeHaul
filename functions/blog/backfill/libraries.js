@@ -14,7 +14,9 @@
  *
  * `meteredFetch` counts each library's requests for one article and notes a
  * library that refuses (429) or fails a search. A library that did is not asked
- * again in that round: its requests answer 429 without leaving the server.
+ * again in that round, nor for `REFUSAL_WAIT_SECONDS` after a refusal: its
+ * requests answer 429 without leaving the server, and the article notes that
+ * it went without it.
  */
 
 const { PROVIDERS } = require('../media/imageProviders');
@@ -35,7 +37,7 @@ const MOST_PER_POST = Object.freeze({ pexels: SEARCHES_PER_POST, unsplash: SEARC
 const KEYED = Object.freeze(['pexels', 'unsplash']);
 const LIBRARIES = Object.freeze(PROVIDERS.map((provider) => provider.id));
 
-/** How long to wait after a library refused or failed, when no other can search. */
+/** How long a library that refused (429), or failed in a round, is left alone. */
 const REFUSAL_WAIT_SECONDS = 15 * 60;
 
 const API_HOSTS = new Map(PROVIDERS.map((provider) => [new URL(provider.searchUrl).hostname, provider.id]));
@@ -74,13 +76,16 @@ function noRequests() {
  * A fetch for one article that counts what it asks of each library.
  *
  * @param {{ fetchImpl?: Function, closed: Set<string> }} options `closed`: the
- *   libraries this round no longer asks
- * @returns {{ fetch: Function, requests: object, trouble: Map<string, 'limited'|'failed'> }}
+ *   libraries this round does not ask
+ * @returns {{ fetch: Function, requests: object, trouble: Map<string, 'limited'|'failed'>,
+ *   skipped: Set<string> }} `trouble`, the libraries that refused or failed a
+ *   search; `skipped`, the closed ones the article would have asked
  */
 function meteredFetch({ fetchImpl, closed }) {
     const doFetch = fetchImpl || globalThis.fetch;
     const requests = noRequests();
     const trouble = new Map();
+    const skipped = new Set();
     const failed = (library) => {
         if (!trouble.has(library)) trouble.set(library, 'failed');
     };
@@ -88,7 +93,10 @@ function meteredFetch({ fetchImpl, closed }) {
     const fetchFn = async (url, init) => {
         const library = libraryOf(url);
         if (!library) return doFetch(url, init);
-        if (closed.has(library)) return new Response(null, { status: 429 });
+        if (closed.has(library)) {
+            skipped.add(library);
+            return new Response(null, { status: 429 });
+        }
         requests[library] += 1;
         let response;
         try {
@@ -104,7 +112,9 @@ function meteredFetch({ fetchImpl, closed }) {
         return response;
     };
 
-    return { fetch: fetchFn, requests, trouble };
+    return {
+        fetch: fetchFn, requests, trouble, skipped,
+    };
 }
 
 /** What each keyed library was asked in the hour before `now`. */
