@@ -14,7 +14,7 @@
  *   8. verify claims against the sources (a separate AI request)
  *   9. verify SafeHaul claims against the approved capability package
  *  10. check originality against recent articles
- *  11. find a legally usable image
+ *  11. choose a licensed photo that fits, or the SafeHaul illustration
  *  12. sanitize
  *  13. save
  *
@@ -28,7 +28,8 @@ const { gatherSourceItems, fetchDocumentText } = require('../research/fetchSourc
 const { isPrimary } = require('../research/sources');
 const dedupe = require('./dedupe');
 const sanitize = require('./sanitize');
-const { findLicensedImage, isLicenceComplete } = require('../media/imageProviders');
+const { isLicenceComplete } = require('../media/imageProviders');
+const { IMAGE_REPEAT_WINDOW, keyFactsFor, pickArticleImage } = require('../media/pickImage');
 const knowledgePackage = require('../../ai/knowledge/safehaulCapabilities');
 const { generateArticle, verifyArticleClaims } = require('../../ai/tasks/articleGeneration');
 const { MAX_CANDIDATES, isRoadFreightRelevant, buildCandidates } = require('./candidates');
@@ -50,11 +51,12 @@ const OUTCOME = Object.freeze({
 });
 
 /*
- * `runSlot` is 342 lines and is deliberately kept whole. It is the pipeline's
+ * `runSlot` is over 350 lines and is deliberately kept whole. It is the pipeline's
  * control-flow spine: thirteen stages in a fixed order, each with a return
  * site that records why a slot was refused, and `runLedger` documents itself
  * against those return sites. The helpers it decides with live in
- * `candidates.js`, `evidence.js`, `validation.js` and `seo.js`; decomposing
+ * `candidates.js`, `evidence.js`, `validation.js`, `seo.js` and, for the
+ * photo, `../media/pickImage.js`; decomposing
  * the loop itself is a behaviour-risk refactor that deserves its own unit and
  * its own evidence, not a side effect of a size campaign.
  */
@@ -348,14 +350,30 @@ async function runSlot(slot, context) {
         });
     }
 
-    // --- 11. Licensed image ---------------------------------------------------
-    const image = await findLicensedImage({
-        query: sanitize.cleanText(generated.article.imageQuery, 80) || 'semi truck highway',
-        altText: sanitize.cleanText(generated.article.imageAltText, 200),
+    // --- 11. A licensed photo that fits, or the illustration -----------------
+    // Several results for the draft's own photo searches, none a recent
+    // article's, each looked at by the AI photo check; nothing unseen is used.
+    // When no photo fits, the article gets the SafeHaul illustration and its
+    // ledger row says why, under the image stage.
+    const picked = await pickArticleImage({
+        article: {
+            title: validated.title,
+            excerpt: validated.excerpt,
+            theme: theme.name,
+            keyFacts: keyFactsFor({ blocks: validated.blocks, sources }),
+            queries: generated.article.imageQueries,
+            query: generated.article.imageQuery,
+        },
+        usedImages: recentPosts.slice(0, IMAGE_REPEAT_WINDOW).map((post) => post.image),
         credentials: mediaCredentials,
         fetchImpl,
+        aiDeps,
         now,
     });
+    const { image } = picked;
+    const imageNote = picked.chosen
+        ? {}
+        : { stage: 'image', detail: `Photo: ${picked.reason}. The SafeHaul illustration was used.` };
 
     if (!isLicenceComplete(image)) {
         // Should be unreachable: the fallback is always complete. If it ever
@@ -419,7 +437,7 @@ async function runSlot(slot, context) {
         return finish({ outcome: OUTCOME.SKIPPED_SLOT_TAKEN, slot });
     }
 
-    return finish({ outcome: OUTCOME.PUBLISHED, slot, post: { ...post, id: saved.id } });
+    return finish({ outcome: OUTCOME.PUBLISHED, slot, post: { ...post, id: saved.id }, ...imageNote });
 }
 
 module.exports = {

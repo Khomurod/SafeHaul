@@ -194,7 +194,8 @@ recorded refusal out:
 9. Verify factual claims against the sources — a **separate** AI request, because
    a model asked to check its own work in the same breath tends to approve it.
 10. Check originality against recent articles.
-11. Find a legally usable image.
+11. Choose a licensed photo that fits, checked by an AI, or use the SafeHaul
+    illustration ([Image licensing](#image-licensing)).
 12. Sanitize.
 13. Save.
 
@@ -226,7 +227,7 @@ manual:
 | `outcome` | one of the values above |
 | `stage` | `scheduling`, `sourcing`, `generation`, `validation`, `claim_check`, `verification`, `originality`, `image`, `publication` |
 | `slotKey`, `themeId`, `publicationDate`, `trigger` | which slot, and whether the schedule or an operator started it |
-| `detail` | the safe reason, bounded |
+| `detail` | the safe reason, bounded. On an article published with the SafeHaul illustration, why no photo was used (stage `image`) |
 | `slug` | present when something published |
 | `generationTransactionId`, `verificationTransactionId` | join keys into AI Integrations' Log tab |
 | `verificationSupported`, `unsupportedClaimCount` | the fact-check's own answer, separate from its transaction succeeding |
@@ -269,30 +270,91 @@ one nobody re-examines.
 
 ## Image licensing
 
-SafeHaul never takes an image from a news article or an arbitrary website.
+SafeHaul never takes an image from a news article or an arbitrary website, and
+never publishes a photo nobody looked at.
 
 | Provider | Licence | Hosting | Attribution | Credential |
 | --- | --- | --- | --- | --- |
-| Pexels | Pexels License | Permitted | Stored and rendered | API key |
-| Unsplash | Unsplash License | **Hotlink only**, per API terms | **Required** | Access key |
+| Pexels | Pexels License | Permitted | "Photo by … on Pexels", linking the photo, the photographer and Pexels | API key |
+| Unsplash | Unsplash License | **Hotlink only**, per API terms | **Required**: photographer and Unsplash, linked with `utm_source=safehaul&utm_medium=referral` | Access key |
 | Openverse | Per item (CC0, PDM, CC BY, CC BY-SA) | Hotlink | **Required** | Optional token |
 
-Every stored image records provider, source URL, image URL, creator, licence
-name, licence URL, attribution text, alt text and retrieval date.
-`isLicenceComplete` refuses anything missing one of those. Openverse items whose
-licence code we do not recognise are **rejected rather than guessed at**, and the
-search asks only for commercially-usable, modifiable work.
+### How a photo is chosen
 
-When no provider is configured, or none returns a verifiable licence, articles use
-the approved local fallback
-(`web/assets/images/news-fallback.svg`) — SafeHaul-owned, 1200×630 so it also
-serves as the social card, and referencing no external resource. **The daily
-article count is never a reason to publish an image we do not have the right to
-use.**
+`pickArticleImage` (`functions/blog/media/pickImage.js`) takes an article (title,
+summary, theme name, key facts, photo searches) and returns its image record, or
+the illustration and the reason. It assumes no slot, schedule or date, so it can
+be run over old articles too.
+
+1. **Searches from the facts.** The draft returns `imageQueries`: one to three
+   concrete searches grounded in its facts and US setting ("US school bus driver
+   skills test"). `imageQuery`, the older two-to-four-word search, is tried last;
+   it is the one photo field a draft must have, so a missing hint never costs an
+   article.
+   Key facts are the first sentence of the first paragraph and the sources'
+   titles, which every stored article has.
+2. **Several candidates.** Pexels and Unsplash, each only with its key, are asked
+   for five landscape results per search (Unsplash with `content_filter=high`).
+   Results are merged rank by rank, duplicates dropped, at most six kept.
+   Openverse (Flickr, Wikimedia) is searched only when Pexels and Unsplash leave
+   nothing to look at, and its photos go through the same check.
+3. **No repeats.** A photo used by any of the 30 most recent articles in the
+   60-day duplicate window, deleted ones included, is never offered: matched by
+   library and photo id, or by page or image address for older records.
+4. **An AI looks at them.** A small copy of each photo goes to the
+   `article_image_selection` task, in its own AI job, *Choose article photos*
+   ([`ai-platform.md`](./ai-platform.md#a-job-can-have-its-own-order)), three to a
+   request, with the article's title, theme, summary and key facts, all its
+   requests within a minute; a failed request ends the check. Copies come only
+   from `images.pexels.com`, `images.unsplash.com` and Openverse's thumbnail
+   service: https, no redirects, 8 seconds, at most 1.5 MB, and a JPEG, PNG or
+   WebP by its own first bytes. The answer is the photo it chooses or none, a fit
+   from 1 to 10, a short reason, and alt text for that photo in that article.
+5. **The rules**, in the prompt and enforced by the score (breaking one scores 3
+   or less): the photo shows the article's actual subject; a US setting; North
+   American trucks (long-nose conventional tractors, US school buses), never a
+   European cab-over truck; no military vehicles or war zones, and no police,
+   fire or ambulance vehicles unless the article is about them; no visible logos
+   or brand names; no recognisable faces in close-up; no screenshots, text-heavy
+   images or watermarks; sharp, well lit, landscape.
+6. **The bar is 7.** The first photo scored 7 or more is published, whole, as
+   the check saw it, with the check's alt text; `image.selection` keeps the
+   score and the reason. Neither reaches a public page or card.
+
+### When nothing fits
+
+No candidates, a check that fails or cannot run, or no score of 7: the article
+publishes with the approved local fallback (`web/assets/images/news-fallback.svg`)
+— SafeHaul-owned, 1200×630 so it also serves as the social card, referencing no
+external resource, and described as itself in its alt text. Its ledger row is
+filed under the `image` stage with the reason ("Photo: no photo scored 7 or more
+(best 5/10: …). The SafeHaul illustration was used."). It never falls back to an
+unchecked photo. **The daily article count is never a reason to publish an image
+we do not have the right to use.**
+
+### Licence compliance
+
+Every stored photo records provider, photo id, source URL, image URL, creator and
+creator URL, licence name and URL, attribution text, alt text and retrieval date,
+and for Pexels and Unsplash the library's name and link. `isLicenceComplete`
+refuses anything missing a field a licence audit needs. Openverse items whose
+licence code we do not recognise, or marked mature, are **rejected rather than
+guessed at**; so is one whose original is not on https, which the page could not
+show; an item's own Creative Commons deed and version are kept, so a CC BY 2.0
+photo links the 2.0 deed; the search asks only for commercially-usable,
+modifiable work.
+
+- **Unsplash:** the page hotlinks the API's `urls` image. Once one is chosen, the
+  server sends Unsplash's download event (`links.download_location` with the
+  access key, 5 seconds, a failure ignored). Unsplash+ photos, which its licence
+  does not cover, are skipped.
+- **Pexels:** "Photo by {photographer} on Pexels", linking the photo's page, the
+  photographer and Pexels.
 
 Attribution renders whenever the licence requires it *or* whenever we have it:
 crediting a photographer who did not demand it costs nothing, and omitting one who
-did is a licence breach.
+did is a licence breach. Records stored before the credit links keep their
+attribution text.
 
 ## Content safety
 
@@ -319,7 +381,7 @@ client including Super Admins.
 | `contentBlocks` | Sanitized structured blocks. Never raw model HTML |
 | `theme`, `publicationDate`, `status` | `published` or `deleted` |
 | `sources[]` | title, publisher, url, summary, publishedAt, sourceId, tier, retrievedAt |
-| `image` | Full licence metadata (see above) |
+| `image` | Full licence metadata and the credit's links (see above); `selection` holds the photo check's verdict (chosen or not, score, reason, transaction ids), internal. Older records have neither |
 | `seo` | canonicalUrl, metaDescription, openGraph, twitter, author, publicationDate |
 | `generation` | provider, model, fallbackCount, wordCount, verification summary, claim-check result, originality similarity, source count, hasPrimarySource, and the generation/verification `transactionId`s |
 | `knowledgeVersion` | Which knowledge package authorised the SafeHaul claims |
@@ -547,9 +609,18 @@ They are not AI providers, so AI Integrations does not show them.
 
 ## Testing
 
-The `functions/test/unit/blogPipeline.*.test.js` suites, `claimScope.test.js`
-and `articleFactCheck.test.js`. No test contacts a real feed, AI provider or image
-provider.
+The `functions/test/unit/blogPipeline.*.test.js` suites, `claimScope.test.js`,
+`articleFactCheck.test.js`, and for photos `blogMedia.*.test.js` and
+`articleImageSelection.test.js`. No test contacts a real feed, AI provider or
+image provider.
+
+Photos: each library's results normalised with their credit and licence; the
+searches' parameters; Openverse only when Pexels and Unsplash leave nothing; no
+repeat of a recent or deleted article's photo; the thumbnail host allowlist, size
+cap, timeout and image check; three photos a request; no photo under 7, nor one
+the check could not see; the illustration and the ledger's `image` row when none
+fits or the check fails; the Unsplash download event; and the credit links on
+the page.
 
 Proven: exactly three themes; publication date derived in America/Chicago; both
 2026 DST transitions handled without a duplicate or missing date; the day opens
@@ -609,6 +680,10 @@ Stated honestly rather than omitted:
   Deleting an article does not cause a replacement to be written, so that day has
   none, and reopening the slot was deliberately left out of the change that added
   the ledger.
+- **The photo check is an AI's judgement.** The rules are in its prompt and only
+  its score enforces them, so a photo that breaks one can still pass if the
+  model misjudges it; no test can prove a real model's eye. Openverse photos are
+  only as well described as their uploaders made them.
 - **The enforced word floor is 150**, a long way below the 700–1,200 words
   originally specified. That is a recorded owner decision taken three times
   against free-tier provider limits, not drift. Raising a provider tier is what

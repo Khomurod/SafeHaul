@@ -27,7 +27,7 @@ export const RUN_STAGES = Object.freeze([
     { id: 'claim_check', label: 'SafeHaul claim check' },
     { id: 'verification', label: 'Fact-check' },
     { id: 'originality', label: 'Originality' },
-    { id: 'image', label: 'Image licence' },
+    { id: 'image', label: 'Photo' },
     { id: 'publication', label: 'Publication' },
 ]);
 

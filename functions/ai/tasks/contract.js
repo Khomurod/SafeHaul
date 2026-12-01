@@ -29,6 +29,8 @@ const TASK_TYPES = Object.freeze({
     EDOC_FIELD_PLACEMENT: 'edoc_field_placement',
     ARTICLE_GENERATION: 'article_generation',
     ARTICLE_FACT_CHECK: 'article_fact_check',
+    // Looks at candidate stock photos and says which, if any, fits an article.
+    ARTICLE_IMAGE_SELECTION: 'article_image_selection',
     CAPABILITY_CLAIM_CHECK: 'capability_claim_check',
     TOPIC_SELECTION: 'topic_selection',
     HEALTH_CHECK: 'health_check',

@@ -179,6 +179,13 @@ describe('the result: Done, Done by backup, Failed', () => {
             .toMatchObject({ tone: 'warning', note: 'It answered, but wrongly.' });
         expect(describeResult({ outcome: 'success', verdict: 'answered' }, nameOf)).toMatchObject({ tone: 'success', note: null });
         expect(describeResult({ outcome: 'success', verdict: 'maybe' }, nameOf).note).toBe('Its answer: maybe.');
+        // The photo check: a photo that fits, or none of those it was shown.
+        expect(describeResult({ outcome: 'success', verdict: 'fits' }, nameOf))
+            .toMatchObject({ tone: 'success', note: 'Found a photo that fits the article.' });
+        expect(describeResult({ outcome: 'success', verdict: 'no_fit' }, nameOf))
+            .toMatchObject({ label: 'Done', tone: 'warning', note: 'None of these photos fit the article.' });
+        expect(describeWork({ taskType: 'article_image_selection' }, BY_TASK))
+            .toEqual({ job: 'Choose article photos', step: null });
 
         const backupRefused = describeResult({
             outcome: 'success', providerId: 'groq', fallbackCount: 1, verdict: 'unsupported',

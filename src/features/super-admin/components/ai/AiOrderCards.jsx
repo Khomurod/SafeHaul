@@ -1,6 +1,6 @@
 import React, { useId, useRef } from 'react';
 import {
-    CreditCard, FileSignature, FileText, Files, Icon, Newspaper, Pencil, Sparkles,
+    CreditCard, FileSignature, FileText, Files, Icon, Image, Newspaper, Pencil, Sparkles,
 } from '@design-system/icons';
 
 import { Badge, Button, Card, ChoiceGroup, Radio } from '@/design-system/components';
@@ -22,6 +22,7 @@ const JOB_ICONS = Object.freeze({
     company_documents: Files,
     edoc_fields: FileSignature,
     blog: Newspaper,
+    article_photos: Image,
 });
 
 const NEEDS = Object.freeze({ photos: 'Needs: Photos', text: 'Needs: Text' });

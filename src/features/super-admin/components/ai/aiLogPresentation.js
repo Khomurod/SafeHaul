@@ -34,6 +34,7 @@ const TASK_WORDS = Object.freeze({
     edoc_field_placement: 'Placing fields on an E-Doc',
     article_generation: 'Writing an article',
     article_fact_check: 'Fact-checking an article',
+    article_image_selection: 'Choosing a photo for an article',
     capability_claim_check: 'Checking what an article says about SafeHaul',
     topic_selection: 'Choosing a topic',
     [CONNECTION_TEST]: 'Connection test',
@@ -178,12 +179,15 @@ function backupNote(entry, nameOf) {
  * What a task's answer said, where the task says it in a word. A fact-check
  * that answered "unsupported" is a request that worked, and also the reason no
  * article was published; left to "Done" alone it read as an unqualified pass,
- * so its badge takes the warning tone and its line says why. The hourly check
+ * so its badge takes the warning tone and its line says why. A photo check
+ * that found no photo fitting is the same kind of answer. The hourly check
  * says whether the service read its constant prompt right.
  */
 const VERDICTS = Object.freeze({
     supported: Object.freeze({ note: 'The facts check out.', warn: false }),
     unsupported: Object.freeze({ note: "Found claims it couldn't back up, so the article was not published.", warn: true }),
+    fits: Object.freeze({ note: 'Found a photo that fits the article.', warn: false }),
+    no_fit: Object.freeze({ note: 'None of these photos fit the article.', warn: true }),
     answered: Object.freeze({ note: null, warn: false }),
     wrong_answer: Object.freeze({ note: 'It answered, but wrongly.', warn: true }),
 });

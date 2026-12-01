@@ -125,6 +125,11 @@ function toCard(post) {
                 licenceName: post.image.licenceName,
                 licenceUrl: post.image.licenceUrl,
                 sourceUrl: post.image.sourceUrl,
+                // The credit's links, where the record has them (newer photos).
+                creator: post.image.creator || null,
+                creatorUrl: post.image.creatorUrl || null,
+                providerName: post.image.providerName || null,
+                providerUrl: post.image.providerUrl || null,
             }
             : null,
     };

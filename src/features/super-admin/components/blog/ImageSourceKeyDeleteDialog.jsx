@@ -5,8 +5,8 @@ import { ConfirmDialog } from '@design-system/patterns';
 /**
  * What deleting one image source's key changes, in the operator's words.
  *
- * Pexels and Unsplash are skipped without a key (`findLicensedImage`), so the
- * next article takes its picture further down the list or gets the approved
+ * Pexels and Unsplash are skipped without a key (`pickArticleImage`), so the
+ * next article takes its picture from another source or gets the approved
  * illustration. Openverse answers without one, at its lower anonymous limit.
  * A published article keeps its picture either way: the page shows the
  * picture's own address, which needs no key.

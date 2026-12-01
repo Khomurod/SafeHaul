@@ -21,6 +21,33 @@ const {
     renderJsonLd,
 } = require('./rendering');
 
+function creditLink(url, label) {
+    return `<a href="${escapeHtml(url)}" rel="nofollow noopener" target="_blank">${escapeHtml(label)}</a>`;
+}
+
+/**
+ * The credit line. A photo chosen from Pexels or Unsplash carries the links
+ * their guidelines ask for — "Photo by {photographer} on {library}", linking
+ * the photo's page, the photographer and the library (Unsplash's with its
+ * referral parameters, already on the stored addresses) — then the licence.
+ * Any other record, older ones included, keeps its stored attribution text.
+ */
+function renderCredit(image) {
+    const licenceUrl = safeUrl(image.licenceUrl);
+    const licence = licenceUrl ? ` · ${creditLink(licenceUrl, image.licenceName || 'Licence')}` : '';
+    const photoPage = safeUrl(image.sourceUrl);
+    const library = safeUrl(image.providerUrl);
+    if (image.providerName && photoPage && library && image.creator) {
+        const creatorPage = safeUrl(image.creatorUrl);
+        const creator = creatorPage ? creditLink(creatorPage, image.creator) : escapeHtml(image.creator);
+        return `<figcaption class="news-credit">${creditLink(photoPage, 'Photo')} by ${creator} on ${
+            creditLink(library, image.providerName)}${licence}</figcaption>`;
+    }
+    return image.attributionText
+        ? `<figcaption class="news-credit">${escapeHtml(image.attributionText)}${licence}</figcaption>`
+        : '';
+}
+
 /**
  * The image element plus its required attribution.
  *
@@ -33,13 +60,7 @@ function renderFigure(image) {
     const src = safeImageSrc(image.imageUrl);
     if (!src) return '';
 
-    const credit = image.attributionText
-        ? `<figcaption class="news-credit">${escapeHtml(image.attributionText)}${
-            image.licenceUrl
-                ? ` · <a href="${escapeHtml(image.licenceUrl)}" rel="nofollow noopener" target="_blank">${escapeHtml(image.licenceName || 'Licence')}</a>`
-                : ''
-        }</figcaption>`
-        : '';
+    const credit = renderCredit(image);
 
     return `<figure class="news-figure">
         <img src="${escapeHtml(src)}" alt="${escapeHtml(image.altText || '')}" loading="lazy" width="1200" height="630">

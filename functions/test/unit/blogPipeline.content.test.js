@@ -23,6 +23,7 @@ const sanitize = require('../../blog/pipeline/sanitize');
 const generate = require('../../blog/pipeline/generate');
 const store = require('../../blog/store');
 const media = require('../../blog/media/imageProviders');
+const { pickArticleImage } = require('../../blog/media/pickImage');
 const {
     draftArticle, mockGenerateArticle, mockPosts, researchFetch,
     resetBlogState,
@@ -127,13 +128,14 @@ describe('image licensing', () => {
     });
 
     it('uses the approved local fallback when no media provider is configured', async () => {
-        const image = await media.findLicensedImage({
-            query: 'truck',
-            altText: 'A truck',
+        const { image, chosen, reason } = await pickArticleImage({
+            article: { title: 'A truck', queries: ['truck'] },
             credentials: new Map(),
             fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({}) }),
         });
 
+        expect(chosen).toBe(false);
+        expect(reason).toMatch(/no usable photo from Openverse/);
         expect(image.provider).toBe('safehaul-local');
         expect(media.isLicenceComplete(image)).toBe(true);
     });
@@ -141,15 +143,15 @@ describe('image licensing', () => {
     it('rejects an Openverse item whose licence it cannot identify', () => {
         const provider = media.PROVIDERS_BY_ID.get('openverse');
         const unknown = media.normalizeOpenverse({
-            results: [{ license: 'some-unknown-licence', url: 'https://x.example/a.jpg', foreign_landing_url: 'https://x.example/a', creator: 'A' }],
+            results: [{ id: 'a1', license: 'some-unknown-licence', url: 'https://x.example/a.jpg', foreign_landing_url: 'https://x.example/a', creator: 'A' }],
         }, provider);
-        expect(unknown).toBeNull();
+        expect(unknown).toEqual([]);
 
-        const known = media.normalizeOpenverse({
-            results: [{ license: 'by', url: 'https://x.example/a.jpg', foreign_landing_url: 'https://x.example/a', creator: 'A', title: 'T' }],
+        const [known] = media.normalizeOpenverse({
+            results: [{ id: 'a1', license: 'by', url: 'https://x.example/a.jpg', foreign_landing_url: 'https://x.example/a', creator: 'A', title: 'T' }],
         }, provider);
-        expect(known.licenceName).toBe('CC BY');
-        expect(known.licenceUrl).toMatch(/creativecommons\.org/);
+        expect(known.record.licenceName).toBe('CC BY');
+        expect(known.record.licenceUrl).toMatch(/creativecommons\.org/);
     });
 
     it('marks Unsplash as hotlink-only, per its API terms', () => {

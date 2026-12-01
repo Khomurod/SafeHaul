@@ -196,7 +196,7 @@ no request can name an arbitrary Secret Manager resource.
 | Callable | Caller | Purpose |
 | --- | --- | --- |
 | `listBlogPosts` | [`BlogPostsView.jsx`](../src/features/super-admin/views/BlogPostsView.jsx) | Article titles, dates, status and `slug` — the last of which it did not return, so every title linked to `/news/undefined`. |
-| `listBlogRuns` | same | The publication run ledger: one row per slot per run, with the pipeline stage that refused. `blog_runs` is server-only in the rules, so this is the only read path. |
+| `listBlogRuns` | same | The publication run ledger: one row per slot per run, with the pipeline stage that refused, or `image` with the reason when an article published with the SafeHaul illustration. `blog_runs` is server-only in the rules, so this is the only read path. |
 | `deleteBlogPost` | same | Tombstones an article; it leaves every public surface immediately. |
 | `runBlogPublicationNow` | same | Runs the same idempotent pass the hourly schedule uses. |
 | `listMediaProviders` | [`BlogImageSourcesCard.jsx`](../src/features/super-admin/components/blog/BlogImageSourcesCard.jsx) (Blog Posts → Image sources) | Pexels / Unsplash / Openverse, masked. |
