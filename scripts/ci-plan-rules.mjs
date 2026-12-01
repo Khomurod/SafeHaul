@@ -49,7 +49,7 @@ const ALL_LANES = () => Object.fromEntries(LANE_NAMES.map((lane) => [lane, true]
 const NO_LANES = () => Object.fromEntries(LANE_NAMES.map((lane) => [lane, false]));
 
 /**
- * The lanes a feature change can affect. Not the catalog: it builds only
+ * The frontend lanes a feature change can affect. Not the catalog: it builds only
  * `src/design-system/`, which may not import a feature
  * (`src/design-system/tests/architecture.test.js`). Feature screens have pixel
  * baselines too, and they run in the browser lane (`app-visual`).
@@ -108,6 +108,16 @@ const RULES_INPUT_FILES = Object.freeze(['src/firestore.rules', 'src/storage.rul
 const RULES_INPUT_PREFIXES = Object.freeze(['src/tests/firestoreRules.', 'src/tests/storage.rules.']);
 const EVERY_LANE_BUT_RULES = Object.freeze(LANE_NAMES.filter((lane) => lane !== 'rules'));
 
+/**
+ * The paths outside `functions/` that Cloud Functions tests read and that would
+ * otherwise leave their lane out. `environmentRegistry.inventory.test.js` scans
+ * all of `src/` and `e2e/` for configuration keys, and other tests hold a feature
+ * file or the public site in `web/` to a server contract. Everything else they
+ * read is cross-cutting or already selects every lane but rules.
+ * `check:ci-plan` A9 derives the set from the tests themselves.
+ */
+const FUNCTIONS_INPUT_PREFIXES = Object.freeze(['e2e/', 'src/features/', 'web/']);
+
 /** Paths that ship nothing executable. */
 const DOC_PREFIXES = Object.freeze(['docs/', '.claude/']);
 const DOC_FILES = Object.freeze(['LICENSE', '.gitignore', '.gitattributes']);
@@ -119,7 +129,8 @@ const DOC_FILES = Object.freeze(['LICENSE', '.gitignore', '.gitattributes']);
  * array to mean "affects no lane". Anything this function does not recognise is
  * cross-cutting, so adding a new top-level directory errs towards a full run
  * until someone classifies it here. A cross-cutting path under `src/` that the
- * rules suites cannot read runs every lane but rules.
+ * rules suites cannot read runs every lane but rules, and a path the Cloud
+ * Functions tests read runs their lane too.
  *
  * @param {string} path repository-relative path, forward slashes
  * @returns {string[]|null}
@@ -129,6 +140,10 @@ export function lanesForPath(path) {
     if (lanes === null && typeof path === 'string' && path.startsWith('src/')
         && !RULES_INPUT_FILES.includes(path) && !RULES_INPUT_PREFIXES.some((prefix) => path.startsWith(prefix))) {
         return [...EVERY_LANE_BUT_RULES];
+    }
+    if (lanes?.length > 0 && !lanes.includes('functions')
+        && FUNCTIONS_INPUT_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+        return [...lanes, 'functions'];
     }
     return lanes;
 }
@@ -159,7 +174,7 @@ function classifyPath(path) {
         return ['frontend_e2e', 'storybook', 'frontend_unit'];
     }
 
-    // End-to-end specs and their helpers only change what the browser lane runs.
+    // End-to-end specs and their helpers run in the browser lane.
     if (path.startsWith('e2e/')) return ['frontend_e2e'];
 
     // The public site has no build step, but it IS tested:
@@ -176,10 +191,11 @@ function classifyPath(path) {
     if (path.startsWith('web/')) return ['frontend_unit'];
 
     if (path.startsWith('src/')) {
-        // Feature code is frontend-only. Everything else under `src/` — the app
-        // shell, shared components, hooks, services, the design system, the
-        // test setup, and `src/firestore.rules` / `src/storage.rules` — is
-        // shared or security-relevant, so it is cross-cutting.
+        // Feature code runs in the frontend lanes. Everything else under
+        // `src/` — the app shell, shared components, hooks, services, the
+        // design system, the test setup, and `src/firestore.rules` /
+        // `src/storage.rules` — is shared or security-relevant, so it is
+        // cross-cutting.
         if (path.startsWith('src/features/')) return FRONTEND_LANES;
         return null;
     }

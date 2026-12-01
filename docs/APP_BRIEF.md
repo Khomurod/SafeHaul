@@ -1735,11 +1735,15 @@ log failed (a count of `status == 'failed'`, what `retryFailedAttempts` reads).
   team about hired drivers; never as monitoring, renewal reminders, a compliance check
   or a complete DQ file.
 - **A `web/` change runs the `frontend_unit` CI lane**
-  (`src/tests/hostingConfig.test.js`, A5). Its claims check runs in an
-  always-required job, blocking and install-free, and refuses nested pages (K4)
-  and a run with no HTML in `web/`.
+  (`src/tests/hostingConfig.test.js`, A5) and the functions lane. Its claims
+  check runs in an always-required job, blocking and install-free, and refuses
+  nested pages (K4) and a run with no HTML in `web/`.
 - **A `src/features/` change skips the catalog job** (it builds only
   `src/design-system/`); feature screens' baselines run in `app-visual` (A7).
+- **A change to any file a Cloud Functions test reads runs the functions lane**,
+  so `e2e/`, `src/features/` and `web/` select it too: the environment-key
+  inventory scans `src/` and `e2e/`, and other tests read feature files and the
+  public site. A9 derives that set from the tests.
 - **The rules job runs its suites once, only for what they read:** the rules,
   the suites, the Vitest setup, or a CI or dependency file (B36).
 - **A follow-up push reuses its pull request's earlier results** for each lane
