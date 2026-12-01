@@ -1,0 +1,227 @@
+/*
+ * SafeHaul News & Insights: /news, /news/{slug} and the blog's 404 and error
+ * pages, all rendered by serveBlogPublic.
+ *
+ * WHY IT LIVES HERE, NOT IN web/. Functions deploy at the merge, on both public
+ * sites at once; web/ reaches safehaul.io only when a release is promoted. A
+ * stylesheet in web/ would meet new markup with old rules on safehaul.io until
+ * then. publicApi/styles.js puts this file, comments stripped, in a <style>
+ * element of every page the function serves, so markup and rules travel in one
+ * response and can never disagree on either site.
+ *
+ * THE HOME PAGE'S LOOK (web/assets/css/home.css): monochrome, the app's Inter,
+ * 8 px corners on buttons and 12 px on cards, no gradients, no pill buttons.
+ * The header, buttons and footer below are copies of home.css's rules; change
+ * both together (the copy here reaches safehaul.io first).
+ *
+ * No script. Motion is hover feedback only, and none under reduced motion.
+ * One rule per line, as in home.css.
+ */
+
+@font-face{font-family:"Inter";src:url("/assets/fonts/inter-variable-latin.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url("/assets/fonts/geist-mono-variable.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+
+:root{
+  --heading:#111111; --text:#222222; --sub:#6B6B6B; --rule:#E6E6E6; --rule-strong:#CFCFCF;
+  --page:#FFFFFF; --soft:#FAFAFA; --paper:#F7F7F5;
+  --sans:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+  color-scheme:light;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:84px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{display:flex;flex-direction:column;min-height:100vh;margin:0;background:var(--page);color:var(--text);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
+main{flex:1 0 auto}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--heading);outline-offset:3px}
+main:focus{outline:none}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.skip-link{position:absolute;left:16px;top:-80px;z-index:50;padding:10px 16px;border-radius:8px;background:#111;color:#fff;font-weight:600}
+.skip-link:focus{top:12px}
+
+/* BUTTONS (home.css): 8 px corners, near-black or white, no glow */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border:0;border-radius:8px;font:600 15px/1.2 var(--sans);cursor:pointer;transition:transform .25s var(--ease)}
+.btn-primary{background:#111;color:#fff}
+.btn-primary:hover{background:#333;transform:translateY(-1px)}
+.btn-light{background:#fff;color:#111}
+.btn-light:hover{background:#E6E6E6;transform:translateY(-1px)}
+
+/* HEADER (home.css's .nav). Sticky rather than fixed, so no page needs an offset */
+.nav{position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top,0px);background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 1px 0 var(--rule)}
+.nav .wrap{display:flex;align-items:center;gap:28px;height:66px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;font:700 19px var(--sans);letter-spacing:-.015em;color:var(--heading)}
+.brand img{width:30px;height:26px}
+.nav-links{display:flex;gap:24px;font-size:14.5px;color:var(--sub)}
+.nav-links a,.nav .login{display:inline-flex;align-items:center;min-height:44px}
+.nav-links a:hover,.nav .login:hover{color:var(--heading)}
+.nav-links [aria-current]{font-weight:600;color:var(--heading)}
+.nav .sp{flex:1}
+.nav .login{white-space:nowrap;font-size:14.5px;color:var(--sub)}
+.nav .btn{min-height:44px;padding:0 16px;font-size:14px;white-space:nowrap}
+
+/* LABELS: what the page types, never prose */
+.eyebrow{display:inline-flex;align-items:center;gap:10px;margin:0;padding:6px 14px;border:1px solid var(--rule);border-radius:8px;background:#fff;font:500 12px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--heading)}
+.eyebrow i{flex:none;width:7px;height:7px;border-radius:50%;background:#111;box-shadow:0 0 0 4px var(--rule)}
+.label{margin:0;font:500 12px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--heading)}
+.news-meta{margin:0;font:500 12px/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--sub)}
+.news-theme{color:var(--heading)}
+
+/* PICTURES: the 16:10 of the drawn covers. A photo is cropped to fill it; a
+   SafeHaul drawing (a cover, the illustration) is shown whole on its own paper */
+.news-media{display:block;aspect-ratio:16/10;overflow:hidden;border:1px solid var(--rule);border-radius:12px;background:var(--soft)}
+.news-media img{display:block;width:100%;height:100%;object-fit:cover}
+.news-media.is-drawn{background:var(--paper)}
+.news-media.is-drawn img{object-fit:contain}
+
+/* INDEX: the heading, the lead article, then the newest as cards. A card's
+   title link covers the whole card, so one tab stop and one large target */
+.news-index{padding-top:clamp(36px,6vw,72px)}
+.news-index-head{padding-bottom:clamp(28px,4vw,40px);border-bottom:1px solid var(--heading)}
+.news-index h1{max-width:900px;margin:20px 0 0;font:600 clamp(38px,5.6vw,64px)/1.03 var(--sans);letter-spacing:-.035em;text-wrap:balance;color:var(--heading)}
+.news-index h1 .soft{display:block;color:var(--sub)}
+.news-empty{max-width:640px;margin:32px 0 0;font-size:18px;color:var(--sub)}
+.news-lead{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;align-items:center;margin-top:40px}
+.news-text{display:flex;flex-direction:column;gap:16px}
+.news-card{position:relative;display:flex;flex-direction:column;gap:14px}
+.news-card .news-media{order:-2}
+.news-card .news-meta,.news-text .news-meta{order:-1}
+.news-lead h2{margin:0;font:600 clamp(25px,3.1vw,40px)/1.1 var(--sans);letter-spacing:-.025em;text-wrap:balance;color:var(--heading)}
+.news-lead .news-excerpt{font-size:18px}
+.news-more{font-weight:600;color:var(--heading)}
+.news-card h3{margin:0;font:600 21px/1.25 var(--sans);letter-spacing:-.015em;text-wrap:balance;color:var(--heading)}
+.news-lead h2 a::after,.news-card h3 a::after{content:"";position:absolute;inset:0;border-radius:12px}
+.news-lead h2 a:focus-visible,.news-card h3 a:focus-visible{outline:none}
+.news-lead h2 a:focus-visible::after,.news-card h3 a:focus-visible::after{outline:2px solid var(--heading);outline-offset:6px}
+.news-lead:hover h2 a,.news-card:hover h3 a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.news-excerpt{margin:0;font-size:15px;line-height:1.6;color:var(--sub)}
+.news-latest{margin-top:clamp(56px,8vw,88px)}
+.news-latest-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--rule)}
+.news-latest-head h2{margin:0;font:600 28px/1.2 var(--sans);letter-spacing:-.02em;color:var(--heading)}
+.news-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:48px 32px;margin-top:32px}
+.news-missing{padding-block:clamp(48px,9vw,112px)}
+.news-missing h1{max-width:760px;margin:20px 0 0;font:600 clamp(34px,4.8vw,56px)/1.05 var(--sans);letter-spacing:-.035em;text-wrap:balance;color:var(--heading)}
+.news-note{max-width:600px;margin:18px 0 0;font-size:18px;color:var(--sub)}
+.news-empty a,.news-note a{color:var(--heading);text-decoration:underline;text-underline-offset:3px}
+
+/* ARTICLE */
+.news-article{padding-top:clamp(16px,3vw,40px)}
+.news-back{margin:0}
+.news-back a{display:inline-flex;align-items:center;min-height:44px;font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--sub)}
+.news-back a:hover{color:var(--heading)}
+.news-head{display:flex;flex-direction:column;gap:18px;max-width:880px;margin-top:12px}
+.news-head .news-meta{order:-1}
+.news-head h1{margin:0;font:600 clamp(32px,4.4vw,56px)/1.05 var(--sans);letter-spacing:-.035em;text-wrap:balance;color:var(--heading)}
+.news-dek{margin:0;font-size:clamp(17px,1.7vw,21px);line-height:1.55;color:var(--sub)}
+.news-by{margin:0;font-size:14px;color:var(--sub)}
+.news-figure{max-width:880px;margin:40px 0 0}
+.news-credit{margin-top:10px;font-size:13px;line-height:1.5;color:var(--sub);overflow-wrap:anywhere}
+.news-credit a{text-decoration:underline;text-underline-offset:2px}
+.news-credit a:hover{color:var(--heading)}
+.news-layout{display:flex;flex-wrap:wrap;align-items:flex-start;gap:72px;margin-top:56px}
+.news-col{flex:999 1 560px;min-width:0;max-width:700px}
+.news-aside{flex:1 1 240px;max-width:300px}
+.news-points{margin:0 0 36px;padding:24px 28px;border:1px solid var(--heading);border-radius:12px}
+.news-points ul{display:flex;flex-direction:column;gap:10px;margin:14px 0 0;padding-left:20px;font-size:17px;line-height:1.55}
+.news-body{font-size:18px;line-height:1.7;overflow-wrap:break-word}
+.news-body>:first-child{margin-top:0}
+.news-body p{margin:0 0 20px}
+.news-body h2{margin:44px 0 16px;font:600 28px/1.2 var(--sans);letter-spacing:-.02em;text-wrap:balance;color:var(--heading)}
+.news-body h3{margin:32px 0 12px;font:600 21px/1.3 var(--sans);letter-spacing:-.01em;color:var(--heading)}
+.news-body ul{margin:0 0 20px;padding-left:22px}
+.news-body li{margin-bottom:8px}
+.news-body li::marker{color:var(--heading)}
+.news-body blockquote{margin:28px 0;padding:2px 0 2px 20px;border-left:2px solid var(--heading);color:var(--heading)}
+.news-body blockquote p{margin:0;font-size:20px;line-height:1.55}
+.news-end{margin-top:44px;padding-top:24px;border-top:1px solid var(--heading)}
+.news-end ol{display:flex;flex-direction:column;gap:10px;margin:16px 0 0;padding-left:22px;font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+.news-end a{color:var(--heading);text-decoration:underline;text-underline-offset:2px}
+.news-legal{margin:20px 0 0;font-size:14px;color:var(--sub)}
+.news-legal:first-child{margin-top:0}
+.news-box{display:flex;flex-direction:column;gap:12px;padding:20px;border:1px solid var(--rule);border-radius:12px;background:var(--soft)}
+.news-box p{margin:0;font-size:15px;line-height:1.55}
+.news-box .btn{width:100%}
+.news-next{margin-top:clamp(56px,8vw,88px);padding-top:32px;border-top:1px solid var(--rule)}
+.news-next h2{margin:0 0 24px;font:600 26px/1.2 var(--sans);letter-spacing:-.02em;color:var(--heading)}
+.news-next ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:32px;margin:0;padding:0;list-style:none}
+.news-next a{display:flex;flex-direction:column;gap:10px;min-height:44px;padding-top:16px;border-top:1px solid var(--heading)}
+.news-next .news-meta{order:-1}
+.news-next-title{font:600 19px/1.3 var(--sans);letter-spacing:-.01em;color:var(--heading)}
+.news-next a:hover .news-next-title{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+
+/* THE CALL TO ACTION: the home page's dark band */
+.news-cta{margin-top:clamp(64px,9vw,104px);background:#111;color:#fff}
+.news-cta .wrap{display:flex;flex-wrap:wrap;gap:24px 32px;align-items:flex-end;justify-content:space-between;padding-block:clamp(40px,7vw,80px)}
+.news-cta h2{max-width:640px;margin:0;font:600 clamp(28px,3.6vw,44px)/1.06 var(--sans);letter-spacing:-.03em;text-wrap:balance;color:#fff}
+.news-cta p{max-width:620px;margin:16px 0 0;font-size:18px;color:rgba(255,255,255,.78)}
+.news-cta.compact .wrap{align-items:center;padding-block:clamp(36px,5vw,56px)}
+.news-cta.compact h2{font-size:clamp(26px,2.6vw,30px)}
+.news-cta :focus-visible{outline-color:#fff}
+
+/* FOOTER (home.css) */
+body>footer{border-top:1px solid var(--rule);background:#fff;font-size:13.5px;color:var(--sub)}
+body>footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 28px;padding-block:24px}
+body>footer .brand{font-size:16px}
+body>footer .brand img{width:24px;height:21px}
+body>footer .lk{display:flex;gap:22px}
+body>footer .lk a,body>footer .ml{display:inline-flex;align-items:center;min-height:44px}
+body>footer .lk a:hover,body>footer .lk [aria-current]{color:var(--heading)}
+body>footer .ml{text-decoration:underline;text-underline-offset:3px}
+
+/* NARROWER: the home page's phone header, the article's box under its text */
+@media (max-width:900px){
+  .nav .wrap{gap:12px}
+  .nav-links{display:none}
+  .brand{gap:8px}
+  .nav .btn{padding:0 12px}
+  .eyebrow{gap:8px;padding:5px 10px;font-size:11px;letter-spacing:.06em}
+  .news-lead{grid-template-columns:minmax(0,1fr);gap:16px;margin-top:24px}
+  .news-text{gap:12px}
+  .news-layout{gap:36px;margin-top:32px}
+  .news-aside{max-width:none}
+  body>footer .wrap{justify-content:flex-start}
+}
+
+/* PHONE: the newest as rows of a small picture and a title, as on the mock-up */
+@media (max-width:600px){
+  .news-lead .news-excerpt{font-size:15px}
+  .news-latest-head h2{font-size:22px}
+  .news-grid{grid-template-columns:minmax(0,1fr);gap:0;margin-top:0}
+  .news-card{display:grid;grid-template-columns:116px minmax(0,1fr);align-content:start;gap:6px 14px;padding:18px 0;border-bottom:1px solid var(--rule)}
+  .news-card .news-media{grid-column:1;grid-row:1/span 2;border-radius:10px}
+  .news-card .news-meta,.news-card h3{grid-column:2}
+  .news-card h3{font-size:16px;line-height:1.3;letter-spacing:-.01em}
+  .news-card .news-excerpt,.news-card .news-minutes{display:none}
+  .news-card h3 a::after{inset:8px 0;border-radius:10px}
+  .news-meta{font-size:11px}
+  .news-figure{margin-top:24px}
+  .news-points{padding:18px}
+  .news-points ul{padding-left:18px;font-size:15px}
+  .news-body{font-size:17px;line-height:1.65}
+  .news-body p{margin-bottom:16px}
+  .news-body h2{margin:32px 0 12px;font-size:22px}
+  .news-body h3{font-size:19px}
+  .news-end{margin-top:28px;padding-top:18px}
+  .news-end ol{font-size:14px}
+  .news-next h2{font-size:20px}
+  .news-next ul{gap:0}
+  .news-next li+li a{border-top-color:var(--rule)}
+  .news-next a{gap:6px;padding:14px 0}
+  .news-next-title{font-size:16px}
+  .news-cta .btn{width:100%}
+  .news-cta p{font-size:16px}
+}
+@media (max-width:380px){
+  .nav .login{display:none}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .btn,.btn:hover{transition:none;transform:none}
+}
+
+/* PRINT: the article, without the site around it */
+@media print{
+  .nav,.skip-link,.news-cta,body>footer,.news-aside,.news-next{display:none}
+  .news-end a::after{content:" (" attr(href) ")"}
+}

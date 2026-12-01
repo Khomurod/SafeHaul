@@ -31,9 +31,13 @@ routes" section of `docs/FIREBASE_HOSTING_RUNBOOK.md` before you start.
   `landing-*` target in `firebase.json`, and there must not be one: it would hide
   the page. Keep both targets' rewrites and headers as they are.
 - Shared assets are in `web/assets/`: the logo, the app's Inter font
-  (`inter-variable-latin.woff2`), and the blog's Archivo and Geist Mono fonts
-  and styles. Load nothing from another site: no font services, CDNs, trackers,
-  chat widgets or embedded videos; host any font in `web/assets/fonts/`.
+  (`inter-variable-latin.woff2`) and Geist Mono, which the News pages load too,
+  and the Archivo font and `news-*.css` of the About and Privacy pages. Load
+  nothing from another site: no font services, CDNs, trackers, chat widgets or
+  embedded videos; host any font in `web/assets/fonts/`.
+- The News pages are in this look but not in `web/`: `serveBlogPublic` renders
+  them with `functions/blog/publicApi/news.css` inside each page, which copies
+  `home.css`'s header, buttons and footer. Change both together.
 
 ## 2. Every sentence must be true
 

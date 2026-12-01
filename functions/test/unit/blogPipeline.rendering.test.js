@@ -204,8 +204,7 @@ describe('public rendering', () => {
     it('serves the index with the published article', async () => {
         const res = await call('/news');
         expect(res.statusCode).toBe(200);
-        expect(res.body).toContain(PUBLISHED.title);
-        expect(res.body).toContain('Read Article');
+        expect(res.body).toContain(`<h2 id="lead-title"><a href="/news/${PUBLISHED.slug}">${PUBLISHED.title}</a></h2>`);
     });
 
     it('returns the latest cards as JSON for the static landing page', async () => {

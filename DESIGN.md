@@ -66,19 +66,20 @@ spacing:
 > The site is set as engineering documentation for a system that has to be
 > inspected.
 
-**Scope.** This is the design contract for the blog and policy stylesheets in
-`web/assets/css/` (`news-*.css` and `policy.css`), which dress two public
-surfaces: the server-rendered blog (`/news`, `/news/{slug}`, `/news/feed.xml`)
-and the standalone static pages (`/privacy.html`, `/about.html`). Every rule
-below binds both.
+**Scope.** This is the design contract for the stylesheets in `web/assets/css/`
+that dress the standalone static pages (`/privacy.html`, `/about.html`):
+`news-*.css` and `policy.css`. Every rule below binds them.
 
-**It does not bind the home page.** `web/index.html` was built fresh with its own
-look, chosen by the owner: monochrome (white, near-black `#111111`, greys,
-hairlines, the app's Inter), colour only in the logo and in drawn app screens, and
-motion that follows the visitor's scroll. Its stylesheets are
-`web/assets/css/home.css` (the page) and `home-screens.css` (the drawn app
+**It does not bind the home page or the News pages.** `web/index.html` was built
+fresh with its own look, chosen by the owner: monochrome (white, near-black
+`#111111`, greys, hairlines, the app's Inter), colour only in the logo and in
+drawn app screens, and motion that follows the visitor's scroll. Its stylesheets
+are `web/assets/css/home.css` (the page) and `home-screens.css` (the drawn app
 screens), its one script `web/assets/js/home.js`, and its rules are in
-`.claude/skills/landing-page/SKILL.md` §4. The lockup below is shared.
+`.claude/skills/landing-page/SKILL.md` §4. The server-rendered blog (`/news`,
+`/news/{slug}`) moved to that look in its 2026-12 redesign, with its own sheet,
+`functions/blog/publicApi/news.css`, carried inside each page; see
+`docs/news-and-insights.md`, "Presentation". The lockup below is shared.
 
 **It used to bind a third.** `landing/index.html` was the marketing homepage, and
 `landing/assets/css/styles.css` was one 3447-line file dressing all three. The
@@ -110,9 +111,9 @@ figure numbers, sources as a numbered apparatus.
 Not a blueprint (no cyanotype, no white-on-blue), not paperwork, not nostalgia.
 Modern documentation, on paper, in graphite.
 
-Originally implemented in one file of 21 numbered sections; now in the five
+Originally implemented in one file of 21 numbered sections; now in the
 `web/assets/css/news-*.css` files plus `policy.css`, still in that order — see
-"Two surfaces, one stylesheet" below.
+"One surface, one stylesheet" below.
 
 ## The five rules
 
@@ -189,7 +190,7 @@ A technical drawing has a ruled margin carrying the sheet number.
 
 ## Motion: "parts seat into position"
 
-One grammar, `--ease-seat`. On the pages that remain (news, privacy, about) motion is
+One grammar, `--ease-seat`. On the pages that remain (privacy, about) motion is
 small: hover moves of 140ms, gated behind `@media (hover: hover) and (pointer:
 fine)`; a modal fades its overlay and scales its container from 0.98, never 0.
 
@@ -223,7 +224,7 @@ part of the file rather than something every call site has to remember.
   because the footer prints on white.
 
 **The mark is also the favicon and the blog's JSON-LD publisher logo.** A
-recolour lands on three surfaces.
+recolour lands on every public page.
 
 **A standalone `.svg` is parsed as XML, so its comments may not contain a double
 hyphen.** Naming a CSS custom property in one silently breaks the whole file —
@@ -235,31 +236,21 @@ round; both authored SVGs now say so in their own comments.
 Production screenshots once leaked real driver names and phone numbers onto a
 public page. Any screenshot for a public page is taken against a fixture tenant.
 
-## Two surfaces, one stylesheet
+## One surface, one stylesheet
 
-`/news`, `/news/{slug}` and `/news/feed.xml` are server-rendered by
-`functions/blog/publicApi.js`; `/privacy.html` and `/about.html` are static. They **share these
-stylesheets**. The old section 16 dresses the blog and is now
-`news-article.css`; sections 6 and 18 dress the navbar and footer that function
-emits and are now `news-chrome.css` and `news-footer.css`; the static pages' own
-classes are `policy.css`. Nothing in any of them may assume the removed
-homepage's markup exists — which is no longer a discipline to keep, but a fact.
+`/privacy.html` and `/about.html` are static and share these stylesheets, in
+this order: `news-foundation.css`, `news-chrome.css`, `policy.css`,
+`news-footer.css`, `news-responsive.css`. They were cut from the retired
+marketing sheet for the blog, which no longer uses them (`news-article.css`, the
+blog's own, went with its redesign): their rules for the blog's cards, grid and
+article are unused, and go when these two pages move to the home page's look.
 
-The blog ships **no JavaScript of its own and therefore no mobile-menu toggle** —
-a toggle button with nothing wired to it is a control that does not work.
-`news-responsive.css` keeps its navigation reachable below 900px with a
+The pages ship **no JavaScript and therefore no mobile-menu toggle** — a toggle
+button with nothing wired to it is a control that does not work.
+`news-responsive.css` keeps their navigation reachable below 900px with a
 `:not(:has(.mobile-menu-toggle))` rule that lays the links out as a horizontally
 scrolling row. That rule and that omission are **one decision**: change either
-and the blog loses its navigation on a phone.
-
-`.news-grid` must stay a multi-column grid, and its `grid-template-columns: 1fr`
-must stay literal and stay within 400 characters of the 768px breakpoint — a test
-greps for exactly that.
-
-**The two deploys ship together.** Hosting alone serves the new stylesheets
-against old blog markup, and the Cloud Function alone serves new markup against
-old stylesheets. Both halves of that are now more likely, not less: the markup and
-the stylesheets live in different deploy artifacts.
+and the pages lose their navigation on a phone.
 
 ## What this world refuses
 

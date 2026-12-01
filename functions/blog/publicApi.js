@@ -2,6 +2,9 @@
  * Public blog rendering: article pages, the index, a sitemap, a feed and the
  * JSON endpoint the static landing page calls.
  *
+ * Each HTML page carries its own stylesheet (`publicApi/styles.js`), so a page
+ * and its look deploy together, at the merge, on both public sites.
+ *
  * Server-rendered rather than client-rendered, because articles are created
  * after deployment and a crawler must receive complete HTML with correct
  * metadata on the first request. Committing static files would mean a deploy
@@ -40,10 +43,11 @@ const {
     toCard,
 } = require('./publicApi/rendering');
 const {
-    renderPage,
+    READ_NEXT_LIMIT,
     renderArticlePage,
     renderIndexPage,
     renderNotFoundPage,
+    renderUnavailablePage,
 } = require('./publicApi/pages');
 const { renderAtomFeed, renderSitemap } = require('./publicApi/feeds');
 
@@ -160,8 +164,15 @@ async function handlePublicBlogRequest(req, res) {
                 return;
             }
 
+            // "Read next" is read only for an article that exists, so a probe
+            // for unknown slugs costs no more than before, and it is optional:
+            // when it cannot be read the article is served without it.
+            const others = await store.listPublished({ limit: READ_NEXT_LIMIT + 1 }).catch((error) => {
+                console.warn(`[blog/publicApi] read next unavailable: ${error?.message || 'unknown'}`);
+                return [];
+            });
             applyCommonHeaders(res, { contentType: 'text/html; charset=utf-8' });
-            res.status(200).send(renderArticlePage(post));
+            res.status(200).send(renderArticlePage(post, { others }));
             return;
         }
 
@@ -172,13 +183,7 @@ async function handlePublicBlogRequest(req, res) {
         // response.
         console.error(`[blog/publicApi] ${req.method} ${path} failed: ${error?.message || 'unknown'}`);
         applyCommonHeaders(res, { contentType: 'text/html; charset=utf-8', cacheControl: NO_STORE });
-        res.status(500).send(renderPage({
-            title: `${SECTION_NAME} is temporarily unavailable`,
-            description: 'Please try again shortly.',
-            canonical: `${ORIGIN}/news`,
-            extraHead: '<meta name="robots" content="noindex, follow">',
-            bodyHtml: '<section class="news-index"><h1>Temporarily unavailable</h1><p>Please try again shortly.</p></section>',
-        }));
+        res.status(500).send(renderUnavailablePage());
     }
 }
 
@@ -197,6 +202,7 @@ exports.__test = {
     renderAtomFeed,
     renderSitemap,
     renderNotFoundPage,
+    renderUnavailablePage,
     renderJsonLd,
     toCard,
     ORIGIN,

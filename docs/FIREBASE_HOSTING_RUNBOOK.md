@@ -18,8 +18,8 @@ nothing.
 | Production | `app.safehaul.io` | `safehaul.io`, `www.safehaul.io` | only by explicit promotion of a tested release |
 
 The application builds into `dist/`. The public site is the static `web/` folder
-— the home page (`index.html`, with its contact form), the blog's stylesheets and
-assets, and the standalone About and privacy pages. The marketing site that used
+— the home page (`index.html`, with its contact form), the fonts and images the
+blog's pages use, and the standalone About and privacy pages. The marketing site that used
 to live in `landing/` was removed, and the home page was later built fresh in
 `web/`; the Hosting **targets** kept
 their `landing-*` aliases because a Firebase Hosting site cannot be renamed, and
@@ -583,6 +583,15 @@ functions, with no promotion. A cover is cached a day in browsers and a week at
 the CDN, so a redrawn one can take that long to reach every visitor. An id the
 blog does not know gets its 404 page.
 
+**The News pages' look ships the same way.** Each page `serveBlogPublic`
+renders holds its stylesheet in a `<style>` element
+(`functions/blog/publicApi/news.css`), so a redesign is live on both sites at
+the merge, page and look together, with no stylesheet route and no file in
+`web/` to wait for a promotion. The pages still load from `web/` the two fonts
+(`/assets/fonts/inter-variable-latin.woff2`, `geist-mono-variable.woff2`), the
+logo and the illustration, which both sites already serve: a change that moves
+or renames one of those must keep the old path until the next promotion.
+
 `/` is the static `web/index.html`, and **there must be no redirect for `/`**:
 Hosting applies redirects before static files, so one would hide the home page.
 While `web/` had no `index.html`, a `/` -> `/news` redirect kept the apex from
@@ -611,8 +620,8 @@ change is required** — `/news` is a path on the existing public site.
 
 Verification after a production deploy:
 
-- `https://safehaul.io/news` returns an index page (or the empty-state copy
-  before the first article publishes).
+- `https://safehaul.io/news` returns an index page in the home page's look (or
+  the empty-state copy before the first article publishes).
 - `https://safehaul.io/sitemap.xml` and `/news/feed.xml` return XML, not HTML.
 - `https://safehaul.io/api/news/latest?limit=3` returns JSON.
 - `https://safehaul.io/news/covers/overview.png` returns a PNG (`image/png`), and
