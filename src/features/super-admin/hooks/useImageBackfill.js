@@ -90,7 +90,7 @@ export function useImageBackfill({ runGuarded, refreshKey }) {
         if (control.current) return;
         const mine = { stopRequested: false, wake: null };
         control.current = mine;
-        let progress = emptyProgress(check?.remaining);
+        let progress = emptyProgress(check?.remaining, check?.photos);
         setRun({ ...progress, phase: 'running', status: 'Replacing pictures. The first round has started.', error: null });
 
         let outcome = 'stopped';

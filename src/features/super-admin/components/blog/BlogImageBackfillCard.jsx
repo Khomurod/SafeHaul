@@ -13,6 +13,7 @@ import {
     describeRefusals,
     illustrationReasons,
     onlyOpenverse,
+    photoArticlesLeft,
     replacedCount,
 } from './imageBackfillPresentation';
 
@@ -60,7 +61,9 @@ export function BlogImageBackfillCard({ runGuarded, refreshKey }) {
     }, [ended]);
 
     const libraries = (active && run.libraries) || check?.libraries;
-    const photosToDo = active ? run.remaining > 0 : (check?.photos ?? 0) > 0;
+    // Photo articles only: the SafeHaul ones get their drawn screen and search
+    // no library, so a run of covers alone needs no key.
+    const photosToDo = active ? photoArticlesLeft(run) > 0 : (check?.photos ?? 0) > 0;
     const keyWarning = onlyOpenverse(libraries) && photosToDo
         ? <Notice tone="warning" size="sm">{KEY_WARNING}</Notice>
         : null;

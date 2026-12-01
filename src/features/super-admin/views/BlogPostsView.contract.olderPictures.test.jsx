@@ -153,14 +153,16 @@ describe('the count', () => {
     });
 
     it('is read again when an image-source key is added', async () => {
-        await renderCard();
+        await renderCard(server({ checks: [CHECK, { ...CHECK, remaining: 5, photos: 3 }] }));
         expect(checks()).toBe(1);
 
         fireEvent.click(screen.getByRole('button', { name: 'Add Pexels API key' }));
         fireEvent.change(await screen.findByLabelText(/^New key/), { target: { value: 'made-up' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save key' }));
 
-        await waitFor(() => expect(checks()).toBe(2));
+        // The second answer differs, so its text on the card proves it was read.
+        await waitFor(() => expect(within(card()).getByText('5 articles still have a picture chosen the old way.')).toBeTruthy());
+        expect(checks()).toBe(2);
     });
 });
 
@@ -230,6 +232,30 @@ describe('replacing the pictures', () => {
         expect(within(card()).getByText('2 of 4 articles have a new picture.')).toBeTruthy();
 
         await act(async () => { second.resolve(roundAnswer({ done: true, remaining: 0, stopped: null })); });
+        await within(card()).findByRole('heading', { level: 4, name: 'All pictures replaced' });
+    });
+
+    it('does not warn of Openverse during a run of SafeHaul articles alone, which search no library', async () => {
+        const noKeys = { pexels: false, unsplash: false };
+        const covers = (over) => roundAnswer({ replaced: { photos: 0, covers: 2, illustrations: 0 }, libraries: noKeys, ...over });
+        const first = deferred();
+        const second = deferred();
+        await renderCard(server({
+            checks: [{ ...CHECK, covers: 4, photos: 0, libraries: noKeys }, OLD_PICTURES_CHECK],
+            rounds: [() => first.promise, () => second.promise],
+        }));
+
+        await startRun();
+        // Four left, every one about SafeHaul: they get their drawn screen.
+        expect(within(card()).getByRole('status')).toHaveTextContent('The first round has started.');
+        expect(within(card()).queryByText(/only Openverse/)).toBeNull();
+
+        await act(async () => { first.resolve(covers({ remaining: 2 })); });
+        await waitFor(() => expect(within(card()).getByRole('status'))
+            .toHaveTextContent('Round 1: 2 more articles have new pictures. 2 to go.'));
+        expect(within(card()).queryByText(/only Openverse/)).toBeNull();
+
+        await act(async () => { second.resolve(covers({ done: true, remaining: 0, stopped: null })); });
         await within(card()).findByRole('heading', { level: 4, name: 'All pictures replaced' });
     });
 

@@ -104,9 +104,14 @@ async function runSlot(slot, context) {
     }
 
     const recentPosts = await store.recentForDeduplication({ now });
+    // The SafeHaul theme is written from the capability package and gets its
+    // capability's drawn cover; the other themes, from the news, get a photo.
+    const usesKnowledge = theme.id === 'safehaul-education';
     // The photos the latest articles use, read here, before any paid AI
-    // request, so a failed read costs no written article.
-    const usedImages = await store.recentImages({ limit: IMAGE_REPEAT_WINDOW });
+    // request, so a failed read costs no written article. Only for a theme
+    // that uses photos: an article about SafeHaul needs none, so it publishes
+    // even when this read fails.
+    const usedImages = usesKnowledge ? [] : await store.recentImages({ limit: IMAGE_REPEAT_WINDOW });
     const recentTitles = recentPosts.slice(0, 25).map((post) => post.title).filter(Boolean);
 
     // --- 1 & 2. Gather and clean source items ---------------------------------
@@ -248,7 +253,6 @@ async function runSlot(slot, context) {
 
     // --- 6. Generate -----------------------------------------------------------
     const knowledge = knowledgePackage.buildKnowledgeBriefing();
-    const usesKnowledge = theme.id === 'safehaul-education';
 
     let generated;
     try {

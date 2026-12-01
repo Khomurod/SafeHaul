@@ -20,6 +20,7 @@ import {
     illustrationReasons,
     listWords,
     onlyOpenverse,
+    photoArticlesLeft,
     pictureCounts,
     replacedCount,
 } from './imageBackfillPresentation';
@@ -86,6 +87,21 @@ describe('a run’s progress', () => {
             reasons: { noPhotos: 1, noFit: 1 },
             limited: [],
         });
+    });
+
+    it('counts the photo articles left apart from the SafeHaul ones, which need no photo', () => {
+        // Four left, two of them SafeHaul articles: a round's `remaining`
+        // counts both kinds, so it cannot say whether a photo is still needed.
+        let progress = emptyProgress(4, 2);
+        expect(photoArticlesLeft(progress)).toBe(2);
+        progress = addRound(progress, round({ remaining: 2, replaced: { photos: 1, covers: 0, illustrations: 1 } }));
+        expect(progress.remaining).toBe(2);
+        expect(photoArticlesLeft(progress)).toBe(0);
+
+        // SafeHaul articles alone: no photo to find from the start.
+        expect(photoArticlesLeft(emptyProgress(3, 0))).toBe(0);
+        expect(photoArticlesLeft(addRound(emptyProgress(3), round({ replaced: { photos: 0, covers: 3, illustrations: 0 } })))).toBe(0);
+        expect(photoArticlesLeft(null)).toBe(0);
     });
 
     it('tells each round, and a round a failure left empty', () => {

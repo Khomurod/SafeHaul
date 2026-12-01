@@ -71,11 +71,16 @@ export function illustrationReasons(reasons = {}) {
         .sort((a, b) => b.value - a.value);
 }
 
-/** The progress of a run before its first round answers. */
-export function emptyProgress(remaining) {
+/**
+ * The progress of a run before its first round answers. `photos` is the check's
+ * count of articles that need a photo, the SafeHaul ones apart, for
+ * `photoArticlesLeft`.
+ */
+export function emptyProgress(remaining, photos) {
     const start = count(remaining);
     return {
         startRemaining: start,
+        startPhotos: count(photos),
         remaining: start,
         rounds: 0,
         replaced: { photos: 0, covers: 0, illustrations: 0 },
@@ -103,6 +108,18 @@ export function addRound(progress, result) {
         failed: Array.isArray(result?.failed) ? result.failed : [],
         libraries: result?.libraries || progress.libraries,
     };
+}
+
+/**
+ * How many articles of the run may still need a photo. A round's `remaining`
+ * counts the SafeHaul articles too, which get their drawn screen and search no
+ * library, so this counts down from the check's photo articles instead: each
+ * ends with a new photo or the illustration. An article replaced elsewhere
+ * since the check is still counted, so this can only overstate.
+ */
+export function photoArticlesLeft(progress) {
+    const done = count(progress?.replaced?.photos) + count(progress?.replaced?.illustrations);
+    return Math.max(0, count(progress?.startPhotos) - done);
 }
 
 /**
