@@ -188,6 +188,7 @@ describe('Unsplash results', () => {
                 unsplashPhoto('plus3', { urls: { regular: 'https://plus.unsplash.com/premium_photo-1?w=1080' } }),
                 unsplashPhoto('nodl', { links: { html: 'https://unsplash.com/photos/nodl' } }),
                 unsplashPhoto('baddl', { links: { html: 'https://unsplash.com/photos/baddl', download_location: 'https://evil.example/dl' } }),
+                unsplashPhoto('plain', { links: { html: 'https://unsplash.com/photos/plain', download_location: 'http://api.unsplash.com/photos/plain/download' } }),
                 unsplashPhoto('ok'),
             ],
         }, unsplash);
@@ -255,6 +256,8 @@ describe('the Unsplash download event', () => {
     it('goes nowhere but Unsplash’s API, needs the key, and never throws', async () => {
         const fetchImpl = jest.fn(async () => new Response('', { status: 200 }));
         expect(await media.trackUnsplashDownload('https://evil.example/photos/abc/download', { accessKey: 'k' }, { fetchImpl })).toBe(false);
+        // The key never travels over plain http.
+        expect(await media.trackUnsplashDownload('http://api.unsplash.com/photos/abc/download', { accessKey: 'k' }, { fetchImpl })).toBe(false);
         expect(await media.trackUnsplashDownload('https://api.unsplash.com/photos/abc/download', {}, { fetchImpl })).toBe(false);
         expect(fetchImpl).not.toHaveBeenCalled();
 

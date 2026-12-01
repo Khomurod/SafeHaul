@@ -132,6 +132,11 @@ function hostOf(url) {
     }
 }
 
+/** Whether an address is Unsplash's API over https, the only place its key may go. */
+function isUnsplashApi(url) {
+    return typeof url === 'string' && url.startsWith('https://') && hostOf(url) === 'api.unsplash.com';
+}
+
 /** A provider's photo id as a short string, or null. */
 function idOf(value) {
     const id = text(value, 80);
@@ -186,9 +191,10 @@ function unsplashPhoto(photo, provider) {
     const imageUrl = safeUrl(photo?.urls?.regular || photo?.urls?.full);
     const pageUrl = safeUrl(photo?.links?.html);
     const downloadLocation = safeUrl(photo?.links?.download_location);
-    // No download event, no compliant use: the photo is skipped.
+    // No download event, no compliant use: the photo is skipped. The event
+    // carries the access key, so only to Unsplash's API, and only over https.
     if (!photoId || !imageUrl || !pageUrl || hostOf(imageUrl) !== 'images.unsplash.com'
-        || !downloadLocation || hostOf(downloadLocation) !== 'api.unsplash.com') return null;
+        || !isUnsplashApi(downloadLocation)) return null;
 
     const creator = text(photo.user?.name, 120) || 'Unknown';
     const description = photo.alt_description || photo.description;
@@ -348,7 +354,7 @@ async function searchPhotos(provider, query, { credentials = {}, fetchImpl } = {
  */
 async function trackUnsplashDownload(downloadLocation, credentials, { fetchImpl, timeoutMs = DOWNLOAD_EVENT_TIMEOUT_MS } = {}) {
     const url = safeUrl(downloadLocation);
-    if (!url || hostOf(url) !== 'api.unsplash.com' || !credentials?.accessKey) return false;
+    if (!isUnsplashApi(url) || !credentials?.accessKey) return false;
     const doFetch = fetchImpl || globalThis.fetch;
     if (typeof doFetch !== 'function') return false;
 

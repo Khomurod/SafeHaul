@@ -91,7 +91,7 @@ beforeEach(() => {
         article: draftArticle({ imageQueries: ['US semi truck roadside inspection', 'American truck driver logbook'] }),
         providerId: 'groq',
         transactionId: 'txn-generate-1',
-        model: 'llama-3.3-70b-versatile',
+        model: 'text-model',
         fallbackCount: 0,
     });
 });
