@@ -2,7 +2,7 @@
  * The house rules the editor stage checks without an AI (`./editor.js`): the
  * headline must not repeat the pattern of a recent one, and every article has
  * the one structure (`./formats.js` `STRUCTURE`): exactly three key points and
- * a "What this means for your fleet" section with concrete steps.
+ * a "What this means for your fleet" section, the last h2, with concrete steps.
  *
  * Each broken rule is a failed point of the editor's, beside its six scores: a
  * draft that breaks one goes through the one revision, with the rule as its
@@ -92,15 +92,19 @@ const FLEET_HEADING = /^what (?:this|it) means for (?:your|a|the) fleet\b/;
 const FLEET_MIN_STEPS = 3;
 const FLEET_MAX_STEPS = 5;
 
-/** Why a draft has no "What this means for your fleet" section with steps, or null. */
+/**
+ * Why a draft does not end with a "What this means for your fleet" section,
+ * its last h2, listing three to five steps, or null. The section may hold h3s.
+ */
 function fleetSectionProblem(blocks) {
     const list = Array.isArray(blocks) ? blocks : [];
-    const at = list.findIndex((block) => block?.type === 'heading' && FLEET_HEADING.test(dedupe.normalizeTitle(block.text)));
-    if (at === -1) return `no "${STRUCTURE.fleetHeading}" section`;
+    const isFleet = (block) => block?.type === 'heading' && FLEET_HEADING.test(dedupe.normalizeTitle(block.text));
+    if (!list.some(isFleet)) return `no "${STRUCTURE.fleetHeading}" section`;
+    const at = list.findLastIndex((block) => block?.type === 'heading' && block.level === 2);
+    if (at === -1 || !isFleet(list[at])) return `the "${STRUCTURE.fleetHeading}" section is not the last h2 of the body`;
     let steps = 0;
+    // The last h2, so the section runs to the end of the body.
     for (const block of list.slice(at + 1)) {
-        // The section runs to the next heading of its own level or above.
-        if (block?.type === 'heading' && block.level <= list[at].level) break;
         if (block?.type === 'list') steps += block.items.length;
     }
     if (steps >= FLEET_MIN_STEPS && steps <= FLEET_MAX_STEPS) return null;

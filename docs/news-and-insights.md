@@ -300,13 +300,14 @@ answer a set of questions without padding, so it is an analysis even after one.
 
 **The one structure**, whatever the format: `keyPoints`, three short sentences
 shown above the body as "Key points"; the body under h2 headings; a section
-headed "What this means for your fleet" (asked for last) with a list of three to
-five concrete steps; the sources, listed by the page itself. The author's schema
-takes two to four key points or none, so a wrong count does not fail the draft
-over to another service; after cleaning (bullets and numbers stripped, a full
-stop added, repeats dropped) there must be exactly three, each one sentence (read
-as summaries are, below) of 3 to 40 words and 240 characters at most. The key points pass the SafeHaul claim check and the
-fact-check with the body.
+headed "What this means for your fleet", the body's last h2 (h3s inside it are
+fine), with a list of three to five concrete steps; the sources, listed by the
+page itself. The author's schema takes two to four key points or none, so a
+wrong count does not fail the draft over to another service; after cleaning
+(bullets and numbers stripped, a full stop added, repeats dropped) there must
+be exactly three, each one sentence (read as summaries are, below) of 3 to 40
+words and 240 characters at most. The key points pass the SafeHaul claim check
+and the fact-check with the body.
 
 **Whole summaries.** The excerpt is cut to 320 characters and the meta
 description to 165 after the last whole sentence that fits (a stop after an
@@ -353,8 +354,8 @@ steps 7 to 10, before its image is chosen.
   headline must not repeat the pattern of one of the last 10 (the same words
   after a colon, or the same first or last three words, case and stop words
   aside; the author is shown the 10 and the rule); exactly three key points; a
-  "What this means for your fleet" section with three to five steps. Each broken
-  rule is a failed point beside the six scores.
+  "What this means for your fleet" section, the last h2, with three to five
+  steps. Each broken rule is a failed point beside the six scores.
 - **At or above the bar, no rule broken,** the article goes on to its image and
   publishes.
 - **Below it, or a rule broken: one revision.** The author is asked again with

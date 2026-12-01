@@ -120,10 +120,22 @@ describe('the one structure', () => {
         expect(fleetSectionProblem([heading('What This Means for Your Fleet:'), steps])).toBeNull();
         expect(fleetSectionProblem([heading('What it means for your fleet'), heading('Step one', 3), steps])).toBeNull();
         expect(fleetSectionProblem([heading('Background'), steps])).toBe('no "What this means for your fleet" section');
-        expect(fleetSectionProblem([heading('What this means for your fleet'), { type: 'paragraph', text: 'Act now.' }, heading('Next'), steps]))
+        expect(fleetSectionProblem([heading('What this means for your fleet'), { type: 'paragraph', text: 'Act now.' }]))
             .toBe('the "What this means for your fleet" section lists no concrete steps, three to five needed');
         expect(fleetSectionProblem([heading('What this means for your fleet'), { type: 'list', items: ['Only one.'] }]))
             .toBe('the "What this means for your fleet" section lists 1 concrete step, three to five needed');
+    });
+
+    it('is the last h2 of the body: an h3 inside it stays valid, an h2 after it fails, and so does an h3 fleet heading', () => {
+        const heading = (text, level = 2) => ({ type: 'heading', level, text });
+        const fleet = (level = 2) => heading('What this means for your fleet', level);
+        const steps = { type: 'list', items: ['Check the records.', 'Brief the team.', 'Confirm the dates.'] };
+        const notLast = 'the "What this means for your fleet" section is not the last h2 of the body';
+        expect(fleetSectionProblem([heading('Background'), fleet(), heading('Step one', 3), steps])).toBeNull();
+        expect(fleetSectionProblem([fleet(), steps, heading('What is still unclear'), { type: 'paragraph', text: 'The date.' }]))
+            .toBe(notLast);
+        expect(fleetSectionProblem([heading('Background'), fleet(3), steps])).toBe(notLast);
+        expect(fleetSectionProblem([fleet(3), steps])).toBe(notLast);
     });
 
     it('lists three to five steps in that section, as the author is asked', () => {
