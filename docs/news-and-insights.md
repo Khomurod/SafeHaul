@@ -309,9 +309,10 @@ and 240 characters at most. The key points pass the SafeHaul claim check and the
 fact-check with the body.
 
 **Whole summaries.** The excerpt is cut to 320 characters and the meta
-description to 165 after the last whole sentence that fits, else after the last
-whole word with an ellipsis, and the prompt asks for whole sentences under those
-lengths. A plain cut at those lengths put "compliance ch" and "the tool's li" on
+description to 165 after the last whole sentence that fits (a stop after an
+initial, "U.S.", "No." or a month, or before a word in lower case, ends none),
+else after the last whole word with an ellipsis, and the prompt asks for whole
+sentences under those lengths. A plain cut at those lengths put "compliance ch" and "the tool's li" on
 the cards. Stored excerpts were not rewritten.
 
 ## The editor
@@ -364,12 +365,15 @@ steps 7 to 10, before its image is chosen.
   not the editor's verdict, so the day stays open and the bar does not come
   down.
 - **Still below: `skipped_quality`**, stage `editor`, its `detail` naming both
-  scores and the bar. The scheduler then writes `blog_days/{publicationDate}`
-  and every later run that day does nothing, as for a published day
+  scores and the bar. When the first draft was below the bar too, the scheduler
+  then writes `blog_days/{publicationDate}` and every later run that day does
+  nothing, as for a published day
   (`dayState` in `scheduler.js`); `createPost` reads the same document in its
   transaction, so an article written meanwhile stands down too. The next
   publication day opens as usual, its bar a step lower. A failed write leaves
-  the day open and says so in the row.
+  the day open and says so in the row. A draft that met the bar and was sent
+  back only for a house rule leaves the day open instead, its revision's score
+  notwithstanding: that is not two verdicts below the bar.
 - **No review: `skipped_unreviewed`**, stage `editor`: no service answered, the
   answer had no score, the bar could not be read (checked before any paid
   request), or no time was left. Never published unreviewed. The day stays open,
@@ -895,7 +899,8 @@ is not a publication day (`notPublicationDay`, with the next one named from
 reported as information, not as a failure. Until a release is promoted,
 Production's older screen knows neither: it calls a closed day's check
 "already published" and a day with no article "nothing is due yet";
-Publication runs says what happened.
+Publication runs says what happened. It also shows a lowered bar under the
+average's own description, as `bar` is the bar a new article must reach.
 
 **Publication runs** reads the ledger: one row per slot per run, with the stage
 that refused, the safe detail, the trigger, and the fact-check's own verdict where
@@ -955,7 +960,8 @@ article; a failed read judged against the average's bar; the screen's tile.
 
 Variety and the one structure: a headline repeating a recent pattern revised
 though it scored above the bar, and refused when the revision repeats it, the
-day open; three key points cleaned, counted, fact-checked, stored and shown
+day open, as when such a revision scores below the bar; three key points
+cleaned (a leading figure kept), counted, fact-checked, stored and shown
 escaped; the fleet section; formats rotating per theme, never an analysis about
 SafeHaul, a Federal Register notice kept an analysis; the capability covered
 least recently, deleted articles counted, none within 30 days; excerpts and

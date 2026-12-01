@@ -13,7 +13,8 @@ const OUTCOME = Object.freeze({
     SKIPPED_NOT_ORIGINAL: 'skipped_not_original',
     // The editor scored the article below the bar (`./editor.js`). After its
     // one revision the day it was offered closes (the run says `closesDay`);
-    // a draft there was no time left to revise leaves the day open.
+    // a draft there was no time left to revise, or one that met the bar and
+    // was revised only for a house rule, leaves the day open.
     SKIPPED_QUALITY: 'skipped_quality',
     // The editor could not review the article: no service answered, or the
     // bar could not be read. Never published unreviewed; the day stays open.

@@ -59,8 +59,9 @@ const OUTCOME_COPY = Object.freeze({
     skipped_prohibited_claim: { tone: 'danger', label: 'Prohibited SafeHaul claim' },
     skipped_unsupported_claims: { tone: 'danger', label: 'Unsupported factual claim' },
     // The editor scored the article below the bar: after its one revision the
-    // day has no article; with no time left for the revision, a later run
-    // tries again (the row's detail says which).
+    // day has no article; with no time left for the revision, or after one
+    // made only for a house rule, a later run tries again (the row's detail
+    // says which).
     skipped_quality: { tone: 'warning', label: 'Below the quality bar' },
     // No review could be had, so nothing published; a later run tries again.
     skipped_unreviewed: { tone: 'danger', label: 'Editor could not review' },

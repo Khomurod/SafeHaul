@@ -83,6 +83,24 @@ describe('the one structure', () => {
             .toBe('a key point is not one short sentence');
     });
 
+    it('keeps a figure a key point starts with: only a bullet or a list number followed by a space is stripped', () => {
+        expect(cleanKeyPoints([
+            '3.5 million CDL holders must re-certify by June.',
+            '10.5 hours is the new daily driving limit.',
+            '1) First point to keep.',
+            '- Second point to keep.',
+            '2. Third point to keep.',
+            '-5% fewer applicants than last year.',
+        ])).toEqual([
+            '3.5 million CDL holders must re-certify by June.',
+            '10.5 hours is the new daily driving limit.',
+            'First point to keep.',
+            'Second point to keep.',
+            'Third point to keep.',
+            '-5% fewer applicants than last year.',
+        ]);
+    });
+
     it('is "What this means for your fleet" with a list of steps, in any case, under its own heading', () => {
         const heading = (text, level = 2) => ({ type: 'heading', level, text });
         const steps = { type: 'list', items: ['Check the records.', 'Brief the team.'] };
@@ -237,6 +255,19 @@ describe('an excerpt and a meta description', () => {
             .toBe('States may keep letting a third party give the skills test to school bus drivers.');
         expect(clipToSentence('He said "done." Then the yard went quiet for the whole of the night.', 30, { minChars: 5 }))
             .toBe('He said "done."');
+    });
+
+    it('do not take an abbreviation or an initial for the end of a sentence', () => {
+        const meta = 'FMCSA proposes that U.S. carriers verify every drug and alcohol clearinghouse query before hiring, '
+            + 'under Docket No. FMCSA-2026-0101, and keep the results on file for three years from the hire date.';
+        const cut = clipToSentence(meta, 165, { minChars: 60 });
+        expect(cut).not.toMatch(/(?:U\.S\.|No\.)$/);
+        expect(cut.endsWith('…')).toBe(true);
+        expect(meta.startsWith(cut.slice(0, -1))).toBe(true);
+        expect(clipToSentence('Drivers in the U.S. face a new rule on Jan. 5 this year. The rest is long enough to cut off here.', 70, { minChars: 10 }))
+            .toBe('Drivers in the U.S. face a new rule on Jan. 5 this year.');
+        expect(clipToSentence('Ask J. Smith first, then file it. More words follow here to pass the limit.', 40, { minChars: 5 }))
+            .toBe('Ask J. Smith first, then file it.');
     });
 
     it('are cut after a whole word, with an ellipsis, when no sentence that fits is long enough', () => {

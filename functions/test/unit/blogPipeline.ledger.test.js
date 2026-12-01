@@ -275,6 +275,21 @@ describe('Super Admin blog callables', () => {
         expect(quality).toMatchObject({ bar: 7.8, baseBar: 8.3, barReduction: 0.5, closedDays: 2, average: 8.3 });
     });
 
+    it('keeps the figures, the bar not lowered, when only the closed days cannot be read', async () => {
+        mockPosts.set('2026-07-30_recruitment', {
+            title: 'Scored', theme: 'recruitment', status: 'published', publicationDate: '2026-07-30', editorReview: { overall: 8 },
+        });
+        const read = jest.spyOn(store, 'closedDaysSinceLastArticle').mockRejectedValue(new Error('firestore down'));
+        const quiet = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const { quality } = await callables.listBlogPosts({ auth: SUPER_ADMIN, data: {} });
+            expect(quality).toMatchObject({ bar: 8, baseBar: 8, barReduction: 0, closedDays: 0, average: 8 });
+        } finally {
+            read.mockRestore();
+            quiet.mockRestore();
+        }
+    });
+
     it("still lists the articles when the editor's figures cannot be read", async () => {
         const read = jest.spyOn(store, 'recentScoredPosts').mockRejectedValue(new Error('firestore down'));
         const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});

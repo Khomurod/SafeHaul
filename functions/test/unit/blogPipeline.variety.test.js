@@ -176,7 +176,12 @@ describe('the one structure', () => {
         expect(mockVerifyArticleClaims.mock.calls[0][0].articleText)
             .toContain('Key points:\nCarriers & brokers keep records <six> months.\nInterstate fleets are affected.');
 
-        const res = { headers: {}, set(k, v) { this.headers[k] = v; return this; }, status(c) { this.code = c; return this; }, send(b) { this.body = b; return this; } };
+        const res = {
+            headers: {},
+            set(key, value) { this.headers[key] = value; return this; },
+            status(code) { this.code = code; return this; },
+            send(body) { this.body = body; return this; },
+        };
         await publicApi.__test.handlePublicBlogRequest({ method: 'GET', path: `/news/${post.slug}`, query: {} }, res);
         expect(res.code).toBe(200);
         expect(res.body).toContain('<h2 class="label" id="points-title">Key points</h2>');
@@ -193,6 +198,24 @@ describe('the one structure', () => {
             .toBe('Give exactly 3 key points, each one short sentence a reader should take away.');
         expect(mockPosts.get(SLOT)).toMatchObject({ title: REVISED, keyPoints: [...KEY_POINTS] });
         expect(mockPosts.get(SLOT).editorReview.firstReview.houseRules).toEqual(['key points: 1 key point, exactly 3 needed']);
+    });
+
+    it('leaves the day open when a draft that met the bar was sent back for a rule and its revision scores below', async () => {
+        draftsInTurn(draftArticle({ keyPoints: undefined }), draftArticle({ title: REVISED }));
+        reviewsInTurn(editorAnswer(8.4), editorAnswer(6.8));
+
+        await run();
+
+        expect(mockPosts.size).toBe(0);
+        expect(rowOf('skipped_quality')).toMatchObject({
+            stage: 'editor',
+            detail: 'The editor scored the revision 6.8 (the first draft 8.4, sent back for its house rules), below the bar of 7.0; '
+                + 'a later run may try another theme.',
+        });
+        // Not the editor's verdict on the day: not closed, and the bar does not come down.
+        expect(mockDays.size).toBe(0);
+        expect(await store.closedDaysSinceLastArticle()).toBe(0);
+        expect((await run('13:30:00')).attempted).toBe(1);
     });
 
     it('refuses a revision still without three key points, as validation, the day left open', async () => {
@@ -286,6 +309,25 @@ describe('the capability an article about SafeHaul explains', () => {
         await friday();
 
         expect(mockPosts.get('2026-08-07_safehaul-education').featureId).toBe(features[5].id);
+    });
+
+    it('is not guessed when the history cannot be read: the run says so and the day passes on', async () => {
+        const read = jest.spyOn(store, 'featureCoverage').mockRejectedValue(new Error('firestore down'));
+        const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+        let summary;
+        try {
+            summary = await friday();
+        } finally {
+            read.mockRestore();
+            quiet.mockRestore();
+        }
+
+        expect(summary.results.map((entry) => [entry.outcome, entry.detail])).toEqual([
+            ['skipped_no_sources', 'The capability history could not be read, so no capability was chosen.'],
+        ]);
+        expect(rowOf('skipped_no_sources').stage).toBe('sourcing');
+        expect(mockGenerateArticle).not.toHaveBeenCalled();
+        expect(mockDays.size).toBe(0);
     });
 
     it('is none when every capability was covered in the last 30 days: the day passes on, nothing written', async () => {

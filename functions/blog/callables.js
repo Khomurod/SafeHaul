@@ -39,7 +39,12 @@ async function readQuality() {
     try {
         const [scored, closedDays, lessons] = await Promise.all([
             store.recentScoredPosts({ count: BAR_WINDOW + 1 }),
-            store.closedDaysSinceLastArticle(),
+            // As the pipeline does: unread, the bar is shown not lowered,
+            // rather than every figure lost.
+            store.closedDaysSinceLastArticle().catch((error) => {
+                console.warn(`[blog/listBlogPosts] closed days unavailable: ${error?.message || 'unknown'}`);
+                return 0;
+            }),
             store.readEditorLessons(),
         ]);
         return {

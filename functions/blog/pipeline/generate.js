@@ -260,9 +260,22 @@ async function runSlot(slot, context) {
         // about the capability covered least recently, never one covered in
         // the last 30 days (`./featureChoice.js`). With none left, the theme
         // has nothing to write and the day passes on, as with no sources.
+        let coverage;
+        try {
+            coverage = await store.featureCoverage();
+        } catch (error) {
+            // Never a guess at what was covered: the day passes on, and the
+            // row says why rather than "unhandled error".
+            console.error(`[blog/generate] the capability history could not be read: ${error?.message || 'unknown'}`);
+            return finish({
+                outcome: OUTCOME.SKIPPED_NO_SOURCES,
+                slot,
+                detail: 'The capability history could not be read, so no capability was chosen.',
+            });
+        }
         const choice = chooseFeature({
             features: knowledgePackage.availableFeatures(),
-            coverage: await store.featureCoverage(),
+            coverage,
             publicationDate: slot.publicationDate,
         });
         if (!choice.feature) return finish({ outcome: OUTCOME.SKIPPED_ALL_DUPLICATES, slot, detail: choice.reason });

@@ -53,8 +53,8 @@ const MIN_SUMMARY_CHARS = 60;
 
 /**
  * A draft's key points, cleaned: strings only, single spaces, no bullet or
- * number in front, a full stop at the end where a sentence has none, and each
- * once. Their number and length are the editor stage's to judge
+ * list number in front, a full stop at the end where a sentence has none, and
+ * each once. Their number and length are the editor stage's to judge
  * (`./standards.js`), so a draft with two or four goes through the revision
  * rather than being refused here.
  */
@@ -62,7 +62,9 @@ function cleanKeyPoints(value) {
     const points = [];
     for (const raw of Array.isArray(value) ? value : []) {
         if (typeof raw !== 'string') continue;
-        let point = sanitize.cleanText(raw, 1000).replace(/^(?:[-*•–—]+|\(?\d{1,2}[.)])\s*/, '').trim();
+        // A bullet or a list number only when a space follows it: "3.5 million"
+        // and "-5%" keep their figures.
+        let point = sanitize.cleanText(raw, 1000).replace(/^(?:[-*•–—]+|\(?\d{1,2}[.)])\s+/, '').trim();
         if (!point) continue;
         if (!/[.!?]["'’”)]*$/.test(point)) point = `${point}.`;
         if (!points.some((known) => known.toLowerCase() === point.toLowerCase())) points.push(point);

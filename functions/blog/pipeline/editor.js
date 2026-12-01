@@ -14,10 +14,12 @@
  *  - A revision that still breaks a house rule is refused under the rule's
  *    outcome (`skipped_not_original` for the headline, `skipped_validation`
  *    for the structure), the day left open.
- *  - Still below the bar: `skipped_quality`, and the run says the day closes
- *    (`closesDay`): the scheduler records that, so no other theme is offered
- *    the day (`../scheduler.js`), and the bar of the next one comes down a
- *    step (`./quality.js`).
+ *  - Still below the bar: `skipped_quality`, and, when the first draft was
+ *    below it too, the run says the day closes (`closesDay`): the scheduler
+ *    records that, so no other theme is offered the day (`../scheduler.js`),
+ *    and the bar of the next one comes down a step (`./quality.js`). A draft
+ *    that met the bar and was sent back only for a house rule leaves the day
+ *    open, as any refused draft does.
  *  - A review that cannot be had (no service answered, an unreadable answer,
  *    no time left, the bar unreadable) is `skipped_unreviewed`. Never
  *    published unreviewed; the day stays open, as after a failed generation,
@@ -256,6 +258,16 @@ async function runEditor({
         return { ok: true, checked: rechecked, generated: revised, record: record(second, first, problems) };
     }
 
+    // The day closes only on two scores below the bar. A draft that met it and
+    // was sent back for a house rule leaves the day open for the next theme,
+    // and so does not bring the next bar down.
+    if (first.overall >= bar) {
+        return refuse(
+            OUTCOME.SKIPPED_QUALITY,
+            `The editor scored the revision ${score(second.overall)} (the first draft ${score(first.overall)}, sent back for `
+                + `its house rules), below the bar of ${barText(bar)}; a later run may try another theme.`,
+        );
+    }
     return refuse(
         OUTCOME.SKIPPED_QUALITY,
         `The editor scored the revision ${score(second.overall)} (the first draft ${score(first.overall)}), `

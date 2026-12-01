@@ -1453,12 +1453,12 @@ An AI editor scores every checked draft from 1 to 10 on six points against a bar
 average of the last 10 published scores, 7 to 8.5, less 0.25 per day it closed since the
 newest article (never below 7). Below it, or breaking a house rule (a recent headline's
 pattern, other than three key points, no "What this means for your fleet"), the article is
-revised once and checked again in full; still below, the day closes with no article
-(`blog_days`); a revision still breaking a rule is refused, the day left open. An editor
-that cannot answer never lets one through and leaves the day open. Its lessons become the
-author's standing notes (at most 20); Blog Posts shows each score, the bar, the average
-and the notes. Formats rotate per theme; a SafeHaul article explains the capability
-covered least recently, never one covered in the last 30 days.
+revised once and checked again in full; still below after a first draft below it too, the
+day closes with no article (`blog_days`); a revision still breaking a rule is refused, the
+day left open. An editor that cannot answer never lets one through and leaves the day
+open. Its lessons become the author's standing notes (at most 20); Blog Posts shows each
+score, the bar, the average and the notes. Formats rotate per theme; a SafeHaul article
+explains the capability covered least recently, never one covered in the last 30 days.
 
 ### Firestore triggers
 
