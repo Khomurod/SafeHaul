@@ -1,7 +1,7 @@
 /*
  * News & Insights covers: one drawn app screen per SafeHaul capability, for the
  * blog articles that explain it. render.mjs turns each `.cover` in covers.html
- * into web/assets/images/news-covers/<id>.png; nothing here is deployed.
+ * into functions/blog/media/covers/<id>.png; nothing here is deployed.
  *
  * The screens reuse the landing page's drawn app (web/assets/css/home.css and
  * home-screens.css): its labels, statuses and colours, which copy the real app.

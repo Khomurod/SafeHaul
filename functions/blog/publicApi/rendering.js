@@ -25,6 +25,13 @@ const INDEX_LIMIT = 30;
 const CACHE_CONTROL = 'public, max-age=300, s-maxage=600, stale-while-revalidate=60';
 const NO_STORE = 'no-store';
 
+/**
+ * A product cover (`../media/productCovers.js`) changes only when it is
+ * redrawn, so it is kept far longer than a page: a day in browsers, a week at
+ * the CDN.
+ */
+const COVER_CACHE_CONTROL = 'public, max-age=86400, s-maxage=604800';
+
 function articleUrl(slug) {
     return `${ORIGIN}/news/${slug}`;
 }
@@ -77,14 +84,26 @@ function safeImageSrc(value) {
     return /^\/(?!\/)[A-Za-z0-9._~\-/]*$/.test(raw) ? raw : null;
 }
 
+/**
+ * An image address a crawler can fetch from anywhere: `safeImageSrc`'s, with a
+ * root-relative path (the illustration, a product cover) made absolute on the
+ * public origin. Open Graph, the Twitter card and JSON-LD need the whole
+ * address; the page's own `<img>` and the JSON cards keep the path.
+ */
+function absoluteImageUrl(value) {
+    const src = safeImageSrc(value);
+    return src && src.startsWith('/') ? `${ORIGIN}${src}` : src;
+}
+
 /** BlogPosting JSON-LD. Built from a plain object and serialized, so no injection. */
 function renderJsonLd(post) {
+    const image = absoluteImageUrl(post.image?.imageUrl);
     const data = {
         '@context': 'https://schema.org',
         '@type': 'BlogPosting',
         headline: post.title,
         description: post.seo?.metaDescription || post.excerpt,
-        image: post.image?.imageUrl ? [post.image.imageUrl] : undefined,
+        image: image ? [image] : undefined,
         datePublished: isoDate(post),
         dateModified: post.modifiedAt || isoDate(post),
         author: { '@type': 'Organization', name: AUTHOR, url: ORIGIN },
@@ -144,11 +163,13 @@ module.exports = {
     INDEX_LIMIT,
     CACHE_CONTROL,
     NO_STORE,
+    COVER_CACHE_CONTROL,
     articleUrl,
     formatDisplayDate,
     isoDate,
     readingMinutes,
     safeImageSrc,
+    absoluteImageUrl,
     renderJsonLd,
     toCard,
 };

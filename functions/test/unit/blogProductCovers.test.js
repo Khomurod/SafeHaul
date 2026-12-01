@@ -3,9 +3,10 @@
  *
  * Every capability the SafeHaul theme can write about has a drawing, and the
  * ones it may not describe have none; every record points at a real 1600 x 1000
- * PNG in the public site's assets; and every record carries what a licence
- * audit asks for, in the local fallback's shape. The drawings come from
- * `scripts/news-covers/`; nothing here renders them.
+ * PNG bundled with the functions, the bytes the blog serves; and every record
+ * carries what a licence audit asks for, in the local fallback's shape. The
+ * drawings come from `scripts/news-covers/`; nothing here renders them, and
+ * `blogPipeline.covers.test.js` serves and uses them.
  *
  * Pure data and files: no mocks, no network.
  */
@@ -14,10 +15,11 @@ const fs = require('fs');
 const path = require('path');
 const knowledge = require('../../ai/knowledge/safehaulCapabilities');
 const { FALLBACK_IMAGE, isLicenceComplete } = require('../../blog/media/imageProviders');
-const { OVERVIEW, PRODUCT_COVERS, productCoverFor } = require('../../blog/media/productCovers');
+const {
+    OVERVIEW, PRODUCT_COVERS, productCoverFor, productCoverBytes,
+} = require('../../blog/media/productCovers');
 
-const WEB = path.join(__dirname, '../../../web');
-const COVER_DIR = path.join(WEB, 'assets/images/news-covers');
+const COVER_DIR = path.join(__dirname, '../../blog/media/covers');
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const writable = knowledge.availableFeatures().map((feature) => feature.id);
@@ -46,7 +48,7 @@ describe('product covers: which capabilities have one', () => {
 
     it.each(writable)('has a drawing for %s', (featureId) => {
         expect(Object.keys(PRODUCT_COVERS)).toContain(featureId);
-        expect(productCoverFor(featureId).imageUrl).toBe(`/assets/images/news-covers/${featureId}.png`);
+        expect(productCoverFor(featureId).imageUrl).toBe(`/news/covers/${featureId}.png`);
     });
 
     it('has none for a planned or retired capability', () => {
@@ -61,7 +63,7 @@ describe('product covers: which capabilities have one', () => {
 
     it('gives an unknown, missing or unwritable id the overview drawing', () => {
         const overview = PRODUCT_COVERS[OVERVIEW];
-        expect(overview.imageUrl).toBe('/assets/images/news-covers/overview.png');
+        expect(overview.imageUrl).toBe('/news/covers/overview.png');
         for (const featureId of ['no-such-feature', '', undefined, null, 42, '__proto__', 'constructor', ...notWritable]) {
             expect(productCoverFor(featureId)).toBe(overview);
         }
@@ -74,9 +76,9 @@ describe('product covers: which capabilities have one', () => {
 });
 
 describe('product covers: the files', () => {
-    it.each(records)('%s is a 1600 x 1000 PNG in web/assets/images/news-covers', (id, record) => {
-        expect(record.imageUrl).toBe(`/assets/images/news-covers/${id}.png`);
-        const file = path.join(WEB, record.imageUrl);
+    it.each(records)('%s is served at /news/covers/ from a 1600 x 1000 PNG bundled with the functions', (id, record) => {
+        expect(record.imageUrl).toBe(`/news/covers/${id}.png`);
+        const file = path.join(COVER_DIR, `${id}.png`);
         expect(fs.existsSync(file)).toBe(true);
         const size = pngSize(file);
         expect(size.isPng).toBe(true);
@@ -90,6 +92,19 @@ describe('product covers: the files', () => {
         const named = records.map(([id]) => `${id}.png`).sort();
         const drawings = fs.readdirSync(COVER_DIR).filter((name) => name.endsWith('.png'));
         expect(drawings.sort()).toEqual(named);
+    });
+
+    it.each(records)('%s: the bytes served are the file, read once', (id) => {
+        const served = productCoverBytes(id);
+        expect(served.equals(fs.readFileSync(path.join(COVER_DIR, `${id}.png`)))).toBe(true);
+        expect(productCoverBytes(id)).toBe(served);
+    });
+
+    it('names no file for anything but a cover id, compared exactly', () => {
+        for (const value of ['no-such-feature', 'Overview', 'overview.png', '../overview', '', undefined, null, 42,
+            '__proto__', 'constructor', 'hasOwnProperty', ...notWritable]) {
+            expect(productCoverBytes(value)).toBeNull();
+        }
     });
 });
 

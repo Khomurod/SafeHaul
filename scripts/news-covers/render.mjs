@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 /**
  * Renders the News & Insights product covers: every `.cover` in covers.html,
- * 1600 x 1000, to web/assets/images/news-covers/<id>.png.
+ * 1600 x 1000, to functions/blog/media/covers/<id>.png, where the blog
+ * function serves them at /news/covers/<id>.png (functions/blog/publicApi.js).
  *
  *   node scripts/news-covers/render.mjs            # every cover
  *   node scripts/news-covers/render.mjs overview   # only the ones named
  *
  * The covers are made once and committed: nothing runs this in CI or on
  * deploy, and functions/test/unit/blogProductCovers.test.js checks the files
- * it wrote. It uses Playwright's Chromium, or the browser named by
- * `PW_CHROMIUM_EXECUTABLE`, as playwright.config.cjs does. The page is a local
- * file with the site's own fonts, and the render stops unless both faces
- * loaded, so a cover never comes out in a substitute font. One browser build
- * renders the same bytes every time.
+ * it wrote. A redrawn cover ships with the functions, at the merge. It uses
+ * Playwright's Chromium, or the browser named by `PW_CHROMIUM_EXECUTABLE`, as
+ * playwright.config.cjs does. The page is a local file with the site's own
+ * fonts, and the render stops unless both faces loaded, so a cover never comes
+ * out in a substitute font. One browser build renders the same bytes every
+ * time.
  *
  * A screenshot is a full-colour PNG. The screens are flat colour and text, so
  * each is reduced here to a palette of at most 256 colours (median cut, each
@@ -29,7 +31,7 @@ import { chromium } from 'playwright';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SOURCE = join(here, 'covers.html');
-const OUT_DIR = join(here, '../../web/assets/images/news-covers');
+const OUT_DIR = join(here, '../../functions/blog/media/covers');
 const WIDTH = 1600;
 const HEIGHT = 1000;
 const MAX_BYTES = 200 * 1024;

@@ -18,6 +18,7 @@ const {
     isoDate,
     readingMinutes,
     safeImageSrc,
+    absoluteImageUrl,
     renderJsonLd,
 } = require('./rendering');
 
@@ -48,6 +49,16 @@ function renderCredit(image) {
         : '';
 }
 
+const isDimension = (value) => Number.isInteger(value) && value > 0 && value <= 10000;
+
+/**
+ * The `width` and `height` an `<img>` declares: the record's own when it has
+ * them (a product cover is 1600×1000), else 1200×630, the illustration's.
+ */
+function imageSize(image) {
+    return isDimension(image?.width) && isDimension(image?.height) ? [image.width, image.height] : [1200, 630];
+}
+
 /**
  * The image element plus its required attribution.
  *
@@ -61,9 +72,10 @@ function renderFigure(image) {
     if (!src) return '';
 
     const credit = renderCredit(image);
+    const [width, height] = imageSize(image);
 
     return `<figure class="news-figure">
-        <img src="${escapeHtml(src)}" alt="${escapeHtml(image.altText || '')}" loading="lazy" width="1200" height="630">
+        <img src="${escapeHtml(src)}" alt="${escapeHtml(image.altText || '')}" loading="lazy" width="${width}" height="${height}">
         ${credit}
     </figure>`;
 }
@@ -240,7 +252,8 @@ ${renderBlocksToHtml(post.contentBlocks)}
         title: `${post.title} | ${SECTION_NAME}`,
         description,
         canonical: articleUrl(post.slug),
-        ogImage: post.image?.imageUrl || null,
+        // A crawler fetches it from elsewhere, so the whole address.
+        ogImage: absoluteImageUrl(post.image?.imageUrl),
         ogType: 'article',
         extraHead: [
             `<meta property="article:published_time" content="${escapeHtml(isoDate(post))}">`,
@@ -259,13 +272,14 @@ ${renderBlocksToHtml(post.contentBlocks)}
  * built by hand; that site is gone, but several of them are test-enforced and
  * `web/assets/css/news-article.css` is written against them, so they are still
  * fixed even where the styling changed underneath them. Intrinsic dimensions are declared
- * because every pipeline image is 1200×630 and a card that resizes as its image
- * arrives moves the entry below it.
+ * (`imageSize`) because a card that resizes as its image arrives moves the entry
+ * below it.
  */
 function renderCard(post) {
     const image = safeImageSrc(post.image?.imageUrl);
+    const [width, height] = imageSize(post.image);
     return `<article class="news-card">
-  ${image ? `<a href="/news/${escapeHtml(post.slug)}" class="news-card-image" tabindex="-1" aria-hidden="true"><img src="${escapeHtml(image)}" alt="${escapeHtml(post.image.altText || '')}" width="1200" height="630" loading="lazy" decoding="async"></a>` : ''}
+  ${image ? `<a href="/news/${escapeHtml(post.slug)}" class="news-card-image" tabindex="-1" aria-hidden="true"><img src="${escapeHtml(image)}" alt="${escapeHtml(post.image.altText || '')}" width="${width}" height="${height}" loading="lazy" decoding="async"></a>` : ''}
   <div class="news-card-body">
     <p class="news-eyebrow">${escapeHtml(getTheme(post.theme)?.name || SECTION_NAME)}</p>
     <h2><a href="/news/${escapeHtml(post.slug)}">${escapeHtml(post.title)}</a></h2>
