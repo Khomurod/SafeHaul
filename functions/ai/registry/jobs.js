@@ -56,6 +56,7 @@ const TASK_NEEDS = Object.freeze({
     [TASK_TYPES.EDOC_FIELD_PLACEMENT]: Object.freeze([VISION, STRUCTURED_JSON]),
     [TASK_TYPES.ARTICLE_GENERATION]: Object.freeze([ARTICLE_WRITING, STRUCTURED_JSON, LONG_CONTEXT]),
     [TASK_TYPES.ARTICLE_FACT_CHECK]: Object.freeze([TEXT, STRUCTURED_JSON, LONG_CONTEXT]),
+    [TASK_TYPES.ARTICLE_EDITOR_REVIEW]: Object.freeze([TEXT, STRUCTURED_JSON, LONG_CONTEXT]),
     [TASK_TYPES.ARTICLE_IMAGE_SELECTION]: Object.freeze([VISION, STRUCTURED_JSON]),
     [TASK_TYPES.ARTICLE_IMAGE_QUERIES]: Object.freeze([TEXT, STRUCTURED_JSON]),
     [TASK_TYPES.ARTICLE_COVER_CHOICE]: Object.freeze([TEXT, STRUCTURED_JSON]),
@@ -101,11 +102,14 @@ const JOBS = Object.freeze([
     defineJob('edoc_fields', 'Place fields in E-Docs',
         "The AI Field Assistant's signer-field placement on E-Doc pages.",
         [TASK_TYPES.EDOC_FIELD_PLACEMENT]),
+    // The editor reads the whole article as text, as the fact-check does, so
+    // it asks for nothing the job's services did not already offer.
     defineJob('blog', 'Write daily blog articles',
-        'Writing and fact-checking News & Insights articles.',
+        'Writing, fact-checking and scoring News & Insights articles.',
         [
             TASK_TYPES.ARTICLE_GENERATION,
             TASK_TYPES.ARTICLE_FACT_CHECK,
+            TASK_TYPES.ARTICLE_EDITOR_REVIEW,
             TASK_TYPES.CAPABILITY_CLAIM_CHECK,
             TASK_TYPES.TOPIC_SELECTION,
         ]),

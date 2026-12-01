@@ -29,6 +29,9 @@ const TASK_TYPES = Object.freeze({
     EDOC_FIELD_PLACEMENT: 'edoc_field_placement',
     ARTICLE_GENERATION: 'article_generation',
     ARTICLE_FACT_CHECK: 'article_fact_check',
+    // The editor: scores a checked article from 1 to 10 on six points before
+    // it may publish, with remarks for a revision and standing lessons.
+    ARTICLE_EDITOR_REVIEW: 'article_editor_review',
     // Looks at candidate stock photos and says which, if any, fits an article.
     ARTICLE_IMAGE_SELECTION: 'article_image_selection',
     // For an article stored without them, when its picture is replaced: the

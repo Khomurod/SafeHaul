@@ -27,6 +27,7 @@ export const RUN_STAGES = Object.freeze([
     { id: 'claim_check', label: 'SafeHaul claim check' },
     { id: 'verification', label: 'Fact-check' },
     { id: 'originality', label: 'Originality' },
+    { id: 'editor', label: 'Editor review' },
     { id: 'image', label: 'Photo' },
     { id: 'publication', label: 'Publication' },
 ]);
@@ -57,6 +58,10 @@ const OUTCOME_COPY = Object.freeze({
     skipped_validation: { tone: 'warning', label: 'Draft failed validation' },
     skipped_prohibited_claim: { tone: 'danger', label: 'Prohibited SafeHaul claim' },
     skipped_unsupported_claims: { tone: 'danger', label: 'Unsupported factual claim' },
+    // The editor's verdict after one revision: the day then has no article.
+    skipped_quality: { tone: 'warning', label: 'Below the quality bar' },
+    // No review could be had, so nothing published; a later run tries again.
+    skipped_unreviewed: { tone: 'danger', label: 'Editor could not review' },
     failed_generation: { tone: 'danger', label: 'Generation failed' },
 });
 
@@ -84,6 +89,21 @@ export function runPublished(run) {
  * the Logs tab that read as two green rows and no article; this is the line that
  * says which happened.
  */
+/**
+ * The run's AI transactions, named by what each did, to find them in AI
+ * Integrations → Log: the draft that decided the run and its fact-check, the
+ * editor's reviews, and the first draft when the editor had it revised.
+ */
+export function describeTransactions(run) {
+    const ids = (list) => (Array.isArray(list) ? list.filter(Boolean) : []);
+    const parts = [];
+    if (run?.generationTransactionId) parts.push(`generation ${run.generationTransactionId}`);
+    if (run?.verificationTransactionId) parts.push(`fact-check ${run.verificationTransactionId}`);
+    if (ids(run?.editorTransactionIds).length) parts.push(`editor ${ids(run.editorTransactionIds).join(', ')}`);
+    if (ids(run?.firstDraftTransactionIds).length) parts.push(`first draft ${ids(run.firstDraftTransactionIds).join(', ')}`);
+    return parts.length ? parts.join(' · ') : null;
+}
+
 export function describeVerdict(run) {
     if (run?.verificationSupported === null || run?.verificationSupported === undefined) {
         return null;

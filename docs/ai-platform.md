@@ -487,14 +487,16 @@ belongs to exactly one:
 | `reports` | Import PSP and MVR reports | `psp_report_extraction`, `mvr_extraction` | photos | up to 5 |
 | `company_documents` | Read company documents | `application_document_extraction`, `medical_card_extraction` | photos | up to 5 |
 | `edoc_fields` | Place fields in E-Docs | `edoc_field_placement` | photos | up to 5 |
-| `blog` | Write daily blog articles | `article_generation`, `article_fact_check`, `capability_claim_check`, `topic_selection` | text | — |
+| `blog` | Write daily blog articles | `article_generation`, `article_fact_check`, `article_editor_review`, `capability_claim_check`, `topic_selection` | text | — |
 | `article_photos` | Choose article photos | `article_image_selection`, `article_image_queries`, `article_cover_choice` | photos | up to 3 |
 
 The job follows the task type, not the screen that asked: a licence, PSP report
 or MVR that a carrier sends as photos is read by the licence or report task, so
 it follows `licence_photo` or `reports`, and `company_documents` covers the
 carrier's text reading and medical cards. `capability_claim_check` and
-`topic_selection` have no call site today. The blog's photo check is a job of
+`topic_selection` have no call site today. The editor that scores each article
+(`article_editor_review`) is in the blog's job and asks for what the fact-check
+does, so it changes no service the job can use. The blog's photo check is a job of
 its own, so the blog's writing keeps its text-only services while the photos go
 to services that see. Replacing an older article's picture asks two text
 questions in the same job first: its photo searches, and which capability a
@@ -677,6 +679,12 @@ The blog's photo check runs after an article is written and fact-checked, inside
 the same 540s run, so it is bounded as a whole: its requests share 60s, each
 given what is left (at most 45s, 20s an attempt), none started with under 10s,
 and a failed request ends it (`blogMedia.pick.test.js`).
+
+The blog's editor runs before it, in the same run: a review is capped at 60s (30s
+an attempt), and a revision's writing, fact-check and second review each get
+what is left before 420s, up to their own 180s, 120s and 60s, less the least the
+requests after them need (`blog/pipeline/editor.js`). A revision with no time
+left is not started (`blogPipeline.editor.test.js`).
 
 ### "Do not retry this provider" is not "do not try the others"
 
@@ -1061,6 +1069,7 @@ Every AI use in the repository, as of this document:
 | Carrier's document reader | `extractCompanyApplicationDocuments` | `applicationDocumentExtraction`, then `cdlExtraction`, `medicalCardExtraction` or `reportExtraction` for a document its text did not cover | text + structured JSON + long context; vision for the fallback (+ multi-image for >1 page) | `restricted` |
 | News & Insights drafting | `publishScheduledBlogPosts` | `articleGeneration` | article writing + structured JSON + long context | `public` |
 | News & Insights fact check | `publishScheduledBlogPosts` | `verifyArticleClaims` | text + structured JSON + long context | `public` |
+| News & Insights editor (scores each article; below the bar, the article is revised once) | `publishScheduledBlogPosts` | `articleEditorReview` | text + structured JSON + long context | `public` |
 | News & Insights photo check | `publishScheduledBlogPosts`, `replaceArticleImages` | `articleImageSelection` | vision + structured JSON (+ multi-image for >1 photo) | `public` |
 | An older article's photo searches, and a SafeHaul article's capability | `replaceArticleImages` | `articleImageQueries`, `articleCoverChoice` | text + structured JSON | `public` |
 | Connection test | `testAiProvider` | `healthCheck` | every capability the provider declares | constant prompts, generated images |
@@ -1102,6 +1111,8 @@ account runs on prepaid credit.
 
 Blog generation receives public internet material plus the approved SafeHaul
 knowledge package, and never driver, applicant, employee or company-private data.
+The editor receives the draft, the titles of published articles and the names of
+the public sources the draft was written from.
 The photo check receives small copies of stock photos from public photo libraries
 and the article's own public text; an older article's searches and capability
 are asked from its public text and SafeHaul's approved capability names.
@@ -1304,7 +1315,9 @@ telemetry layer — never a vendor message — and the Log row reads *Done*, in 
 warning tone, over "Found claims it couldn't back up, so the article was not
 published." rather than a plain *Done*. The photo check answers `fits` or
 `no_fit`, and a `no_fit` row reads *Done*, in the warning tone, over "None of
-these photos fit the article."
+these photos fit the article." The blog's editor answers `meets_bar` or
+`below_bar`; the second reads *Done*, in the warning tone, over "Scored the
+article below the quality bar."
 
 `ai_telemetry` is `allow read, write: if false`, so the tab reads through the
 `listAiTelemetry` callable — guarded exactly as `listAiProviders` is — when it

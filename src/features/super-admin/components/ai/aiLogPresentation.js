@@ -34,6 +34,7 @@ const TASK_WORDS = Object.freeze({
     edoc_field_placement: 'Placing fields on an E-Doc',
     article_generation: 'Writing an article',
     article_fact_check: 'Fact-checking an article',
+    article_editor_review: 'Scoring an article as its editor',
     article_image_selection: 'Choosing a photo for an article',
     article_image_queries: 'Writing photo searches for an older article',
     article_cover_choice: 'Matching an older article to its SafeHaul screen',
@@ -182,14 +183,17 @@ function backupNote(entry, nameOf) {
  * that answered "unsupported" is a request that worked, and also the reason no
  * article was published; left to "Done" alone it read as an unqualified pass,
  * so its badge takes the warning tone and its line says why. A photo check
- * that found no photo fitting is the same kind of answer. The hourly check
- * says whether the service read its constant prompt right.
+ * that found no photo fitting is the same kind of answer, and so is an editor
+ * that scored an article below the bar. The hourly check says whether the
+ * service read its constant prompt right.
  */
 const VERDICTS = Object.freeze({
     supported: Object.freeze({ note: 'The facts check out.', warn: false }),
     unsupported: Object.freeze({ note: "Found claims it couldn't back up, so the article was not published.", warn: true }),
     fits: Object.freeze({ note: 'Found a photo that fits the article.', warn: false }),
     no_fit: Object.freeze({ note: 'None of these photos fit the article.', warn: true }),
+    meets_bar: Object.freeze({ note: 'Scored the article at or above the quality bar.', warn: false }),
+    below_bar: Object.freeze({ note: 'Scored the article below the quality bar.', warn: true }),
     answered: Object.freeze({ note: null, warn: false }),
     wrong_answer: Object.freeze({ note: 'It answered, but wrongly.', warn: true }),
 });

@@ -1293,7 +1293,7 @@ Rule vocabulary: `isSuperAdmin()` · `isCompanyAdmin(companyId)` ·
 - **Server-only collections** are closed to every client, super admins included:
   `rate_limits`, `processing_status`, `integrations_index`,
   `environment_audit_log`, `ai_provider_config`, `ai_routing_config`,
-  `ai_telemetry`, `blog_posts`, `blog_runs`, `platform_settings`,
+  `ai_telemetry`, `blog_posts`, `blog_runs`, `blog_settings`, `blog_days`, `platform_settings`,
   `landing_leads`, `orphaned_signature_cleanup`, `oauth_states`, `gmail_grants`,
   `companies/{id}/application_drafts`, `companies/{id}/application_draft_audit`,
   `companies/{id}/legal_agreements` (callables only; publish is Super Admin
@@ -1354,7 +1354,7 @@ deactivation): a switch shows or hides its menu entry and pages without a reload
 | **RingCentral** (primary) / **8x8** (alternate) | Outbound SMS; logs omit the number texted | Encrypted per company in `companies/{id}/integrations/sms_provider`, decrypted server-side with `SMS_ENCRYPTION_KEY` |
 | **Per-company email: SMTP or Gmail** (Nodemailer) | All outbound email (logs omit the recipient); no platform-wide fallback sender. A company that connected Gmail (`provider: 'gmail'`) sends it all through the Gmail API (`gmail.send`; `functions/shared/gmail/`), Nodemailer building the message | `companies/{id}/system_settings/email_config` (server only); SMTP password and Gmail refresh token encrypted (`enc:v1:`), the password shown only by the vault's reveal, the token never; Gmail access tokens in memory only; the Gmail OAuth client read at run time from Secret Manager (`GMAIL_OAUTH_CLIENT_*`). Company emails and campaigns share one reader (`functions/shared/smtpSettings.js`), with fallbacks for old tenants (`companies/{id}.emailSettings`, `integrations/email_settings`: keep until Data cleanup moves them) |
 | **Facebook Lead Ads** | Inbound leads → company `leads` subcollection (switched off; §12) | Per company |
-| **AI providers** | CDL auto-fill, e-doc field placement, blog (writing, fact-checking, choosing photos), an applicant's own PSP/MVR read into *suggestions* where enabled (`extractApplicationReport`), and a recruiter's attached paperwork (`extractCompanyApplicationDocuments`) | Secret Manager via the frozen registry in `functions/ai/registry` |
+| **AI providers** | CDL auto-fill, e-doc field placement, blog (writing, fact-checking, scoring, choosing photos), an applicant's own PSP/MVR read into *suggestions* where enabled (`extractApplicationReport`), and a recruiter's attached paperwork (`extractCompanyApplicationDocuments`) | Secret Manager via the frozen registry in `functions/ai/registry` |
 | **Image sources** (Pexels, Unsplash, Openverse; not AI) | Blog article photos: Pexels and Unsplash (with their keys), Openverse (no key) only when they find nothing; an AI check publishes one only at a fit of 7/10 under the owner's rules, never a recent article's; else an approved SafeHaul illustration, its reason in Publication runs. Unsplash photos are hotlinked, reported when chosen and credited with referral links. An article about SafeHaul uses none: it gets its capability's drawn cover, served by `serveBlogPublic` at `/news/covers/`. Older articles get the same, no photo repeated across the blog, through Blog Posts → **Pictures of older articles** (`replaceArticleImages`, rounds within an hourly budget well inside each library's limit; the old record kept in `previousImages`) | Secret Manager (`SAFEHAUL_AI_MEDIA_*`); keys set, masked and never revealed, in Super Admin → Blog Posts → **Image sources** |
 | **Telegram** | Operator alerts (`watchAiAndBlog`), release offers (`offerProductionRelease`) and each home-page contact request (`submitWebsiteLead`: stored in `landing_leads` first, shown in Super Admin → Website Leads, then sent; with no chat it is stored as "Not sent") in the chat connected in Super Admin → System Health. Marketing-site bot **retired** (`LD-R3`; rollback caveat, token rotation: `docs/FIREBASE_HOSTING_RUNBOOK.md`) | Bot token: Secret Manager `SAFEHAUL_AI_ALERTS_TELEGRAM_BOTTOKEN`; chat, `approverId` (pressed Start; only their release press counts), watcher state: `system_jobs/platformAlerts`. `telegramWebhook` (header = token HMAC; release secrets; 120 s) keeps Starts in `…Inbox` (1-day TTL), runs release presses. Server-only |
 | **Company API** (`companyApi`, read-only) | Another service reads submitted applications with a key made in Settings → API Keys (Company Admin) | Hash in `company_api_keys` (server-only); key shown once |
@@ -1427,7 +1427,7 @@ Meta's `X-Hub-Signature-256`, compared in constant time; SHA-1 alone is refused.
 |---|---|---|
 | `enforceFeatureSchedules` | every 15 min | Auto-disables features whose `featureSchedules` entry has passed; reads only `featureSchedules` |
 | `reconcilePublicProfilesSchedule` | every 60 min | Rewrites public profiles the `onWrite` trigger cannot reach (after a projection change) |
-| `publishScheduledBlogPosts` | hourly at :15, America/Chicago | From 07:00, offers the day to one theme per run, in rotation, until its one article publishes |
+| `publishScheduledBlogPosts` | hourly at :15, America/Chicago | From 07:00, offers the day to one theme per run, in rotation, until its one article publishes or the editor closes the day |
 | `processVerificationReminders` | every 24 h | PEV reminders at 5 / 15 / 20 days, each logged sent or not (a failed one is retried next run); at 30 days marks `no_response`, notifies the sender (bell), files the record of attempts (PDF, DQ file) and notifies the carrier (email, citing 49 CFR 391.23(c) and saying the record reached the DQ file only when it did): the good-faith record. Only live requests, each moved only while still live; never overwrites a Completed row |
 | `autoSendPostApplicationForms` | every 15 min | For applications submitted through the public form 30 min–2 h ago (`submittedAt`, oldest first), sends each required, enabled post-application form by Send to driver's rules: a new request, or flags on for one the thank-you page opened and the driver did not sign; once per form through the transaction's `already-sent`, nothing written on the application. Skips companies with E-Docs off, deactivated or with no required form; no channel → skipped and logged. Stops after 4 min, and each run starts one company further on; ids-only logs |
 | `remindUnsignedSigners` | daily 11:00, America/Chicago | One reminder for each `sent` signing request created 3–7 days ago (oldest first, its link not run out), once (`autoReminder` claimed in a transaction before sending; `outcome` sent/failed). Skips companies with E-Docs off or deactivated, a request messaged in the last day, and one with no channel or link (not marked; looked at again next run). A failed one is not counted or retried. Ids-only logs |
@@ -1445,9 +1445,15 @@ The blog publishes one article a day; the hourly scheduler is idempotent,
 retry-safe, recovers a missed day, never publishes twice (a filled slot closes
 the day). Every run records a row per slot in `blog_runs` naming the refusing
 stage (sourcing, generation, validation, claim check, verification, originality,
-image, publication; one published with the illustration, under image, says why), shown in
+editor, image, publication; one published with the illustration, under image, says why), shown in
 Blog Posts → **Publication runs**; an AI `success` means only a reply in shape. **No article
 is ever published to meet the daily count**; refusing is a recorded outcome.
+An AI editor scores every checked draft from 1 to 10 on six points against a bar:
+the average of the last 10 published scores, 7 to 8.5. Below it the article is
+revised once and checked again in full; still below, the day closes with no
+article (`blog_days`); an editor that cannot answer never lets one through and
+leaves the day open. Its lessons become the author's standing notes (at most
+20); Blog Posts shows each score, the bar, the average and the notes.
 
 ### Firestore triggers
 
@@ -2043,6 +2049,9 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   `surveyHistoricalReconstruction` counts what is left when asked on
   Maintenance, and says when nothing is. See
   [`docs/application-record-reconstruction-runbook.md`](./application-record-reconstruction-runbook.md).
+- **A blog day can pass with no article**: when the editor scores the draft
+  below the bar after one revision (the owner's choice), and Telegram reports it
+  after midnight like any missed day. The editor is an AI's judgement.
 - **A deleted blog article does not free its slot.** Deletion leaves a tombstone
   and `slotIsFilled` checks only that the slot's document exists, so the day
   stays closed (the ledger says so). Reopening it means changing the

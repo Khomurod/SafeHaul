@@ -19,6 +19,8 @@ import { useReauthGuard } from '../hooks/useReauthGuard';
 import { BlogRunLedger } from '../components/blog/BlogRunLedger';
 import { BlogImageSourcesCard } from '../components/blog/BlogImageSourcesCard';
 import { BlogImageBackfillCard } from '../components/blog/BlogImageBackfillCard';
+import { BlogQualitySummary } from '../components/blog/BlogQualitySummary';
+import { describeScoreNote, formatScore } from '../components/blog/blogQualityPresentation';
 
 /**
  * Super Admin → Blog Posts.
@@ -30,7 +32,10 @@ import { BlogImageBackfillCard } from '../components/blog/BlogImageBackfillCard'
  *
  * The publication date is shown because two articles can share a subject and the
  * date is what distinguishes them; a status badge appears only once a post has
- * been removed, so the common case stays a plain list.
+ * been removed, so the common case stays a plain list. Each article's editor's
+ * score sits beside it, with the bar it met; above the list, the bar a new
+ * article must reach, the average it comes from, and the editor's standing
+ * notes (`BlogQualitySummary`).
  *
  * Deletion goes through the same guards as every other privileged action:
  * exact super-admin role, recent authentication, a shared confirmation dialog
@@ -50,6 +55,8 @@ export function BlogPostsView() {
     const { showSuccess, showError, showInfo } = useToast();
 
     const [posts, setPosts] = useState([]);
+    /** The editor's figures; `undefined` until read, and from a server older than the editor. */
+    const [quality, setQuality] = useState(undefined);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
@@ -87,6 +94,7 @@ export function BlogPostsView() {
         try {
             const result = await listBlogPosts();
             setPosts(result.posts || []);
+            setQuality(result.quality);
         } catch (error) {
             setLoadError(describeBlogError(error, 'The article list could not be loaded.'));
         } finally {
@@ -147,9 +155,13 @@ export function BlogPostsView() {
                 const reasons = result.results
                     .map((entry) => (entry.detail ? `${entry.outcome}: ${entry.detail}` : entry.outcome))
                     .join('; ');
-                const idle = result.dueCount === 0
-                    ? 'Nothing is due yet: the day’s article publishes from 07:00 Chicago time.'
-                    : 'Today’s article is already published.';
+                let idle = 'Today’s article is already published.';
+                if (result.dueCount === 0) {
+                    idle = 'Nothing is due yet: the day’s article publishes from 07:00 Chicago time.';
+                } else if (result.daySkipped) {
+                    idle = 'Today has no article: the editor scored it below the quality bar after one revision. '
+                        + 'The next one is due tomorrow from 07:00 Chicago time.';
+                }
                 showInfo(result.attempted === 0 ? idle : `Nothing new was published (${reasons}).`);
             }
             await load();
@@ -184,6 +196,23 @@ export function BlogPostsView() {
             render: (post) => (
                 <span className="text-ds-sm text-ds-content-secondary">{formatStoredDate(post.publicationDate)}</span>
             ),
+        },
+        {
+            key: 'score',
+            header: 'Score',
+            mobileLabel: 'Editor’s score',
+            // `md`: the score, and under it the bar it met and "revised".
+            width: 'md',
+            align: 'end',
+            render: (post) => {
+                const note = describeScoreNote(post);
+                return (
+                    <>
+                        <span className="block font-medium tabular-nums text-ds-content">{formatScore(post.score)}</span>
+                        {note && <span className="block text-ds-xs text-ds-content-secondary">{note}</span>}
+                    </>
+                );
+            },
         },
         {
             key: 'actions',
@@ -237,7 +266,7 @@ export function BlogPostsView() {
                 level={2}
                 headingRef={headingRef}
                 title="Blog Posts"
-                description="Articles published automatically to SafeHaul News & Insights. One article publishes each day, the themes taking turns. Deleting one removes it from the site, the index, the feed and the sitemap immediately."
+                description="Articles published automatically to SafeHaul News & Insights. One article publishes each day, the themes taking turns, once an AI editor has scored it at or above the quality bar; one still below the bar after a revision is not published, and that day has none. Deleting one removes it from the site, the index, the feed and the sitemap immediately."
                 count={loading || loadError ? undefined : posts.length}
                 countLabel={posts.length === 1 ? 'article' : 'articles'}
                 actions={(
@@ -266,6 +295,8 @@ export function BlogPostsView() {
                     </div>
                 </Card>
             )}
+
+            <BlogQualitySummary quality={quality} loading={loading && quality === undefined} />
 
             <DataTable
                 ariaLabel="Published blog posts"

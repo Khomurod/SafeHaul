@@ -8,6 +8,7 @@ import {
     RUN_STAGES,
     describeRunOutcome,
     describeStage,
+    describeTransactions,
     describeVerdict,
     runPublished,
 } from './blogRunPresentation';
@@ -127,6 +128,7 @@ export function BlogRunLedger({ runs, loading, error, truncated, unavailable, re
                         {visible.map((run) => {
                             const outcome = describeRunOutcome(run.outcome);
                             const verdict = describeVerdict(run);
+                            const transactions = describeTransactions(run);
                             return (
                                 <li key={run.id} className="border-t border-ds-border pt-ds-2 first:border-0 first:pt-0">
                                     <div className="flex flex-wrap items-center gap-ds-2 text-ds-sm">
@@ -147,14 +149,10 @@ export function BlogRunLedger({ runs, loading, error, truncated, unavailable, re
                                     {verdict && (
                                         <p className="mt-1 text-ds-xs text-ds-content-secondary">{verdict}</p>
                                     )}
-                                    {(run.generationTransactionId || run.verificationTransactionId) && (
+                                    {transactions && (
                                         // The join key. Without it a refused slot and the provider
                                         // timeline that produced it could not be connected at all.
-                                        <p className="mt-1 text-ds-xs text-ds-content-secondary">
-                                            {run.generationTransactionId && `generation ${run.generationTransactionId}`}
-                                            {run.generationTransactionId && run.verificationTransactionId && ' · '}
-                                            {run.verificationTransactionId && `fact-check ${run.verificationTransactionId}`}
-                                        </p>
+                                        <p className="mt-1 text-ds-xs text-ds-content-secondary">{transactions}</p>
                                     )}
                                     {run.at && (
                                         <p className="mt-1 text-ds-xs text-ds-content-secondary">

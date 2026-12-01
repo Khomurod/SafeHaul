@@ -210,8 +210,8 @@ const JOBS = Object.freeze([
     {
         id: 'blog',
         label: 'Write daily blog articles',
-        description: 'Writing and fact-checking News & Insights articles.',
-        taskTypes: ['article_generation', 'article_fact_check', 'capability_claim_check', 'topic_selection'],
+        description: 'Writing, fact-checking and scoring News & Insights articles.',
+        taskTypes: ['article_generation', 'article_fact_check', 'article_editor_review', 'capability_claim_check', 'topic_selection'],
         needs: 'text',
         capabilities: ['article_writing', 'structured_json', 'long_context', 'text'],
         maxPages: 0,

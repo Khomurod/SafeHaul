@@ -16,7 +16,8 @@
 // More menu and its Test, the log's requests, its filters and a request's
 // details, and both checks' answers are seen at real widths, by axe and from
 // the keyboard, and a change is sent as a person would send it; the request is
-// checked, not the server. So are the blog's image sources and its older
+// checked, not the server. So are the blog's articles with the editor's scores,
+// bar and standing notes (`BLOG_POSTS`), its image sources and its older
 // articles' count (`BLOG_OLD_PICTURES`), up to the confirmation. Everything else
 // row-level (masking, one-at-a-time Show, the 30-second auto-hide,
 // typed-confirmation delete, re-authentication, every editor rule, blog
@@ -27,7 +28,7 @@ const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 const {
   AI_JOB_ORDER_SAVED, AI_KEY_ACCESS_V1, AI_KEY_ACCESS_V2, AI_MODEL_NAMES, AI_MODEL_VERSIONS, AI_PROVIDERS,
-  AI_TELEMETRY, AI_TEST_RESULT, BLOG_IMAGE_SOURCES, BLOG_OLD_PICTURES, serveCallables,
+  AI_TELEMETRY, AI_TEST_RESULT, BLOG_IMAGE_SOURCES, BLOG_OLD_PICTURES, BLOG_POSTS, BLOG_RUNS, serveCallables,
 } = require('./helpers/callables.cjs');
 
 const SUPER_ADMIN_URL = '/super-admin?e2eAuth=super_admin';
@@ -717,8 +718,29 @@ test.describe('Super Admin Blog Posts', () => {
     await openBlog(page);
     // No editor, no approval queue, no publish/unpublish workflow.
     await expect(page.getByRole('textbox')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^Edit/i })).toHaveCount(0);
+    // A whole word: the editor's standing notes open behind a disclosure.
+    await expect(page.getByRole('button', { name: /^Edit\b/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /approve/i })).toHaveCount(0);
+  });
+
+  test('shows each article\'s score, the bar, the average and the standing notes @mobile', async ({ page }) => {
+    await serveCallables(page, { listBlogPosts: BLOG_POSTS, listBlogRuns: BLOG_RUNS });
+    await openBlog(page);
+    const articles = page.getByRole('table', { name: 'Published blog posts' });
+    await expect(articles.getByText('8.2 / 10', { exact: true })).toBeVisible();
+    await expect(articles.getByText('bar 7.5 · revised', { exact: true })).toBeVisible();
+    await expect(page.getByText('Quality bar now', { exact: true })).toBeVisible();
+    await expect(page.getByText('Average of the last 2 scored articles', { exact: true })).toBeVisible();
+    await expect(page.getByText('Up 0.4 with the latest article.', { exact: true })).toBeVisible();
+
+    const notes = page.getByRole('button', { name: /^Editor’s standing notes/ });
+    await expect(notes).toHaveAttribute('aria-expanded', 'false');
+    await notes.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('list', { name: 'Editor’s standing notes' }).getByRole('listitem')).toHaveCount(3);
+    // Still no control that changes anything.
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expectNoHorizontalOverflow(page, 'Blog Posts with the editor\'s figures');
   });
 
   test('offers refresh and the manual publication check', async ({ page }) => {
@@ -810,13 +832,28 @@ test.describe('Super Admin Blog Posts', () => {
       await expect(page.getByRole('button', { name: 'Add Unsplash Access key' })).toBeVisible();
       await expectNoHorizontalOverflow(page, `Blog Posts image sources @ ${label}`);
     });
+
+    test(`shows the articles and the editor's figures without horizontal overflow at ${label}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await serveCallables(page, { listBlogPosts: BLOG_POSTS, listBlogRuns: BLOG_RUNS });
+      await openBlog(page);
+      await expect(page.getByText('Quality bar now', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: /^Editor’s standing notes/ }).click();
+      await expect(page.getByRole('list', { name: 'Editor’s standing notes' })).toBeVisible();
+      await expectNoHorizontalOverflow(page, `Blog Posts editor @ ${label}`);
+    });
   }
 
   test('@a11y the page with its image sources and older articles listed has no serious or critical axe violations', async ({ page }) => {
-    await serveCallables(page, { listMediaProviders: BLOG_IMAGE_SOURCES, replaceArticleImages: BLOG_OLD_PICTURES });
+    await serveCallables(page, {
+      listBlogPosts: BLOG_POSTS, listBlogRuns: BLOG_RUNS, listMediaProviders: BLOG_IMAGE_SOURCES, replaceArticleImages: BLOG_OLD_PICTURES,
+    });
     await openBlog(page);
     await expect(page.getByRole('button', { name: 'Delete Pexels API key' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Replace pictures' })).toBeVisible();
+    // The editor's figures and its standing notes, open, are part of the page axe reads.
+    await page.getByRole('button', { name: /^Editor’s standing notes/ }).click();
+    await expect(page.getByRole('list', { name: 'Editor’s standing notes' })).toBeVisible();
     const results = await new AxeBuilder({ page }).analyze();
     const blocking = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
     expect(blocking.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);

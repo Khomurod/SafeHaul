@@ -192,6 +192,14 @@ describe('the result: Done, Done by backup, Failed', () => {
             .toEqual({ job: 'Choose article photos', step: 'Writing photo searches for an older article' });
         expect(describeWork({ taskType: 'article_cover_choice' }, BY_TASK))
             .toEqual({ job: 'Choose article photos', step: 'Matching an older article to its SafeHaul screen' });
+        // The editor scores in the blog's own job; a score below the bar is an
+        // answer that held an article back, so it takes the warning tone.
+        expect(describeWork({ taskType: 'article_editor_review' }, BY_TASK))
+            .toEqual({ job: 'Write daily blog articles', step: 'Scoring an article as its editor' });
+        expect(describeResult({ outcome: 'success', verdict: 'meets_bar' }, nameOf))
+            .toMatchObject({ label: 'Done', tone: 'success', note: 'Scored the article at or above the quality bar.' });
+        expect(describeResult({ outcome: 'success', verdict: 'below_bar' }, nameOf))
+            .toMatchObject({ label: 'Done', tone: 'warning', note: 'Scored the article below the quality bar.' });
 
         const backupRefused = describeResult({
             outcome: 'success', providerId: 'groq', fallbackCount: 1, verdict: 'unsupported',

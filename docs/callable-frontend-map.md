@@ -195,10 +195,10 @@ no request can name an arbitrary Secret Manager resource.
 
 | Callable | Caller | Purpose |
 | --- | --- | --- |
-| `listBlogPosts` | [`BlogPostsView.jsx`](../src/features/super-admin/views/BlogPostsView.jsx) | Article titles, dates, status and `slug` — the last of which it did not return, so every title linked to `/news/undefined`. |
-| `listBlogRuns` | same | The publication run ledger: one row per slot per run, with the pipeline stage that refused, or `image` with the reason when an article published with the SafeHaul illustration. `blog_runs` is server-only in the rules, so this is the only read path. |
+| `listBlogPosts` | [`BlogPostsView.jsx`](../src/features/super-admin/views/BlogPostsView.jsx) | Article titles, dates, status and `slug` — the last of which it did not return, so every title linked to `/news/undefined`. Added for the editor, and ignored by Production's older screen: each article's `score`, `scoreBar` and `revised` (null and false before the editor), and `quality`: the bar, its floor and cap, the average of the last 10 scored articles and the one before the latest, and the standing notes ([`BlogQualitySummary.jsx`](../src/features/super-admin/components/blog/BlogQualitySummary.jsx)); `null` when they cannot be read. |
+| `listBlogRuns` | same | The publication run ledger: one row per slot per run, with the pipeline stage that refused, or `image` with the reason when an article published with the SafeHaul illustration. `blog_runs` is server-only in the rules, so this is the only read path. Added: `editorTransactionIds` and `firstDraftTransactionIds`, empty on older rows. |
 | `deleteBlogPost` | same | Tombstones an article; it leaves every public surface immediately. |
-| `runBlogPublicationNow` | same | Runs the same idempotent pass the hourly schedule uses. |
+| `runBlogPublicationNow` | same | Runs the same idempotent pass the hourly schedule uses. Added: `daySkipped`, when the editor closed the day. |
 | `listMediaProviders` | [`BlogImageSourcesCard.jsx`](../src/features/super-admin/components/blog/BlogImageSourcesCard.jsx) (Blog Posts → Image sources) | Pexels / Unsplash / Openverse, masked. |
 | `saveMediaCredential` | same | Add or replace one image source's key. |
 | `deleteMediaCredential` | same | Destroy every version; the typed name is checked in the dialog only. |

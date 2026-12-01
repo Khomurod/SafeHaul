@@ -27,6 +27,15 @@
 const mockPosts = new Map();
 
 /**
+ * `blog_settings` (the editor's standing notes) and `blog_days` (a day the
+ * editor closed), kept apart from the posts so a settings document is never
+ * read as an article.
+ */
+const mockSettings = new Map();
+const mockDays = new Map();
+const mockCollections = { blog_settings: mockSettings, blog_days: mockDays };
+
+/**
  * Rows written to the run ledger.
  *
  * Kept separately because the assertions that matter most here are about the
@@ -39,6 +48,7 @@ const mockLedger = [];
 // AI tasks are mocked at the task boundary. Routing has its own suite.
 const mockGenerateArticle = jest.fn();
 const mockVerifyArticleClaims = jest.fn();
+const mockReviewArticle = jest.fn();
 
 function httpsMock() {
     class HttpsError extends Error {
@@ -64,12 +74,16 @@ function firebaseAdminMock() {
         admin: { firestore: { FieldValue: { serverTimestamp, delete: () => '__delete__' } } },
         db: {
             collection: (name) => {
+                // `blog_runs` reads back the rows `add` recorded, as the ledger stores them.
+                const docs = name === 'blog_runs'
+                    ? new Map(mockLedger.map((row, index) => [`run-${index + 1}`, row]))
+                    : mockCollections[name] || mockPosts;
                 const makeQuery = (filters = [], order = null, limit = null) => ({
                     where: (field, op, value) => makeQuery([...filters, { field, op, value }], order, limit),
                     orderBy: (field, direction) => makeQuery(filters, { field, direction }, limit),
                     limit: (count) => makeQuery(filters, order, count),
                     get: async () => {
-                        let rows = [...mockPosts.entries()].map(([id, data]) => ({ id, data }));
+                        let rows = [...docs.entries()].map(([id, data]) => ({ id, data }));
                         for (const filter of filters) {
                             rows = rows.filter(({ data }) => {
                                 const actual = data[filter.field];
@@ -94,22 +108,22 @@ function firebaseAdminMock() {
                     ...makeQuery(),
                     doc: (id) => ({
                         get: async () => ({
-                            exists: mockPosts.has(id),
-                            data: () => mockPosts.get(id),
+                            exists: docs.has(id),
+                            data: () => docs.get(id),
                         }),
                         create: async (data) => {
-                            if (mockPosts.has(id)) {
+                            if (docs.has(id)) {
                                 const error = new Error('ALREADY_EXISTS');
                                 error.code = 6;
                                 throw error;
                             }
-                            mockPosts.set(id, { ...data, publishedAt: serverTimestamp() });
+                            docs.set(id, { ...data, publishedAt: serverTimestamp() });
                         },
                         update: async (patch) => {
-                            mockPosts.set(id, { ...(mockPosts.get(id) || {}), ...patch });
+                            docs.set(id, { ...(docs.get(id) || {}), ...patch });
                         },
                         set: async (patch) => {
-                            mockPosts.set(id, { ...(mockPosts.get(id) || {}), ...patch });
+                            docs.set(id, { ...(docs.get(id) || {}), ...patch });
                         },
                     }),
                     add: async (data) => {
@@ -122,8 +136,10 @@ function firebaseAdminMock() {
             runTransaction: async (handler) => {
                 const writes = [];
                 const result = await handler({
+                    get: (ref) => ref.get(),
                     getAll: (...refs) => Promise.all(refs.map((ref) => ref.get())),
                     create: (ref, data) => { writes.push(() => ref.create(data)); },
+                    set: (ref, data) => { writes.push(() => ref.set(data)); },
                 });
                 for (const write of writes) await write();
                 return result;
@@ -140,6 +156,29 @@ function articleGenerationMock() {
         ...actual,
         generateArticle: (...args) => mockGenerateArticle(...args),
         verifyArticleClaims: (...args) => mockVerifyArticleClaims(...args),
+    };
+}
+
+function articleEditorReviewMock() {
+    return {
+        ...jest.requireActual('../../ai/tasks/articleEditorReview'),
+        reviewArticle: (...args) => mockReviewArticle(...args),
+    };
+}
+
+/**
+ * The editor's answer as `reviewArticle` returns it: every point scored
+ * `points`, the overall worked out as the task does.
+ */
+function editorAnswer(points = 8, over = {}) {
+    const scores = {
+        usefulness: points, specifics: points, clarity: points, novelty: points, headline: points, sources: points,
+    };
+    return {
+        review: { scores, overall: points, remarks: [], lessons: [], ...over },
+        transactionId: 'txn-review-1',
+        providerId: 'anthropic',
+        model: 'editor-model',
     };
 }
 
@@ -220,7 +259,13 @@ function researchFetch(items = [NEWS_ITEM, SECOND_ITEM]) {
 function resetBlogState() {
     jest.clearAllMocks();
     mockPosts.clear();
+    mockSettings.clear();
+    mockDays.clear();
     mockLedger.length = 0;
+    // An editor that passes every draft at 8 out of 10, over the starting bar
+    // of 7, so a suite about another stage publishes as it did before the
+    // editor existed. `blogPipeline.editor.test.js` scores below it.
+    mockReviewArticle.mockResolvedValue(editorAnswer(8));
     mockGenerateArticle.mockResolvedValue({
         article: draftArticle(),
         providerId: 'groq',
@@ -240,15 +285,20 @@ function resetBlogState() {
 
 module.exports = {
     mockPosts,
+    mockSettings,
+    mockDays,
     mockLedger,
     mockGenerateArticle,
     mockVerifyArticleClaims,
+    mockReviewArticle,
     httpsMock,
     schedulerMock,
     firebaseAdminMock,
     rateLimiterMock,
     articleGenerationMock,
+    articleEditorReviewMock,
     mediaCredentialsMock,
+    editorAnswer,
     draftArticle,
     researchFetch,
     resetBlogState,

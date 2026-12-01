@@ -20,6 +20,7 @@ jest.mock('firebase-functions/v2/scheduler', () => require('./blogPipeline.suppo
 jest.mock('../../firebaseAdmin', () => require('./blogPipeline.support').firebaseAdminMock());
 jest.mock('../../shared/rateLimiter', () => require('./blogPipeline.support').rateLimiterMock());
 jest.mock('../../ai/tasks/articleGeneration', () => require('./blogPipeline.support').articleGenerationMock());
+jest.mock('../../ai/tasks/articleEditorReview', () => require('./blogPipeline.support').articleEditorReviewMock());
 jest.mock('../../blog/media/credentials', () => require('./blogPipeline.support').mediaCredentialsMock());
 
 const mockChooseArticlePhoto = jest.fn();

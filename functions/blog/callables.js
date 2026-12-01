@@ -20,6 +20,7 @@ const runLedger = require('./runLedger');
 const mediaCredentials = require('./media/credentials');
 const { PROVIDERS: MEDIA_PROVIDERS, PROVIDERS_BY_ID } = require('./media/imageProviders');
 const { publishDueSlots } = require('./scheduler');
+const { BAR_WINDOW, MAX_LESSONS, qualityFigures } = require('./pipeline/quality');
 
 function safeFailure(error, label) {
     if (error instanceof HttpsError) throw error;
@@ -27,12 +28,36 @@ function safeFailure(error, label) {
     throw new HttpsError('internal', 'The request could not be completed.');
 }
 
+/**
+ * The editor's figures for the screen: the bar the next article must reach,
+ * the average it comes from and how the latest article moved it
+ * (`pipeline/quality.js`, as the pipeline works them out), and the standing
+ * notes, newest first. `null` when they cannot be read: the article list
+ * still loads.
+ */
+async function readQuality() {
+    try {
+        const [scored, lessons] = await Promise.all([
+            store.recentScoredPosts({ count: BAR_WINDOW + 1 }),
+            store.readEditorLessons(),
+        ]);
+        return {
+            ...qualityFigures(scored),
+            lessons: lessons.map((lesson) => lesson.text),
+            maxLessons: MAX_LESSONS,
+        };
+    } catch (error) {
+        console.error(`[blog/listBlogPosts] the editor's figures could not be read: ${error?.message || 'unknown'}`);
+        return null;
+    }
+}
+
 exports.listBlogPosts = onCall({ cors: true }, async (request) => {
     await assertSuperAdmin(request, ACTIONS.LIST, { integration: 'Blog posts' });
     await assertWithinRateLimit(request, 'list', ACTIONS.LIST, { integration: 'Blog posts' });
 
     try {
-        const posts = await store.listForAdmin({ limit: 150 });
+        const [posts, quality] = await Promise.all([store.listForAdmin({ limit: 150 }), readQuality()]);
         return {
             // Title and delete action are the whole screen. A publication date
             // is included because two articles can share a title theme and the
@@ -47,7 +72,14 @@ exports.listBlogPosts = onCall({ cors: true }, async (request) => {
                 slug: post.slug || null,
                 publicationDate: post.publicationDate,
                 status: post.status,
+                // Added for the editor. Production's older screen ignores
+                // them: the editor's score (null for an article from before
+                // it), the bar it was judged against and whether it was revised.
+                score: post.score,
+                scoreBar: post.scoreBar,
+                revised: post.revised,
             })),
+            quality,
             generatedAt: new Date().toISOString(),
         };
     } catch (error) {
@@ -297,6 +329,8 @@ exports.runBlogPublicationNow = onCall({
             dueCount: summary.dueCount,
             attempted: summary.attempted,
             published: summary.published,
+            // Added: nothing was attempted because the editor closed the day.
+            daySkipped: summary.daySkipped === true,
             // Outcomes and slot keys only — no article content.
             results: summary.results.map((entry) => ({
                 slot: entry.slot.key,

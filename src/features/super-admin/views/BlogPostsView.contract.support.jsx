@@ -16,7 +16,10 @@
  *    and deleted through the same guards (`.contract.imageSources`);
  *  - older articles' pictures are counted, replaced round after round behind a
  *    confirmation and a recent sign-in, stoppable, and summarised
- *    (`.contract.olderPictures`).
+ *    (`.contract.olderPictures`);
+ *  - each article's editor's score, the bar and the average above the list, the
+ *    standing notes, and the editor's outcomes in the run ledger
+ *    (`.contract.quality`).
  */
 
 // =====================================================================
@@ -74,6 +77,10 @@ export function feedbackMock() {
     };
 }
 
+/**
+ * As `listBlogPosts` returns them: the editor's score, the bar it met and
+ * whether it was revised, and none for an article from before the editor.
+ */
 const POSTS = [
     {
         id: '2026-08-02_industry-news',
@@ -81,6 +88,9 @@ const POSTS = [
         slug: 'fmcsa-updates-hours-of-service-documentation',
         publicationDate: '2026-08-02',
         status: 'published',
+        score: 8.2,
+        scoreBar: 7.4,
+        revised: true,
     },
     {
         id: '2026-08-02_recruitment',
@@ -88,6 +98,9 @@ const POSTS = [
         slug: 'cutting-driver-turnover-first-ninety-days',
         publicationDate: '2026-08-02',
         status: 'published',
+        score: 7.5,
+        scoreBar: 7.2,
+        revised: false,
     },
     {
         id: '2026-08-01_safehaul-education',
@@ -95,8 +108,24 @@ const POSTS = [
         slug: 'electronic-signatures-driver-qualification',
         publicationDate: '2026-08-01',
         status: 'deleted',
+        score: null,
+        scoreBar: null,
+        revised: false,
     },
 ];
+
+/** `listBlogPosts`' `quality`: the bar, the average it comes from and how it moved, and the standing notes. */
+const QUALITY = Object.freeze({
+    bar: 7.6,
+    floor: 7,
+    cap: 8.5,
+    window: 10,
+    average: 7.6,
+    count: 10,
+    previousAverage: 7.4,
+    lessons: ['Don’t open with a definition.', 'Cite the rule number.'],
+    maxLessons: 20,
+});
 
 /**
  * Ledger rows, covering the three cases the screen exists to separate: an
@@ -198,7 +227,7 @@ const OLD_PICTURES_CHECK = Object.freeze({
 
 function stubCallables(overrides = {}) {
     callables.listBlogPosts = vi.fn().mockResolvedValue({
-        data: { posts: POSTS, generatedAt: '2026-08-02T18:00:00Z' },
+        data: { posts: POSTS, quality: QUALITY, generatedAt: '2026-08-02T18:00:00Z' },
     });
     callables.deleteBlogPost = vi.fn().mockResolvedValue({ data: { deleted: true } });
     callables.runBlogPublicationNow = vi.fn().mockResolvedValue({
@@ -230,6 +259,7 @@ export function resetHarness() {
 
 export {
     POSTS,
+    QUALITY,
     RUNS,
     IMAGE_SOURCES,
     IMAGE_SOURCES_WITH_KEY,

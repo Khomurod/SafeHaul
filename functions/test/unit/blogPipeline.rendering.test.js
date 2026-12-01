@@ -17,6 +17,7 @@ jest.mock('firebase-functions/v2/scheduler', () => require('./blogPipeline.suppo
 jest.mock('../../firebaseAdmin', () => require('./blogPipeline.support').firebaseAdminMock());
 jest.mock('../../shared/rateLimiter', () => require('./blogPipeline.support').rateLimiterMock());
 jest.mock('../../ai/tasks/articleGeneration', () => require('./blogPipeline.support').articleGenerationMock());
+jest.mock('../../ai/tasks/articleEditorReview', () => require('./blogPipeline.support').articleEditorReviewMock());
 jest.mock('../../blog/media/credentials', () => require('./blogPipeline.support').mediaCredentialsMock());
 
 const store = require('../../blog/store');
@@ -199,6 +200,36 @@ describe('public rendering', () => {
         expect(res.body).not.toContain('llama-3.3-70b-versatile');
         expect(res.body).not.toContain('providerId');
         expect(res.body).not.toContain('wordCount');
+    });
+
+    it("keeps the editor's scores, bar and remarks off every public page, card and feed", async () => {
+        mockPosts.set('2026-08-02_industry-news', {
+            ...PUBLISHED,
+            editorReview: {
+                scores: { usefulness: 9, specifics: 9, clarity: 9, novelty: 9, headline: 9, sources: 9 },
+                overall: 8.7,
+                bar: 7.6,
+                revised: true,
+                remarks: ['SECRET-REMARK cut the second section.'],
+                firstReview: { overall: 6.1, remarks: ['SECRET-FIRST-REMARK open with the date.'] },
+                transactionIds: ['txn-review-secret'],
+                firstDraftTransactionIds: ['txn-first-draft-secret'],
+            },
+        });
+
+        const surfaces = await Promise.all([
+            call(`/news/${PUBLISHED.slug}`), call('/news'), call('/news/feed.xml'), call('/sitemap.xml'), call('/api/news/latest'),
+        ]);
+        expect(surfaces.map((res) => res.statusCode)).toEqual([200, 200, 200, 200, 200]);
+        for (const res of surfaces) {
+            const body = typeof res.body === 'string' ? res.body : JSON.stringify(res.body);
+            for (const internal of ['SECRET-REMARK', 'SECRET-FIRST-REMARK', 'txn-review-secret', 'txn-first-draft-secret', 'editorReview', '8.7', '7.6']) {
+                expect({ internal, found: body.includes(internal) }).toEqual({ internal, found: false });
+            }
+        }
+        // The store's public shape is where that is decided.
+        const [listed] = await store.listPublished();
+        expect(listed).not.toHaveProperty('editorReview');
     });
 
     it('serves the index with the published article', async () => {
