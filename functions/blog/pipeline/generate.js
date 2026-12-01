@@ -14,8 +14,10 @@
  *   8. verify SafeHaul claims against the approved capability package
  *   9. verify claims against the sources (a separate AI request)
  *  10. check originality against recent articles
- *  11. the editor: score the draft against the bar; below it, one revision,
- *      through steps 7 to 10 again and scored again
+ *  11. the editor: score the draft against the bar and check the house rules
+ *      (headline pattern, key points, the fleet section); below the bar or
+ *      breaking one, one revision, through steps 7 to 10 again, the rules
+ *      again, and scored again
  *  12. choose the image: a SafeHaul article's drawn cover, or a licensed
  *      photo that fits, or the SafeHaul illustration
  *  13. sanitize
@@ -43,7 +45,9 @@ const { PUBLIC_ORIGIN, buildSeo } = require('./seo');
 const { OUTCOME } = require('./outcomes');
 const { checkDraft, noteChecks, noteGeneration } = require('./checks');
 const { loadEditorial, runEditor } = require('./editor');
+const { chooseFormat } = require('./formats');
 const { capabilityTopic, chooseFeature } = require('./featureChoice');
+const { TITLE_PATTERN_WINDOW } = require('./standards');
 
 /*
  * `runSlot` is the pipeline's control-flow spine and is deliberately kept whole:
@@ -117,6 +121,9 @@ async function runSlot(slot, context) {
     // even when this read fails.
     const usedImages = usesKnowledge ? [] : await store.recentImages({ limit: IMAGE_REPEAT_WINDOW });
     const recentTitles = recentPosts.slice(0, 25).map((post) => post.title).filter(Boolean);
+    // The latest headlines, whose pattern the author must not reuse and the
+    // editor stage checks (`./standards.js`).
+    const lastTitles = recentPosts.slice(0, TITLE_PATTERN_WINDOW).map((post) => post.title).filter(Boolean);
     // The editor's bar, standing notes and examples, also read before any paid
     // AI request: no draft is judged without the bar, so none is written.
     let editorial;
@@ -132,6 +139,9 @@ async function runSlot(slot, context) {
     let topic = null;
     // The capability a SafeHaul article explains; null for the other themes.
     let feature = null;
+    // The article's format: the next after its theme's previous article's
+    // that fits the story (`./formats.js`).
+    let format = null;
 
     if (theme.requiresSources) {
         const { items } = await gatherSourceItems({
@@ -223,6 +233,7 @@ async function runSlot(slot, context) {
         // do not support.
         const lead = viable[0];
         topic = { title: lead.title, angle: theme.editorialAngle };
+        ({ format } = chooseFormat({ themeId: theme.id, recentPosts, lead }));
 
         // --- 5. Fact package -------------------------------------------------
         //
@@ -258,6 +269,7 @@ async function runSlot(slot, context) {
         ({ feature } = choice);
         // The capability and an angle on it, never a headline to fill in.
         topic = capabilityTopic(feature, choice.timesCovered);
+        ({ format } = chooseFormat({ themeId: theme.id, recentPosts }));
     }
 
     // --- 6. Generate -----------------------------------------------------------
@@ -266,9 +278,11 @@ async function runSlot(slot, context) {
     const brief = {
         theme,
         topic,
+        format,
         sources,
         knowledge: usesKnowledge ? knowledge : null,
         recentTitles,
+        lastTitles,
         standingNotes: editorial.notes,
         examples: editorial.examples,
     };
@@ -348,8 +362,12 @@ async function runSlot(slot, context) {
         title: validated.title,
         slug: validated.slug,
         excerpt: validated.excerpt,
+        // The three short sentences the page shows as "Key points".
+        keyPoints: validated.keyPoints,
         contentBlocks: validated.blocks,
         theme: theme.id,
+        // The format it was written in, which the next of its theme differs from.
+        format: format.id,
         // The capability a SafeHaul article explains, which chose its cover.
         ...(feature && { featureId: feature.id }),
         publicationDate: slot.publicationDate,

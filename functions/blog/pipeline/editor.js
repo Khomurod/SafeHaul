@@ -1,13 +1,20 @@
 /**
  * Step 11, the editor: a second AI request after the author scores the
  * checked draft (`ai/tasks/articleEditorReview.js`) against the bar
- * (`./quality.js`) before it may publish.
+ * (`./quality.js`) before it may publish, and the house rules it checks
+ * without an AI (`./standards.js`): a headline that does not repeat a recent
+ * one's pattern, three key points, and "What this means for your fleet".
  *
- *  - At or above the bar, the draft goes on to its image.
- *  - Below it, one revision: the author is asked again with the editor's
- *    remarks, the revision passes every check again (`./checks.js`), whole,
- *    and the editor scores it again. Never a second revision.
- *  - Still below: `skipped_quality`, and the run says the day closes
+ *  - At or above the bar, breaking no house rule, the draft goes on to its
+ *    image.
+ *  - Below it, or breaking a house rule, one revision: the author is asked
+ *    again with the broken rules and the editor's remarks, the revision passes
+ *    every check again (`./checks.js`), whole, then the house rules, and the
+ *    editor scores it again. Never a second revision.
+ *  - A revision that still breaks a house rule is refused under the rule's
+ *    outcome (`skipped_not_original` for the headline, `skipped_validation`
+ *    for the structure), the day left open.
+ *  - Still below the bar: `skipped_quality`, and the run says the day closes
  *    (`closesDay`): the scheduler records that, so no other theme is offered
  *    the day (`../scheduler.js`), and the bar of the next one comes down a
  *    step (`./quality.js`).
@@ -36,6 +43,7 @@ const { REVIEW_DEADLINE_MS, reviewArticle } = require('../../ai/tasks/articleEdi
 const { OUTCOME } = require('./outcomes');
 const { checkDraft, noteChecks, noteGeneration } = require('./checks');
 const { examplesFrom, loweredBar, qualityBar } = require('./quality');
+const { houseRuleProblems } = require('./standards');
 
 /** When the editor's work must be done by, from the start of the run. */
 const REVISION_ENDS_BY_MS = 420000;
@@ -98,6 +106,8 @@ async function keepLessons(store, lessons) {
 const score = (value) => Number(value).toFixed(1);
 /** A bar to one decimal, or two once a step down has made it 8.05. */
 const barText = (value) => (Math.round(Number(value) * 100) % 10 === 0 ? Number(value).toFixed(1) : Number(value).toFixed(2));
+/** The broken house rules, for the ledger. */
+const brokenRules = (problems) => problems.map((problem) => problem.detail).join('; ');
 
 /** Why a request failed, as provider ids and categories: never a prompt or an answer. */
 const why = (error, fallback) => error?.detail || error?.category || fallback;
@@ -135,8 +145,14 @@ async function runEditor({
         let answer;
         try {
             answer = await reviewArticle({
-                article: { title: draft.validated.title, excerpt: draft.validated.excerpt, blocks: draft.validated.blocks },
+                article: {
+                    title: draft.validated.title,
+                    excerpt: draft.validated.excerpt,
+                    keyPoints: draft.validated.keyPoints,
+                    blocks: draft.validated.blocks,
+                },
                 theme: brief.theme,
+                format: brief.format,
                 sources: brief.sources,
                 recentTitles: brief.recentTitles,
                 writtenFromKnowledge: checks.usesKnowledge,
@@ -152,7 +168,7 @@ async function runEditor({
         await keepLessons(store, answer.review.lessons);
         return answer.review;
     };
-    const record = (final, first = null) => ({
+    const record = (final, first = null, firstProblems = []) => ({
         scores: final.scores,
         overall: final.overall,
         bar,
@@ -162,11 +178,17 @@ async function runEditor({
         revised: Boolean(first),
         remarks: final.remarks,
         ...(first && {
-            firstReview: { scores: first.scores, overall: first.overall, remarks: first.remarks },
+            firstReview: {
+                scores: first.scores,
+                overall: first.overall,
+                remarks: first.remarks,
+                ...(firstProblems.length > 0 && { houseRules: firstProblems.map((problem) => problem.detail) }),
+            },
             firstDraftTransactionIds: trail.transactions.firstDraft,
         }),
         transactionIds: trail.transactions.editor.filter(Boolean),
     });
+    const rulesFor = (draft) => houseRuleProblems(draft.validated, { recentTitles: brief.lastTitles });
 
     const firstDeadline = budget('review');
     if (firstDeadline === null) return refuse(OUTCOME.SKIPPED_UNREVIEWED, 'No time was left to review the article.');
@@ -176,14 +198,17 @@ async function runEditor({
     } catch (error) {
         return refuse(OUTCOME.SKIPPED_UNREVIEWED, `The editor could not review the article (${why(error, 'no answer')}).`);
     }
-    if (first.overall >= bar) return { ok: true, checked, generated, record: record(first) };
+    const problems = rulesFor(checked);
+    if (first.overall >= bar && problems.length === 0) return { ok: true, checked, generated, record: record(first) };
 
-    // Below the bar: one revision, when there is time for all of it.
-    const below = `The editor scored it ${score(first.overall)}, below the bar of ${barText(bar)}`;
+    // Below the bar, or a house rule broken: one revision, when there is time
+    // for all of it.
+    const noTime = 'and no time was left for a revision; a later run tries again.';
     const writing = budget('generation', ['verification', 'review']);
-    if (writing === null) {
-        return refuse(OUTCOME.SKIPPED_QUALITY, `${below}, and no time was left for a revision; a later run tries again.`);
+    if (writing === null && first.overall < bar) {
+        return refuse(OUTCOME.SKIPPED_QUALITY, `The editor scored it ${score(first.overall)}, below the bar of ${barText(bar)}, ${noTime}`);
     }
+    if (writing === null) return refuse(problems[0].outcome, `${brokenRules(problems)}, ${noTime}`);
     // From here the trail is the revision's: the first draft's writing and
     // fact-check move aside, and nothing of them stands in for the revision.
     trail.transactions.firstDraft = [trail.transactions.generation, trail.transactions.verification].filter(Boolean);
@@ -197,7 +222,8 @@ async function runEditor({
                 title: checked.validated.title,
                 excerpt: checked.validated.excerpt,
                 text: checked.plainText,
-                remarks: first.remarks,
+                // The broken house rules first: they decide whether it can publish at all.
+                remarks: [...problems.map((problem) => problem.remark), ...first.remarks],
             },
             deadlineMs: writing,
         }, aiDeps);
@@ -213,6 +239,10 @@ async function runEditor({
     const rechecked = await checkDraft(revised.article, checks, { verificationDeadlineMs: checking });
     noteChecks(trail, rechecked);
     if (!rechecked.ok) return refuse(rechecked.outcome, `revision: ${rechecked.detail}`);
+    // A house rule the revision still breaks: refused before another paid
+    // review, and the day left open, since the editor's score did not decide it.
+    const stillBroken = rulesFor(rechecked);
+    if (stillBroken.length > 0) return refuse(stillBroken[0].outcome, `revision: ${brokenRules(stillBroken)}`);
 
     const reviewing = budget('review');
     if (reviewing === null) return refuse(OUTCOME.SKIPPED_UNREVIEWED, 'No time was left to review the revision.');
@@ -222,7 +252,9 @@ async function runEditor({
     } catch (error) {
         return refuse(OUTCOME.SKIPPED_UNREVIEWED, `The editor could not review the revision (${why(error, 'no answer')}).`);
     }
-    if (second.overall >= bar) return { ok: true, checked: rechecked, generated: revised, record: record(second, first) };
+    if (second.overall >= bar) {
+        return { ok: true, checked: rechecked, generated: revised, record: record(second, first, problems) };
+    }
 
     return refuse(
         OUTCOME.SKIPPED_QUALITY,

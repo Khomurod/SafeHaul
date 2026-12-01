@@ -49,6 +49,9 @@ async function checkDraft(article, {
     if (!validated.ok) return refuse(OUTCOME.SKIPPED_VALIDATION, validated.problems.join('; '));
 
     const plainText = sanitize.blocksToPlainText(validated.blocks);
+    // The key points are published above the body, so both checks read them
+    // too, one line each.
+    const keyPoints = validated.keyPoints.length ? `${validated.keyPoints.join('\n')}\n` : '';
 
     // --- 8. SafeHaul claim check (deterministic, runs for every theme) --------
     // Deliberately before the AI verification step: it is free, it cannot be
@@ -57,7 +60,7 @@ async function checkDraft(article, {
     // checked: "run an MVR check on every applicant" is advice to a carrier, not
     // a claim that SafeHaul runs one. The title is its own sentence.
     const claimCheck = knowledgePackage.checkClaims(
-        `${validated.title}.\n${plainText}`,
+        `${validated.title}.\n${keyPoints}${plainText}`,
         { scope: usesKnowledge ? 'all' : 'mentions' },
     );
     if (!claimCheck.ok) {
@@ -69,7 +72,7 @@ async function checkDraft(article, {
     if (sources.length > 0 || usesKnowledge) {
         try {
             const checked = await verifyArticleClaims({
-                articleText: `${validated.title}\n\n${plainText}`,
+                articleText: `${validated.title}\n\n${keyPoints ? `Key points:\n${keyPoints}\n` : ''}${plainText}`,
                 sources,
                 knowledge: usesKnowledge ? knowledge : null,
                 deadlineMs: verificationDeadlineMs,

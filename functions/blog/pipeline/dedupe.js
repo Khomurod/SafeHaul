@@ -186,6 +186,7 @@ function themesAreDistinct(posts) {
 }
 
 module.exports = {
+    STOP_WORDS,
     SIMILARITY_THRESHOLD,
     MIN_SHARED_TOKENS,
     normalizeTitle,

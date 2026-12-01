@@ -231,6 +231,9 @@ async function recentForDeduplication({ days = DUPLICATE_WINDOW_DAYS, now = Date
             sourceUrls: (data.sources || []).map((source) => source.url).filter(Boolean),
             topicTokens: data.topicTokens || [],
             publicationDate: data.publicationDate,
+            // The article's format, so the next of its theme takes another
+            // (`pipeline/formats.js`); none on an article from before formats.
+            format: typeof data.format === 'string' ? data.format : null,
         };
     });
 }

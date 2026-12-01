@@ -136,6 +136,34 @@ function blocksToPlainText(blocks) {
     )).join('\n');
 }
 
+/**
+ * A summary (an excerpt, a meta description) of at most `maxChars`, cut only
+ * where a reader would not see a cut: after the last whole sentence that fits,
+ * when that leaves at least `minChars`; else after the last whole word, with
+ * an ellipsis. Never inside a word, as a plain `slice` did ("compliance ch").
+ * Only a single word longer than the whole limit is cut, as nothing else can
+ * be.
+ *
+ * @param {unknown} value
+ * @param {number} maxChars
+ * @param {{ minChars?: number }} [options] the shortest a sentence cut may leave
+ * @returns {string}
+ */
+function clipToSentence(value, maxChars, { minChars = 0 } = {}) {
+    const text = cleanText(value);
+    if (text.length <= maxChars) return text;
+    let end = -1;
+    for (const match of text.slice(0, maxChars + 1).matchAll(/[.!?]["'’”)\]]*(?=\s|$)/g)) {
+        const at = match.index + match[0].length;
+        if (at <= maxChars) end = at;
+    }
+    if (end > 0 && end >= minChars) return text.slice(0, end);
+    const room = text.slice(0, maxChars);
+    const space = room.lastIndexOf(' ');
+    const words = (space > 0 ? room.slice(0, space) : room.slice(0, maxChars - 1)).replace(/[\s,;:–—-]+$/, '');
+    return `${words}…`;
+}
+
 /** The first sentence of a text, bounded: an article's opening line. */
 function firstSentence(value) {
     const [sentence] = cleanText(value, 1000).split(/(?<=[.!?])\s+/);
@@ -183,6 +211,7 @@ module.exports = {
     SLUG_PATTERN,
     escapeHtml,
     cleanText,
+    clipToSentence,
     safeUrl,
     sanitizeBlocks,
     renderBlocksToHtml,

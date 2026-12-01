@@ -16,6 +16,7 @@ const { TASK_TYPES, PRIVACY } = require('../../ai/tasks/contract');
 const { CAPABILITIES } = require('../../ai/registry/capabilities');
 const { validateAgainstSchema } = require('../../ai/validation/schema');
 const { getTheme } = require('../../blog/pipeline/themes');
+const { getFormat } = require('../../blog/pipeline/formats');
 
 const ARTICLE = {
     title: 'FMCSA Moves the Medical Card Upload Deadline to June 2027',
@@ -104,6 +105,24 @@ describe('what the editor is asked', () => {
         expect(prompt).toContain('[2] Carriers react (Transport Topics)');
         expect(prompt).toContain('- Hours of service, explained');
         expect(prompt).not.toMatch(/\bbar\b/i);
+    });
+
+    it('gives it the key points the page shows and the format the author was asked for', () => {
+        const prompt = buildPrompt({
+            article: { ...ARTICLE, keyPoints: ['The deadline moved to June 2027.', 'Interstate carriers are affected.', 'Check your filing dates.'] },
+            theme: getTheme('industry-news'),
+            format: getFormat('checklist'),
+            sources: SOURCES,
+        });
+
+        expect(prompt).toContain('FORMAT ASKED FOR: Checklist. Judge its clarity as that format.');
+        expect(prompt).toContain(`Summary: ${ARTICLE.excerpt}\nKey points:\n- The deadline moved to June 2027.\n`
+            + '- Interstate carriers are affected.\n- Check your filing dates.\n## What changed');
+    });
+
+    it('says nothing of key points or a format for a draft without them', () => {
+        const prompt = buildPrompt({ article: ARTICLE, theme: getTheme('industry-news'), sources: SOURCES });
+        expect(prompt).not.toMatch(/Key points:|FORMAT ASKED FOR/);
     });
 
     it('asks for up to five concrete remarks and up to three short standing rules', () => {

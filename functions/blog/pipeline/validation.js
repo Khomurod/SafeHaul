@@ -46,6 +46,30 @@ const sanitize = require('./sanitize');
  */
 const MIN_WORD_COUNT = 150;
 
+/** The longest excerpt and meta description kept, each cut at a sentence (`clipToSentence`). */
+const MAX_EXCERPT_CHARS = 320;
+const MAX_META_DESCRIPTION_CHARS = 165;
+const MIN_SUMMARY_CHARS = 60;
+
+/**
+ * A draft's key points, cleaned: strings only, single spaces, no bullet or
+ * number in front, a full stop at the end where a sentence has none, and each
+ * once. Their number and length are the editor stage's to judge
+ * (`./standards.js`), so a draft with two or four goes through the revision
+ * rather than being refused here.
+ */
+function cleanKeyPoints(value) {
+    const points = [];
+    for (const raw of Array.isArray(value) ? value : []) {
+        if (typeof raw !== 'string') continue;
+        let point = sanitize.cleanText(raw, 1000).replace(/^(?:[-*•–—]+|\(?\d{1,2}[.)])\s*/, '').trim();
+        if (!point) continue;
+        if (!/[.!?]["'’”)]*$/.test(point)) point = `${point}.`;
+        if (!points.some((known) => known.toLowerCase() === point.toLowerCase())) points.push(point);
+    }
+    return points;
+}
+
 /**
  * Structural validation of a generated draft. Runs before the AI verification
  * step because it is deterministic and free.
@@ -63,11 +87,13 @@ function validateDraft(article) {
     if (blocks.length < 4) problems.push('too few content blocks survived sanitization');
     if (words < MIN_WORD_COUNT) problems.push(`article too short (${words} words)`);
 
-    const metaDescription = sanitize.cleanText(article?.metaDescription, 165);
-    if (metaDescription.length < 60) problems.push('meta description too short');
+    // Whole sentences, cut at a sentence or a word when too long: a plain
+    // slice cut them mid-word on every card ("compliance ch", "the tool's li").
+    const metaDescription = sanitize.clipToSentence(article?.metaDescription, MAX_META_DESCRIPTION_CHARS, { minChars: MIN_SUMMARY_CHARS });
+    if (metaDescription.length < MIN_SUMMARY_CHARS) problems.push('meta description too short');
 
-    const excerpt = sanitize.cleanText(article?.excerpt, 320);
-    if (excerpt.length < 60) problems.push('excerpt too short');
+    const excerpt = sanitize.clipToSentence(article?.excerpt, MAX_EXCERPT_CHARS, { minChars: MIN_SUMMARY_CHARS });
+    if (excerpt.length < MIN_SUMMARY_CHARS) problems.push('excerpt too short');
 
     // A heading identical to the title reads as a duplicated document title.
     const duplicateHeading = blocks.some(
@@ -75,10 +101,16 @@ function validateDraft(article) {
     );
     if (duplicateHeading) problems.push('a heading repeats the title');
 
-    return { ok: problems.length === 0, problems, title, slug, blocks, words, metaDescription, excerpt };
+    return {
+        ok: problems.length === 0, problems, title, slug, blocks, words, metaDescription, excerpt,
+        keyPoints: cleanKeyPoints(article?.keyPoints),
+    };
 }
 
 module.exports = {
     MIN_WORD_COUNT,
+    MAX_EXCERPT_CHARS,
+    MAX_META_DESCRIPTION_CHARS,
+    cleanKeyPoints,
     validateDraft,
 };
