@@ -125,7 +125,7 @@ describe('the notice', () => {
         stubCallables({ listAiProviders: listing(PROVIDERS, { blog: ['cerebras'] }) });
         await renderView();
 
-        expect(screen.getByText('1 job has no working service: Write daily blog articles.')).toBeTruthy();
+        expect(screen.getByText('1 job has no working service: Write blog articles.')).toBeTruthy();
         expect(screen.getByText(/^Add a key or change its order\./)).toBeTruthy();
         expect(screen.queryByText(/jobs are working/)).toBeNull();
     });
@@ -155,7 +155,7 @@ describe('the default order', () => {
         await renderView();
 
         expect(screen.getByText(
-            'Used now by 4 of 5 jobs: Import PSP and MVR reports, Read company documents, Place fields in E-Docs, Write daily blog articles.',
+            'Used now by 4 of 5 jobs: Import PSP and MVR reports, Read company documents, Place fields in E-Docs, Write blog articles.',
         )).toBeTruthy();
     });
 });
@@ -170,7 +170,7 @@ describe('the jobs', () => {
                 'Import PSP and MVR reports',
                 'Read company documents',
                 'Place fields in E-Docs',
-                'Write daily blog articles',
+                'Write blog articles',
             ]);
 
         const licence = within(jobCard("Read a driver's licence photo"));
@@ -184,9 +184,9 @@ describe('the jobs', () => {
         expect(chainNames(licence.getByRole('list', { name: "Order for Read a driver's licence photo" })))
             .toEqual(['Groq', 'Google Gemini', 'Mistral', 'OpenRouterResting', 'Hugging Face']);
 
-        const blog = within(jobCard('Write daily blog articles'));
+        const blog = within(jobCard('Write blog articles'));
         expect(blog.getByText('Needs: Text')).toBeTruthy();
-        expect(chainNames(blog.getByRole('list', { name: 'Order for Write daily blog articles' })))
+        expect(chainNames(blog.getByRole('list', { name: 'Order for Write blog articles' })))
             .toEqual(['Groq', 'Google Gemini', 'Mistral', 'SambaNovaOff', 'OpenRouterResting', 'Hugging Face']);
     });
 

@@ -58,7 +58,7 @@ const PHOTO_JOB = {
 };
 const TEXT_JOB = {
     id: 'blog',
-    label: 'Write daily blog articles',
+    label: 'Write blog articles',
     needs: 'text',
     capabilities: ['article_writing', 'structured_json', 'long_context', 'text'],
     maxPages: 0,
@@ -263,7 +263,7 @@ describe('the notice over the jobs', () => {
         expect(jobs.map((job) => job.status.kind)).toEqual(['stopped', 'waiting']);
         expect(notice.tone).toBe('danger');
         expect(notice.title).toBe(
-            "2 jobs have no working service: Read a driver's licence photo, Write daily blog articles.",
+            "2 jobs have no working service: Read a driver's licence photo, Write blog articles.",
         );
         expect(notice.lines[0]).toBe('Add a key or change their order.');
         expect(notice.lines[1]).toMatch(/^Google Gemini is resting until 4:52\s?PM\.$/);
@@ -273,7 +273,7 @@ describe('the notice over the jobs', () => {
         const routing = { ...ROUTING, jobs: [{ ...TEXT_JOB, ownOrder: ['gemini'], effectiveOrder: ['gemini'] }] };
         const { notice } = buildJobsView(PROVIDERS, routing, NOW);
         expect(notice.tone).toBe('warning');
-        expect(notice.title).toBe('1 job has no working service: Write daily blog articles.');
+        expect(notice.title).toBe('1 job has no working service: Write blog articles.');
         expect(notice.lines[0]).toBe('Add a key or change its order.');
     });
 

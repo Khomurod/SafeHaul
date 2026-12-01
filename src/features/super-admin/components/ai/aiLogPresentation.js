@@ -59,7 +59,7 @@ export function indexJobsByTask(jobs = []) {
 
 /**
  * What a request was: its job, and the step of the job when the job has more
- * than one ("Write daily blog articles", "Fact-checking an article"). A
+ * than one ("Write blog articles", "Fact-checking an article"). A
  * connection test says who started it. Without the job list (it did not load),
  * the task's own words stand in for the job.
  *

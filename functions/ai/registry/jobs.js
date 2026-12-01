@@ -104,7 +104,7 @@ const JOBS = Object.freeze([
         [TASK_TYPES.EDOC_FIELD_PLACEMENT]),
     // The editor reads the whole article as text, as the fact-check does, so
     // it asks for nothing the job's services did not already offer.
-    defineJob('blog', 'Write daily blog articles',
+    defineJob('blog', 'Write blog articles',
         'Writing, fact-checking and scoring News & Insights articles.',
         [
             TASK_TYPES.ARTICLE_GENERATION,
