@@ -30,19 +30,20 @@ function safeFailure(error, label) {
 
 /**
  * The editor's figures for the screen: the bar the next article must reach,
- * the average it comes from and how the latest article moved it
- * (`pipeline/quality.js`, as the pipeline works them out), and the standing
- * notes, newest first. `null` when they cannot be read: the article list
- * still loads.
+ * how far the days without an article brought it down, the average it comes
+ * from and how the latest article moved it (`pipeline/quality.js`, as the
+ * pipeline works them out), and the standing notes, newest first. `null` when
+ * they cannot be read: the article list still loads.
  */
 async function readQuality() {
     try {
-        const [scored, lessons] = await Promise.all([
+        const [scored, closedDays, lessons] = await Promise.all([
             store.recentScoredPosts({ count: BAR_WINDOW + 1 }),
+            store.closedDaysSinceLastArticle(),
             store.readEditorLessons(),
         ]);
         return {
-            ...qualityFigures(scored),
+            ...qualityFigures(scored, { closedDays }),
             lessons: lessons.map((lesson) => lesson.text),
             maxLessons: MAX_LESSONS,
         };

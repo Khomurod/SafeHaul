@@ -475,6 +475,90 @@ describe('the bar', () => {
     });
 });
 
+describe('the bar while no article publishes', () => {
+    const TEN = Array(10).fill(8.3);
+
+    it('comes down 0.25 for each day the editor closed since the newest article, and the article keeps both bars', async () => {
+        seedScored(TEN);
+        await store.closeDay('2026-07-27', { slotKey: '2026-07-27_industry-news' });
+        await store.closeDay('2026-07-29', { slotKey: '2026-07-29_recruitment' });
+        reviewsInTurn(editorAnswer(7.9));
+
+        expect((await run()).published).toBe(1);
+
+        expect(mockReviewArticle.mock.calls[0][0].bar).toBe(7.8);
+        expect(mockGenerateArticle).toHaveBeenCalledTimes(1);
+        expect(mockPosts.get(SLOT).editorReview).toMatchObject({
+            overall: 7.9, bar: 7.8, barDecay: { base: 8.3, closedDays: 2, reduction: 0.5 }, revised: false,
+        });
+    });
+
+    it('goes back to the average as soon as an article publishes', async () => {
+        seedScored(TEN);
+        await store.closeDay('2026-07-27', { slotKey: '2026-07-27_industry-news' });
+        reviewsInTurn(editorAnswer(8.1), editorAnswer(8.4));
+
+        await run();
+        expect(mockReviewArticle.mock.calls[0][0].bar).toBe(8.05);
+
+        // Wednesday at 08:30, for the SafeHaul theme: the newest article is
+        // Monday's, so no closed day counts.
+        await publishDueSlots({ now: Date.parse('2026-08-05T13:30:00Z'), fetchImpl: researchFetch(), mediaCredentials: new Map() });
+        // The average of the latest ten, Monday's 8.1 among them.
+        expect(mockReviewArticle.mock.calls[1][0].bar).toBe(8.3);
+        expect(mockPosts.get('2026-08-05_safehaul-education').editorReview).not.toHaveProperty('barDecay');
+    });
+
+    it('names the lowered bar to two decimals when the day closes below it', async () => {
+        seedScored(TEN);
+        await store.closeDay('2026-07-31', { slotKey: '2026-07-31_safehaul-education' });
+        reviewsInTurn(editorAnswer(7), editorAnswer(7.5));
+
+        await run();
+
+        expect(rowOf('skipped_quality').detail)
+            .toBe('The editor scored the revision 7.5 (the first draft 7.0), below the bar of 8.05, so the day has no article.');
+        expect(mockDays.get('2026-08-03')).toMatchObject({ closed: true, reason: 'quality' });
+    });
+
+    it('never comes below 7, and counts only the editor\'s closures after the newest published article', async () => {
+        seedScored(Array(10).fill(7.2));
+        // A deleted article is not the newest published one.
+        mockPosts.set('2026-07-28_industry-news', {
+            title: 'Removed', theme: 'industry-news', status: 'deleted', publicationDate: '2026-07-28', editorReview: { overall: 9 },
+        });
+        await store.closeDay('2026-07-05', { slotKey: 'before-the-newest' });
+        await store.closeDay('2026-07-27', { slotKey: 'one' });
+        await store.closeDay('2026-07-29', { slotKey: 'two' });
+        await store.closeDay('2026-07-31', { slotKey: 'three' });
+        mockDays.set('2026-07-30', { publicationDate: '2026-07-30', closed: true, reason: 'something-else' });
+
+        expect(await store.closedDaysSinceLastArticle()).toBe(3);
+        reviewsInTurn(editorAnswer(7));
+        await run();
+
+        expect(mockReviewArticle.mock.calls[0][0].bar).toBe(7);
+        expect(mockPosts.get(SLOT).editorReview).toMatchObject({
+            bar: 7, barDecay: { base: 7.2, closedDays: 3, reduction: 0.2 },
+        });
+    });
+
+    it('is the average\'s own when the closed days cannot be read, and the run goes on', async () => {
+        seedScored(TEN);
+        const read = jest.spyOn(store, 'closedDaysSinceLastArticle').mockRejectedValue(new Error('firestore down'));
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        reviewsInTurn(editorAnswer(8.3));
+        try {
+            expect((await run()).published).toBe(1);
+        } finally {
+            read.mockRestore();
+            warn.mockRestore();
+        }
+        expect(mockReviewArticle.mock.calls[0][0].bar).toBe(8.3);
+        expect(mockPosts.get(SLOT).editorReview).not.toHaveProperty('barDecay');
+    });
+});
+
 describe('the standing notes and the examples', () => {
     it('merges each review\'s lessons into the standing notes, newest first', async () => {
         mockSettings.set('editorLessons', {

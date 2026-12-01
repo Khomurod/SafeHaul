@@ -364,6 +364,40 @@ async function dayIsClosed(publicationDate) {
     return snapshot.exists && (snapshot.data() || {}).closed === true;
 }
 
+/** More days closed in a row than this bring the bar no lower (`pipeline/quality.js`). */
+const CLOSED_DAYS_READ = 60;
+
+/**
+ * How many days the editor closed for quality since the newest published
+ * article, by publication date: what brings the bar down
+ * (`pipeline/quality.js` `loweredBar`). Every closed day after it counts,
+ * whatever the days between held. A deleted article is not the newest
+ * published one, as it does not count towards the average either; with none
+ * published, every closed day counts. Both reads need no composite index.
+ *
+ * @returns {Promise<number>}
+ */
+async function closedDaysSinceLastArticle() {
+    const newest = await collection()
+        .where('status', '==', STATUS.PUBLISHED)
+        .orderBy('publicationDate', 'desc')
+        .select('publicationDate')
+        .limit(1)
+        .get();
+    const since = newest.empty ? '' : String((newest.docs[0].data() || {}).publicationDate || '');
+
+    const closed = await db.collection(DAYS_COLLECTION)
+        .where('publicationDate', '>', since)
+        .orderBy('publicationDate', 'desc')
+        .limit(CLOSED_DAYS_READ)
+        .get();
+
+    return closed.docs.filter((doc) => {
+        const data = doc.data() || {};
+        return data.closed === true && data.reason === 'quality';
+    }).length;
+}
+
 /** Slugs of published posts, for the sitemap and feed. */
 async function listPublishedSlugs({ limit = 500 } = {}) {
     const snapshot = await collection()
@@ -405,6 +439,7 @@ module.exports = {
     mergeEditorLessons,
     closeDay,
     dayIsClosed,
+    closedDaysSinceLastArticle,
     listPublishedSlugs,
     toPublicPost,
 };

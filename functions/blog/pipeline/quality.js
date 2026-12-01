@@ -16,12 +16,23 @@
  * good. Only published articles count, so a bar above what the editor gives
  * most drafts would refuse every draft, no new score would ever bring it
  * down, and the blog would stop.
+ *
+ * ## The bar comes down while no article publishes
+ *
+ * The average can only ratchet up, so a bar the editor's drafts keep missing
+ * would hold forever. The bar a draft is judged against is therefore the bar
+ * above less `BAR_STEP` for each day the editor closed for quality since the
+ * newest published article (`store.closedDaysSinceLastArticle`), never below
+ * 7. The first article that publishes ends the run of closed days, and the
+ * bar is the average again.
  */
 
 const { cleanText, firstSentence } = require('./sanitize');
 
 const BAR_FLOOR = 7;
 const BAR_CAP = 8.5;
+/** How far the bar comes down for each day the editor closed since the newest article. */
+const BAR_STEP = 0.25;
 /** How many of the latest scored articles set the bar. */
 const BAR_WINDOW = 10;
 /** Standing notes kept at most; past it the oldest drop. */
@@ -58,17 +69,45 @@ function qualityBar(scored) {
 }
 
 /**
- * What the screen says about the bar: the bar, the average it comes from and
- * how the latest scored article moved that average (the same window one
- * article earlier). Pass one article more than the window to have that.
+ * The bar a draft is judged against: `bar` (from `qualityBar`) less
+ * `BAR_STEP` for each day the editor closed since the newest published
+ * article, never below the floor. Worked in hundredths, so 8.3 less two steps
+ * is 7.8 exactly.
+ *
+ * @param {number} bar the bar the average sets
+ * @param {number} closedDays days closed for quality since the newest article
+ * @returns {{ bar: number, reduction: number, closedDays: number }}
+ */
+function loweredBar(bar, closedDays) {
+    const days = Number.isInteger(closedDays) && closedDays > 0 ? closedDays : 0;
+    const hundredths = Math.round(bar * 100);
+    const lowered = Math.max(BAR_FLOOR * 100, Math.min(BAR_CAP * 100, hundredths - (days * BAR_STEP * 100)));
+    return { bar: lowered / 100, reduction: (hundredths - lowered) / 100, closedDays: days };
+}
+
+/**
+ * What the screen says about the bar: the bar a new article must reach, the
+ * bar the average sets and how far the days without an article brought it
+ * down, the average it comes from and how the latest scored article moved
+ * that average (the same window one article earlier). Pass one article more
+ * than the window to have that.
  *
  * @param {object[]} scored scored published articles, newest first
+ * @param {{ closedDays?: number }} [options] days closed for quality since the
+ *   newest published article
  */
-function qualityFigures(scored) {
+function qualityFigures(scored, { closedDays = 0 } = {}) {
     const list = Array.isArray(scored) ? scored : [];
     const window = list.slice(0, BAR_WINDOW);
+    const base = qualityBar(list);
+    const lowered = loweredBar(base, closedDays);
     return {
-        bar: qualityBar(list),
+        bar: lowered.bar,
+        // Added with the step down: the bar the average sets, and how far
+        // the days the editor closed since the newest article brought it down.
+        baseBar: base,
+        barReduction: lowered.reduction,
+        closedDays: lowered.closedDays,
         floor: BAR_FLOOR,
         cap: BAR_CAP,
         window: BAR_WINDOW,
@@ -150,11 +189,13 @@ function mergeLessons(current, lessons, at) {
 module.exports = {
     BAR_FLOOR,
     BAR_CAP,
+    BAR_STEP,
     BAR_WINDOW,
     MAX_LESSONS,
     EXAMPLE_COUNT,
     scoreOf,
     qualityBar,
+    loweredBar,
     qualityFigures,
     examplesFrom,
     lessonKey,

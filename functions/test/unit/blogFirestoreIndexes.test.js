@@ -61,9 +61,8 @@ const EQUALITY_OPERATORS = new Set(['==', 'in', 'array-contains', 'array-contain
  * @returns {Array<{ name: string, wheres: Array<{field: string, op: string}>,
  *                   orderBys: Array<{field: string, direction: string}> }>}
  */
-function extractQueryChains(source) {
+function extractQueryChains(source, startPattern = /collection\(\)\s*\n/g) {
     const chains = [];
-    const startPattern = /collection\(\)\s*\n/g;
 
     let match = startPattern.exec(source);
     while (match !== null) {
@@ -162,8 +161,25 @@ describe('blog store — Firestore query extraction', () => {
                 'recentScoredPosts',
                 'listPublishedSlugs',
                 'featureCoverage',
+                'closedDaysSinceLastArticle',
             ]),
         );
+    });
+
+    it('reads the newest published article for the bar\'s step down on the published list\'s index', () => {
+        const newest = chains.find((chain) => chain.name === 'closedDaysSinceLastArticle');
+        expect(newest.wheres).toEqual([{ field: 'status', op: '==' }]);
+        expect(newest.orderBys).toEqual([{ field: 'publicationDate', direction: 'DESCENDING' }]);
+    });
+
+    it('reads the closed days on publication date alone, which needs no composite index', () => {
+        // `blog_days` is read from `db.collection(DAYS_COLLECTION)`, not the
+        // posts' `collection()`, so its chain is extracted on its own.
+        const days = extractQueryChains(storeSource, /db\.collection\(DAYS_COLLECTION\)\s*\n/g);
+        expect(days.map((chain) => chain.name)).toEqual(['closedDaysSinceLastArticle']);
+        expect(days[0].wheres).toEqual([{ field: 'publicationDate', op: '>' }]);
+        expect(days[0].orderBys).toEqual([{ field: 'publicationDate', direction: 'DESCENDING' }]);
+        expect(requiredIndexFields(days[0])).toBeNull();
     });
 
     it('reads the editor\'s query as the published list\'s shape, on its declared index', () => {

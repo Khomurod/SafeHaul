@@ -9,7 +9,8 @@
  *    and the editor scores it again. Never a second revision.
  *  - Still below: `skipped_quality`, and the run says the day closes
  *    (`closesDay`): the scheduler records that, so no other theme is offered
- *    the day (`../scheduler.js`).
+ *    the day (`../scheduler.js`), and the bar of the next one comes down a
+ *    step (`./quality.js`).
  *  - A review that cannot be had (no service answered, an unreadable answer,
  *    no time left, the bar unreadable) is `skipped_unreviewed`. Never
  *    published unreviewed; the day stays open, as after a failed generation,
@@ -34,7 +35,7 @@ const {
 const { REVIEW_DEADLINE_MS, reviewArticle } = require('../../ai/tasks/articleEditorReview');
 const { OUTCOME } = require('./outcomes');
 const { checkDraft, noteChecks, noteGeneration } = require('./checks');
-const { examplesFrom, qualityBar } = require('./quality');
+const { examplesFrom, loweredBar, qualityBar } = require('./quality');
 
 /** When the editor's work must be done by, from the start of the run. */
 const REVISION_ENDS_BY_MS = 420000;
@@ -51,19 +52,37 @@ const MIN_MS = Object.freeze({ generation: 60000, verification: 30000, review: 2
  * What the editor works from, read before any paid AI request: the bar, the
  * two best recent articles as examples, and the standing notes. The bar is
  * required, since no draft can be judged without it; the notes only help the
- * author, so they are left out, and logged, when they cannot be read.
+ * author, so they are left out, and logged, when they cannot be read. So are
+ * the days the editor closed since the newest article, which only bring the
+ * bar down: unread, a draft is judged against the average's own bar.
  *
  * @throws when the scored articles cannot be read
+ * @returns {Promise<{ bar: number, barDecay: object|null, examples: object[], notes: string[] }>}
+ *   `barDecay` is `{ base, closedDays, reduction }` while days without an
+ *   article bring the bar down, recorded on the article
  */
 async function loadEditorial(store) {
     const scored = await store.recentScoredPosts();
+    let closedDays = 0;
+    try {
+        closedDays = await store.closedDaysSinceLastArticle();
+    } catch (error) {
+        console.warn(`[blog/editor] closed days unavailable, the bar is not lowered: ${error?.message || 'unknown'}`);
+    }
     let lessons = [];
     try {
         lessons = await store.readEditorLessons();
     } catch (error) {
         console.warn(`[blog/editor] standing notes unavailable: ${error?.message || 'unknown'}`);
     }
-    return { bar: qualityBar(scored), examples: examplesFrom(scored), notes: lessons.map((lesson) => lesson.text) };
+    const base = qualityBar(scored);
+    const lowered = loweredBar(base, closedDays);
+    return {
+        bar: lowered.bar,
+        barDecay: lowered.closedDays > 0 ? { base, closedDays: lowered.closedDays, reduction: lowered.reduction } : null,
+        examples: examplesFrom(scored),
+        notes: lessons.map((lesson) => lesson.text),
+    };
 }
 
 /** A review's lessons into the standing notes. Never fails the run. */
@@ -77,6 +96,8 @@ async function keepLessons(store, lessons) {
 }
 
 const score = (value) => Number(value).toFixed(1);
+/** A bar to one decimal, or two once a step down has made it 8.05. */
+const barText = (value) => (Math.round(Number(value) * 100) % 10 === 0 ? Number(value).toFixed(1) : Number(value).toFixed(2));
 
 /** Why a request failed, as provider ids and categories: never a prompt or an answer. */
 const why = (error, fallback) => error?.detail || error?.category || fallback;
@@ -135,6 +156,9 @@ async function runEditor({
         scores: final.scores,
         overall: final.overall,
         bar,
+        // While days without an article bring the bar down: the average's
+        // own bar, how many days, and by how much.
+        ...(editorial.barDecay && { barDecay: editorial.barDecay }),
         revised: Boolean(first),
         remarks: final.remarks,
         ...(first && {
@@ -155,7 +179,7 @@ async function runEditor({
     if (first.overall >= bar) return { ok: true, checked, generated, record: record(first) };
 
     // Below the bar: one revision, when there is time for all of it.
-    const below = `The editor scored it ${score(first.overall)}, below the bar of ${score(bar)}`;
+    const below = `The editor scored it ${score(first.overall)}, below the bar of ${barText(bar)}`;
     const writing = budget('generation', ['verification', 'review']);
     if (writing === null) {
         return refuse(OUTCOME.SKIPPED_QUALITY, `${below}, and no time was left for a revision; a later run tries again.`);
@@ -203,7 +227,7 @@ async function runEditor({
     return refuse(
         OUTCOME.SKIPPED_QUALITY,
         `The editor scored the revision ${score(second.overall)} (the first draft ${score(first.overall)}), `
-            + `below the bar of ${score(bar)}, so the day has no article.`,
+            + `below the bar of ${barText(bar)}, so the day has no article.`,
         { closesDay: true },
     );
 }

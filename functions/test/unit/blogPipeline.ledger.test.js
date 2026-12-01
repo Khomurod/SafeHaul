@@ -26,7 +26,7 @@ const store = require('../../blog/store');
 const { publishDueSlots } = require('../../blog/scheduler');
 const runLedger = require('../../blog/runLedger');
 const {
-    mockLedger, mockPosts, mockSettings, mockVerifyArticleClaims, researchFetch,
+    mockDays, mockLedger, mockPosts, mockSettings, mockVerifyArticleClaims, researchFetch,
     resetBlogState,
 } = require('./blogPipeline.support');
 
@@ -241,6 +241,9 @@ describe('Super Admin blog callables', () => {
 
         expect(quality).toEqual({
             bar: 7.6,
+            baseBar: 7.6,
+            barReduction: 0,
+            closedDays: 0,
             floor: 7,
             cap: 8.5,
             window: 10,
@@ -250,6 +253,26 @@ describe('Super Admin blog callables', () => {
             lessons: ['Cite the rule number.', "Don't open with a definition."],
             maxLessons: 20,
         });
+    });
+
+    it('gives the screen the bar as lowered by the days the editor closed since the newest article', async () => {
+        for (let day = 1; day <= 10; day += 1) {
+            const date = `2026-07-${String(day).padStart(2, '0')}`;
+            mockPosts.set(`${date}_recruitment`, {
+                title: `Note ${day}`, theme: 'recruitment', status: 'published', publicationDate: date,
+                editorReview: { overall: 8.3 },
+            });
+        }
+        // The fixture's newest article is 2 August. Two days closed after it,
+        // one before it, and one closure that is not the editor's.
+        await store.closeDay('2026-07-31', { slotKey: '2026-07-31_safehaul-education' });
+        await store.closeDay('2026-08-03', { slotKey: '2026-08-03_industry-news' });
+        await store.closeDay('2026-08-05', { slotKey: '2026-08-05_recruitment' });
+        mockDays.set('2026-08-07', { publicationDate: '2026-08-07', closed: true, reason: 'other' });
+
+        const { quality } = await callables.listBlogPosts({ auth: SUPER_ADMIN, data: {} });
+
+        expect(quality).toMatchObject({ bar: 7.8, baseBar: 8.3, barReduction: 0.5, closedDays: 2, average: 8.3 });
     });
 
     it("still lists the articles when the editor's figures cannot be read", async () => {
