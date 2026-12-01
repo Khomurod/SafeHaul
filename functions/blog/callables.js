@@ -30,19 +30,25 @@ function safeFailure(error, label) {
 
 /**
  * The editor's figures for the screen: the bar the next article must reach,
- * the average it comes from and how the latest article moved it
- * (`pipeline/quality.js`, as the pipeline works them out), and the standing
- * notes, newest first. `null` when they cannot be read: the article list
- * still loads.
+ * how far the days without an article brought it down, the average it comes
+ * from and how the latest article moved it (`pipeline/quality.js`, as the
+ * pipeline works them out), and the standing notes, newest first. `null` when
+ * they cannot be read: the article list still loads.
  */
 async function readQuality() {
     try {
-        const [scored, lessons] = await Promise.all([
+        const [scored, closedDays, lessons] = await Promise.all([
             store.recentScoredPosts({ count: BAR_WINDOW + 1 }),
+            // As the pipeline does: unread, the bar is shown not lowered,
+            // rather than every figure lost.
+            store.closedDaysSinceLastArticle().catch((error) => {
+                console.warn(`[blog/listBlogPosts] closed days unavailable: ${error?.message || 'unknown'}`);
+                return 0;
+            }),
             store.readEditorLessons(),
         ]);
         return {
-            ...qualityFigures(scored),
+            ...qualityFigures(scored, { closedDays }),
             lessons: lessons.map((lesson) => lesson.text),
             maxLessons: MAX_LESSONS,
         };
@@ -298,13 +304,17 @@ exports.deleteMediaCredential = onCall({ cors: true }, async (request) => {
  *
  * The same idempotent code path the schedule uses, so this cannot double-publish
  * a slot. Useful when an operator wants to fill a slot missed during a provider
- * outage without waiting for the next hour.
+ * outage without waiting for the next hour. On a day with no article due it
+ * does nothing and says so.
  */
 exports.runBlogPublicationNow = onCall({
     cors: true,
     timeoutSeconds: 540,
     memory: '512MiB',
 }, async (request) => {
+    // The function's 540 s start with the request, so the run's time budget
+    // does too: the guard's reads count, as the scheduler's own reads do.
+    const startedAt = Date.now();
     await guardPrivileged(request, 'mutate', ACTIONS.UPDATE, { integration: 'Blog publication' });
 
     try {
@@ -312,7 +322,7 @@ exports.runBlogPublicationNow = onCall({
         // catch-up check from the hourly schedule. Everything else about the run
         // is identical — it shares `publishDueSlots`, so it cannot double-publish
         // and cannot bypass a single safeguard.
-        const summary = await publishDueSlots({ trigger: 'manual' });
+        const summary = await publishDueSlots({ trigger: 'manual', startedAt });
 
         await recordAuditEvent({
             auth: request.auth,
@@ -331,6 +341,10 @@ exports.runBlogPublicationNow = onCall({
             published: summary.published,
             // Added: nothing was attempted because the editor closed the day.
             daySkipped: summary.daySkipped === true,
+            // Added: today has no article at all (articles publish on Monday,
+            // Wednesday and Friday), and the next publication day.
+            notPublicationDay: summary.notPublicationDay === true,
+            nextPublicationDate: summary.nextPublicationDate || null,
             // Outcomes and slot keys only — no article content.
             results: summary.results.map((entry) => ({
                 slot: entry.slot.key,

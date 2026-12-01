@@ -1,9 +1,10 @@
 # SafeHaul News & Insights
 
-An automated blog. One article publishes every calendar day, its theme rotating
-through three, generated through the [shared AI platform](./ai-platform.md) from
-researched sources and an approved capability package, once an AI editor has
-scored it at or above a quality bar that rises with the blog.
+An automated blog. Three articles publish a week, on Monday, Wednesday and
+Friday, each day with a theme of its own, generated through the
+[shared AI platform](./ai-platform.md) from researched sources and an approved
+capability package, once an AI editor has scored it at or above a quality bar
+that rises with the blog and comes down while no article publishes.
 
 - [Themes and schedule](#themes-and-schedule)
 - [Why the timezone work matters](#why-the-timezone-work-matters)
@@ -11,6 +12,7 @@ scored it at or above a quality bar that rises with the blog.
 - [Research source policy](#research-source-policy)
 - [SafeHaul knowledge package](#safehaul-knowledge-package)
 - [Generation pipeline](#generation-pipeline)
+- [Formats and the one structure](#formats-and-the-one-structure)
 - [The editor](#the-editor)
 - [Duplicate prevention](#duplicate-prevention)
 - [Image licensing](#image-licensing)
@@ -26,19 +28,23 @@ scored it at or above a quality bar that rises with the blog.
 
 ## Themes and schedule
 
-| Slot | Theme | Sources required | Primary source required |
-| --- | --- | --- | --- |
-| 0 | Industry news and regulation | 2, or 1 primary | Yes |
-| 1 | Recruiting and retention | 1 | No |
-| 2 | SafeHaul and product education | 0 (uses the knowledge package) | No |
+| Slot | Theme | Its day | Sources required | Primary source required |
+| --- | --- | --- | --- | --- |
+| 0 | Industry news and regulation | Monday | 2, or 1 primary | Yes |
+| 1 | Recruiting and retention | Wednesday | 1 | No |
+| 2 | SafeHaul and product education | Friday | 0 (uses the knowledge package) | No |
 
-The day opens at **07:00 America/Chicago**, because the audience is the US
-trucking industry. Each day has a theme of its own, rotating by date, so each
-theme comes round every third day.
+Articles publish on **Monday, Wednesday and Friday**, each day opening at
+**07:00 America/Chicago**, because the audience is the US trucking industry
+(`PUBLICATION_DAYS` in `pipeline/themes.js`). On any other day nothing is due:
+a run returns at once, reads nothing and records nothing, and the manual check
+says so.
 
-The scheduler runs **hourly at minute 15**. Each run asks whether the day has its
-article and, if not, offers the day to one theme: the 07:15 run to the day's own,
-each later run to the next theme in the rotation. A theme with nothing to publish
+The scheduler runs **hourly at minute 15**. On a publication day each run asks
+whether the day has its article and, if not, offers the day to one theme: the
+07:15 run to the day's own, each later run to the next in the order industry
+news, recruiting, SafeHaul (so Friday's goes on to industry news, then
+recruiting). A theme with nothing to publish
 (no current sources, only repeats, a refused draft) passes the day on an hour
 later instead of holding it, and a run makes one attempt at most, which fits the
 function's 540-second timeout. Once any of the day's three slots holds an article,
@@ -50,10 +56,11 @@ the editor scored its draft below the bar after one revision
 ([The editor](#the-editor)); nothing else a run refuses closes it.
 
 It was three a day, one per theme at 07:00, 12:00 and 17:00, until the owner
-chose fewer articles in October 2026. Article keys did not change.
+chose fewer articles in October 2026, then one a day, the themes rotating by
+date, until December 2026. Article keys did not change.
 
-It never reaches into a previous day. Yesterday's missed article is not published
-today under today's date.
+It never reaches into a previous day. A missed Monday is not published on the
+Tuesday, nor under Wednesday's date.
 
 ## Why the timezone work matters
 
@@ -65,9 +72,13 @@ twice. Either mistake produces a duplicate slot or a missing date.
 `functions/blog/pipeline/themes.js` uses `Intl.DateTimeFormat` with an explicit
 `timeZone`, which asks the platform's own timezone database what the local
 wall-clock date and hour are at a given instant. That is correct across both
-transitions by construction. `blogPipeline.test.js` pins both 2026 transitions:
-spring-forward keeps one date while the local hour jumps 01→03, and fall-back
-produces identical slot keys for both occurrences of 01:30.
+transitions by construction. The weekday is read off that Chicago date, never off
+the instant: 23:30 on a Chicago Sunday is Monday in UTC, and nothing is due.
+`blogPipeline.scheduling.test.js` pins both 2026 transitions, which fall on
+Sundays: spring-forward keeps one date while the local hour jumps 01→03,
+fall-back produces identical slot keys for both occurrences of 01:30, neither
+Sunday has anything due, and the Monday after each opens at 07:00 local time
+(12:00 UTC in March, 13:00 in November).
 
 ## Idempotency
 
@@ -142,9 +153,18 @@ Each entry records name, status, verified description, intended users, business
 benefit, limitations, supporting source files, documentation, approved claims,
 and the commit it was last verified against. Only `available` and `partial`
 features reach the generator; `planned` and `retired` entries appear solely in a
-"do not claim" list, so there is nothing for a model to write from. Each turn of
-the SafeHaul theme writes about one feature, the next one each time the theme
-comes round, so every feature comes up in turn.
+"do not claim" list, so there is nothing for a model to write from.
+
+Each article about SafeHaul explains one capability: the one covered least
+recently, by the `featureId` the latest 200 articles store (deleted ones
+included, as the capability was still covered; one never covered first, in the
+package's order), and never one covered in the last 30 days. With none left the
+theme has nothing to write and passes the day on (`skipped_all_duplicates`), as
+with no sources (`pipeline/featureChoice.js`). This replaced a rotation by date,
+which under three articles a week would have repeated capabilities. The author
+is given the capability as the subject and an angle on it, which rotates with
+how often it was covered, never a headline: a topic worded as one ("…: what it
+does and where it stops") came back as the headline, only its wording varied.
 
 `PROHIBITED_CLAIMS` records claims that must never be made, with reasons —
 including several the landing page once made: "free forever" (contradicted by
@@ -183,7 +203,8 @@ recorded refusal out:
 
 1. Gather current source items for the theme's topics.
 2. Drop stale and duplicate items.
-3. Choose a candidate topic — **deterministic, not an AI call**. Candidates are
+3. Choose a candidate topic, and the article's format
+   ([below](#formats-and-the-one-structure)) — **deterministic, not an AI call**. Candidates are
    ranked primary-source-first, then by document length, then by recency, and
    filtered to those that can satisfy the theme's sourcing bar, so the first one
    is already the judgement the model used to be asked for. It was also the third
@@ -193,15 +214,18 @@ recorded refusal out:
    that one is a safety control, not a convenience.
 4. Compare against the last 60 days.
 5. Build a fact package from the lead item plus topically-related corroboration.
-6. Generate a structured draft through the shared router, with the editor's
-   standing notes and the two best recent articles as examples.
+6. Generate a structured draft through the shared router, with its format, the
+   last 10 headlines, the editor's standing notes and the two best recent
+   articles as examples.
 7. Validate title, slug, meta description, excerpt, structure and word count.
-8. Check SafeHaul claims deterministically against the knowledge package.
+8. Check SafeHaul claims deterministically against the knowledge package, the
+   key points included.
 9. Verify factual claims against the sources — a **separate** AI request, because
    a model asked to check its own work in the same breath tends to approve it.
 10. Check originality against recent articles.
-11. The editor: score the draft against the bar; below it, one revision that
-    passes steps 7 to 10 again and is scored again ([The editor](#the-editor)).
+11. The editor: score the draft against the bar and check the house rules; below
+    the bar or breaking one, one revision that passes steps 7 to 10 and the rules
+    again and is scored again ([The editor](#the-editor)).
 12. Choose the image: an article about SafeHaul gets its capability's drawn
     cover; any other, a licensed photo that fits, checked by an AI, or the
     SafeHaul illustration ([Image licensing](#image-licensing)).
@@ -209,11 +233,12 @@ recorded refusal out:
 14. Save.
 
 Steps 7 to 10 are one function (`pipeline/checks.js`) and step 11 its own module
-(`pipeline/editor.js`), so a revision passes exactly the checks its draft did.
+(`pipeline/editor.js`, with `pipeline/standards.js`), so a revision passes exactly
+the checks its draft did.
 
 **Refusing to publish is a valid, recorded outcome.** No path fills a slot with a
-fabricated topic, an unsupported claim or an unlicensed image to reach the daily
-count. Recorded outcomes: `published`, `skipped_no_sources`,
+fabricated topic, an unsupported claim or an unlicensed image to fill a
+publication day. Recorded outcomes: `published`, `skipped_no_sources`,
 `skipped_all_duplicates`, `skipped_validation`, `skipped_unsupported_claims`,
 `skipped_prohibited_claim`, `skipped_not_original`, `skipped_quality`,
 `skipped_unreviewed`, `skipped_slot_taken` and `failed_generation`. Rows from
@@ -242,7 +267,7 @@ manual:
 | `slotKey`, `themeId`, `publicationDate`, `trigger` | which slot, and whether the schedule or an operator started it |
 | `detail` | the safe reason, bounded. On an article published with the SafeHaul illustration, why no photo was used (stage `image`) |
 | `slug` | present when something published |
-| `generationTransactionId`, `verificationTransactionId` | join keys into AI Integrations' Log tab: the draft that decided the run and its fact-check, so a revision's once there is one |
+| `generationTransactionId`, `verificationTransactionId` | join keys into AI Integrations' Log tab: the draft that decided the run and its fact-check, so a revision's once there is one; a fact-check that could not run keeps its own |
 | `editorTransactionIds`, `firstDraftTransactionIds` | the editor's reviews, and the draft it sent back for revision (its generation and fact-check); empty on rows from before the editor |
 | `verificationSupported`, `unsupportedClaimCount` | the latest fact-check's own answer, separate from its transaction succeeding |
 | `providerId`, `model`, `fallbackCount` | who served the generation |
@@ -258,6 +283,38 @@ Writing a ledger row can never fail a run: `recordSlotRun` swallows its own
 errors. A publication that happened must not be reported as a failure because its
 bookkeeping did not land.
 
+## Formats and the one structure
+
+**Formats** (`pipeline/formats.js`): a news analysis, a checklist, a step-by-step
+guide, or questions and answers, each with its own structure in the author's
+prompt (and named to the editor, so a checklist's lists are judged as one). An
+article takes the first format after its theme's previous article's, in that
+order, that fits its story, so it differs from it; `format` is stored. An
+article from before formats counts as an analysis, as they all were. An article
+about SafeHaul is never an analysis: there is no news to analyse. **A regulation
+story may stay an analysis**: one led by a Federal Register document that is
+neither a rule nor a proposed rule (a notice of an exemption, a waiver, an
+information collection or a meeting) reports a decision or a procedural step,
+with nothing for a carrier to tick off or follow step by step and too little to
+answer a set of questions without padding, so it is an analysis even after one.
+
+**The one structure**, whatever the format: `keyPoints`, three short sentences
+shown above the body as "Key points"; the body under h2 headings; a section
+headed "What this means for your fleet" (asked for last) with a list of at least
+two concrete steps; the sources, listed by the page itself. The author's schema
+takes two to four key points or none, so a wrong count does not fail the draft
+over to another service; after cleaning (bullets and numbers stripped, a full
+stop added, repeats dropped) there must be exactly three, each of 3 to 40 words
+and 240 characters at most. The key points pass the SafeHaul claim check and the
+fact-check with the body.
+
+**Whole summaries.** The excerpt is cut to 320 characters and the meta
+description to 165 after the last whole sentence that fits (a stop after an
+initial, "U.S.", "No." or a month, or before a word in lower case, ends none),
+else after the last whole word with an ellipsis, and the prompt asks for whole
+sentences under those lengths. A plain cut at those lengths put "compliance ch" and "the tool's li" on
+the cards. Stored excerpts were not rewritten.
+
 ## The editor
 
 A second AI request after the author, `article_editor_review` in the `blog` job
@@ -269,7 +326,10 @@ steps 7 to 10, before its image is chosen.
   citations); clarity; novelty against the recently published titles; the
   headline; sources. 7 is a solid article a carrier would be glad to read; 9 and
   10 are rare. An article about SafeHaul, written from the capability package,
-  is told not to lose points for citing no outside source. Temperature 0. The
+  is told not to lose points for citing no outside source, and is given the
+  package's description of its own capability (not the whole package) to score
+  "sources" against; without one, the editor is not asked for that fidelity,
+  which the claim check and the fact-check hold it to. Temperature 0. The
   answer also holds up to five concrete remarks and up to three short standing
   rules for the author ("lessons"). The overall score is the mean of the six, to
   one decimal, worked out in code: the schema allows no overall, and the bar is
@@ -278,31 +338,56 @@ steps 7 to 10, before its image is chosen.
   articles that have one, never below 7 and never above 8.5
   (`pipeline/quality.js`). Older articles have no score and do not count;
   deleted ones never do. The cap matters because only published articles
-  count: a bar above what the editor gives most drafts would refuse every draft,
-  no new score would bring it down, and the blog would stop for good.
-- **At or above the bar** the article goes on to its image and publishes.
-- **Below it, one revision.** The author is asked again with the same brief,
-  the editor's remarks and its previous draft; the revision passes validation,
-  the SafeHaul claim check, the fact-check and originality again, whole, and the
-  editor scores it again. Never a second revision, and never an unchecked one.
-  A revision a check refuses is recorded under that check's outcome, its
-  `detail` starting `revision:`; one that cannot be written is
-  `failed_generation`.
+  count, so the bar can only ratchet up: a bar above what the editor gives most
+  drafts would refuse every draft and no new score would bring it down.
+- **It comes down while no article publishes.** The bar a draft is judged
+  against is that average's less 0.25 for each day the editor closed for
+  quality (`blog_days`) since the newest published article, by publication
+  date, whatever happened on the days between, never below 7. The first article
+  that publishes ends it. The article records the bar it met as `bar`, and
+  `barDecay` (`base`, `closedDays`, `reduction`) while it was lowered; Blog Posts
+  says so ("Lowered by 0.5 after 2 days without an article"). A failed read of
+  the closed days judges against the average's own bar, and is logged.
+- **The house rules** (`pipeline/standards.js`), checked without an AI: the
+  headline must not repeat the pattern of one of the last 10 (the same words
+  after a colon, or the same first or last three words, case and stop words
+  aside; the author is shown the 10 and the rule); exactly three key points; a
+  "What this means for your fleet" section with at least two steps. Each broken
+  rule is a failed point beside the six scores.
+- **At or above the bar, no rule broken,** the article goes on to its image and
+  publishes.
+- **Below it, or a rule broken: one revision.** The author is asked again with
+  the same brief, the broken rules then the editor's remarks, and its previous
+  draft; the revision passes validation, the SafeHaul claim check, the fact-check
+  and originality again, whole, then the house rules, and the editor scores it
+  again. Never a second revision, and never an unchecked one. A revision a check
+  refuses is recorded under that check's outcome, its `detail` starting
+  `revision:`; one that cannot be written is `failed_generation`. One still
+  breaking a rule is refused before a second review: a repeated headline as
+  `skipped_not_original`, a missing structure as `skipped_validation`. That is
+  not the editor's verdict, so the day stays open and the bar does not come
+  down.
 - **Still below: `skipped_quality`**, stage `editor`, its `detail` naming both
-  scores and the bar. The scheduler then writes `blog_days/{publicationDate}`
-  and every later run that day does nothing, as for a published day
+  scores and the bar. When the first draft was below the bar too, the scheduler
+  then writes `blog_days/{publicationDate}` and every later run that day does
+  nothing, as for a published day
   (`dayState` in `scheduler.js`); `createPost` reads the same document in its
-  transaction, so an article written meanwhile stands down too. The next day
-  opens as usual. A failed write leaves the day open and says so in the row.
+  transaction, so an article written meanwhile stands down too. The next
+  publication day opens as usual, its bar a step lower. A failed write leaves
+  the day open and says so in the row. A draft that met the bar and was sent
+  back only for a house rule leaves the day open instead, its revision's score
+  notwithstanding: that is not two verdicts below the bar.
 - **No review: `skipped_unreviewed`**, stage `editor`: no service answered, the
   answer had no score, the bar could not be read (checked before any paid
   request), or no time was left. Never published unreviewed. The day stays open,
   as after a failed generation, so a later run tries again.
 - **Time.** A run has the function's 540 seconds and the image step may take
-  about 100. A review is capped at 60 s (30 s a service); a revision's three
-  requests each get what is left before 420 s, up to their own ceilings (180,
-  120, 60 s), less the least the later ones need. A revision there is no time
-  for is not started: `skipped_quality` with the day left open.
+  about 100. The run's time counts from the scheduler's start, or the manual
+  check's, so their own reads count too. A review is capped at 60 s (30 s a
+  service); a revision's three requests each get what is left before 420 s, up
+  to their own ceilings (180, 120, 60 s), less the least the later ones need. A
+  revision there is no time for is not started: `skipped_quality`, or the broken
+  rule's outcome, with the day left open.
 - **Standing notes.** Each review's lessons are merged into
   `blog_settings/editorLessons` in a transaction: duplicates merge by their
   words (case, punctuation and contractions aside), the newest wording first,
@@ -321,7 +406,7 @@ reaches a public page, card or feed.
 
 ## Duplicate prevention
 
-One article a day is 365 articles a year, and the same handful of stories recur
+Three articles a week is over 150 a year, and the same handful of stories recur
 constantly in trade coverage. Four independent checks over the last
 **60 days**, because each catches what the others miss:
 
@@ -336,8 +421,8 @@ The window includes **tombstoned** articles: a deleted article still means the
 topic was covered, so deleting one does not invite the generator to rewrite it
 the same day.
 
-With one article a day there is no day's set to keep distinct; the duplicate
-window above keeps successive days off one story. `themesAreDistinct` in
+With one article a publication day there is no day's set to keep distinct; the
+duplicate window above keeps successive days off one story. `themesAreDistinct` in
 `dedupe.js`, a check for a day's set of three, is exported and tested but **not
 wired into the pipeline**. This document used to describe it as an enforced rule,
 which is worse than not having it — a documented safeguard that does not run is
@@ -429,8 +514,8 @@ publishes with the approved local fallback (`web/assets/images/news-fallback.svg
 external resource, and described as itself in its alt text. Its ledger row is
 filed under the `image` stage with the reason ("Photo: no photo scored 7 or more
 (best 5/10: …). The SafeHaul illustration was used."). It never falls back to an
-unchecked photo. **The daily article count is never a reason to publish an image
-we do not have the right to use.**
+unchecked photo. **Filling a publication day is never a reason to publish an
+image we do not have the right to use.**
 
 ### Older articles: a new picture
 
@@ -465,7 +550,7 @@ article would get, at once and with no review, the owner's decision
 - **Limits.** Pexels allows 200 requests an hour and a new Unsplash key 50,
   download events included. The job keeps to 150 and 35 over the last hour,
   counted from what each article cost, changed or not (`imageBackfill`,
-  `imageBackfillAttempts`), which leaves the daily article room. A library
+  `imageBackfillAttempts`), which leaves a new article room. A library
   without room is not asked; one that refused (429) is left alone for 15
   minutes, across rounds, and one that failed for the rest of the round, each
   named in the answer. Articles are searched in the libraries left, as a new
@@ -531,15 +616,17 @@ client including Super Admins.
 | Field | Notes |
 | --- | --- |
 | `id`, `title`, `slug`, `excerpt` | `slug` is lowercase ASCII with single hyphens |
+| `keyPoints` | Three short sentences, the "Key points" box. Articles from before December 2026 have none |
 | `contentBlocks` | Sanitized structured blocks. Never raw model HTML |
 | `theme`, `publicationDate`, `status` | `published` or `deleted` |
+| `format` | `analysis`, `checklist`, `guide` or `qa` ([Formats](#formats-and-the-one-structure)); none on older articles |
 | `featureId` | The capability a SafeHaul-theme article explains, which chose its cover. Only on that theme's articles; an older one gets it when its picture is replaced, `overview` when it explains none in particular |
 | `sources[]` | title, publisher, url, summary, publishedAt, sourceId, tier, retrievedAt |
 | `image` | Full licence metadata and the credit's links (see above); a drawn cover adds its `width` and `height`; `selection` holds the photo check's verdict (chosen or not, score, reason, transaction ids), internal. Older records have neither |
 | `previousImages` | The image records the article showed before, each with `replacedAt` and `reason`; appended, never removed. Internal |
 | `imageBackfill` | Only once [its older picture was replaced](#older-articles-a-new-picture): `replacedAt`, `reason`, `outcome` (`photo`, `cover`, `illustration`), `coverMatch`, `transactionIds`, `libraryRequests`, `refused`. Internal |
 | `imageBackfillAttempts` | An older article searched and left as it was: each attempt's `at`, `libraryRequests` and `refused`, the last hour's only, for the hourly budget. Internal |
-| `editorReview` | [The editor](#the-editor)'s verdict on the published text: `scores` (the six), `overall`, the `bar` it was judged against, `revised`, `remarks`, `transactionIds`; when revised, `firstReview` (`scores`, `overall`, `remarks`) and `firstDraftTransactionIds`. Internal. Older articles have none |
+| `editorReview` | [The editor](#the-editor)'s verdict on the published text: `scores` (the six), `overall`, the `bar` it was judged against (`barDecay`: `base`, `closedDays`, `reduction`, while days without an article lowered it), `revised`, `remarks`, `transactionIds`; when revised, `firstReview` (`scores`, `overall`, `remarks`, and `houseRules`, the rules its draft broke) and `firstDraftTransactionIds`. Internal. Older articles have none |
 | `seo` | canonicalUrl, metaDescription, openGraph, twitter, author, publicationDate |
 | `generation` | provider, model, fallbackCount, wordCount, verification summary, claim-check result, originality similarity, source count, hasPrimarySource, and the generation/verification `transactionId`s |
 | `knowledgeVersion` | Which knowledge package authorised the SafeHaul claims |
@@ -559,9 +646,12 @@ The article keeps its own copy of the transaction ids because it outlives the
 ledger row: `blog_runs` expires after 30 days and a published article does not.
 
 `blog_settings/editorLessons` (`lessons`: `text`, `addedAt`, `lastSeenAt`,
-`times`; `updatedAt`) and `blog_days/{publicationDate}` (`closed`, `reason:
-'quality'`, `slotKey`, `themeId`, `detail`, `closedAt`) are server-only too: no
-rule names them, so every client is refused, and only the Admin SDK writes them.
+`times`; `updatedAt`) and `blog_days/{publicationDate}` (`publicationDate`,
+`closed`, `reason: 'quality'`, `slotKey`, `themeId`, `detail`, `closedAt`) are
+server-only too: no rule names them, so every client is refused, and only the
+Admin SDK writes them. `blog_days` is read by a range on `publicationDate` alone,
+and the article that bounds it by the published list's index, so the bar's step
+down needs no new index (`blogFirestoreIndexes.test.js`).
 
 `blog_runs/{runId}` — also **server-only** (`allow read, write: if false`), read
 through the `listBlogRuns` callable. Fields are listed under
@@ -688,8 +778,8 @@ draws the pieces, `chrome.js` the page around them).
   theme filters and no older-articles link: no route serves either.
 - **Article.** Back link, theme, date and reading time, title, excerpt, byline
   with the number of sources, the picture with its credit, "Key points" (only
-  when the article stores a non-empty `keyPoints` list of strings; no article
-  does yet, and the pipeline does not write one), the body, its sources and the
+  when the article stores a non-empty `keyPoints` list of strings: every article
+  from December 2026 has three, older ones none), the body, its sources and the
   line "General information, not legal advice." (kept on an article with no
   sources), "In SafeHaul" (only on an article about SafeHaul:
   its capability's first approved claim from the knowledge package, with its
@@ -706,7 +796,8 @@ draws the pieces, `chrome.js` the page around them).
   text, because its title names the article; the article's own keeps the
   check's alt text. An article without a usable picture takes the whole width.
   Excerpts show whole: CSS line clamping cuts mid-word in Chromium, and the
-  pipeline caps an excerpt at 320 characters.
+  pipeline cuts an excerpt over 320 characters after a whole sentence
+  ([Whole summaries](#formats-and-the-one-structure)).
 
 ### The stylesheet is inside each page
 
@@ -794,8 +885,10 @@ the article from every public surface, and that day has no article.
 publication date to disambiguate similar titles, the editor's score ("8.2 / 10",
 with the bar it met and "revised"; "—" for an article from before the editor),
 and Delete. Above the list, two tiles say the bar a new article must
-reach and the average of the last 10 scored articles, with how the latest moved
-it, and **Editor's standing notes** opens the standing notes, read-only. No editor, no
+reach (to two decimals when a step down needs them, with "Lowered by 0.5 after
+2 days without an article. It goes back to 8.3 when one publishes." while it is
+lowered) and the average of the last 10 scored articles, with how the latest
+moved it, and **Editor's standing notes** opens the standing notes, read-only. No editor, no
 approval queue, no status workflow — publishing is automatic and the articles are
 not meant to be hand-edited, so every one of those additions would be surface
 area with no user.
@@ -804,11 +897,14 @@ area with no user.
 uses, so it cannot double-publish. It is useful for publishing the day's article
 after a provider outage without waiting for the next hour, and it offers the day
 to the theme that hour's scheduled run would. A run that publishes nothing is
-usually correct — the day's article is out, or not due before 07:00, or the
-editor closed the day (`daySkipped`) — and is reported as information, not as a
-failure. Until a release is promoted, Production's older screen does not know
-`daySkipped` and calls a closed day's check "already published"; Publication
-runs says what happened.
+usually correct — the day's article is out, or not due before 07:00, or today
+is not a publication day (`notPublicationDay`, with the next one named from
+`nextPublicationDate`), or the editor closed the day (`daySkipped`) — and is
+reported as information, not as a failure. Until a release is promoted,
+Production's older screen knows neither: it calls a closed day's check
+"already published" and a day with no article "nothing is due yet";
+Publication runs says what happened. It also shows a lowered bar under the
+average's own description, as `bar` is the bar a new article must reach.
 
 **Publication runs** reads the ledger: one row per slot per run, with the stage
 that refused, the safe detail, the trigger, and the fact-check's own verdict where
@@ -848,8 +944,32 @@ The `functions/test/unit/blogPipeline.*.test.js` suites, `claimScope.test.js`,
 `articleFactCheck.test.js`, for the editor `articleEditorReview.test.js`,
 `blogQuality.test.js`, `articleGeneration.prompt.test.js` and
 `blogPipeline.editor.test.js` (on the screen `BlogPostsView.contract.quality.test.jsx`), for photos `blogMedia.*.test.js` and
-`articleImageSelection.test.js`, and for covers `blogProductCovers.test.js`. No
+`articleImageSelection.test.js`, for covers `blogProductCovers.test.js`, for
+variety and the one structure `blogVariety.test.js` and
+`blogPipeline.variety.test.js`, and for the watcher `opsWatcher.test.js`. No
 test contacts a real feed, AI provider or image provider.
+
+The rhythm: Monday, Wednesday and Friday, each with its own theme first and the
+others after; nothing due, read or recorded on any other day, and the manual
+check saying so and naming the next day; the weekday read off the Chicago date,
+across both 2026 clock changes; a missed Monday never published on the Tuesday;
+the watcher silent on a day with no article due, raising a missed publication
+day at its 23:40 check, staying down quietly after it and clearing on the next
+article.
+
+The bar's step down: 0.25 a closed day, never below 7, the cap kept; only the
+editor's closures after the newest published article, a deleted one not it;
+back to the average once an article publishes; `bar` and `barDecay` on the
+article; a failed read judged against the average's bar; the screen's tile.
+
+Variety and the one structure: a headline repeating a recent pattern revised
+though it scored above the bar, and refused when the revision repeats it, the
+day open, as when such a revision scores below the bar; three key points
+cleaned (a leading figure kept), counted, fact-checked, stored and shown
+escaped; the fleet section; formats rotating per theme, never an analysis about
+SafeHaul, a Federal Register notice kept an analysis; the capability covered
+least recently, deleted articles counted, none within 30 days; excerpts and
+meta descriptions cut after a sentence or a word, never inside one.
 
 The editor: the rubric, six whole scores and nothing else in the schema, the
 overall worked out in code and a model-written one ignored; the bar with its
@@ -889,9 +1009,9 @@ fits or the check fails; the Unsplash download event; and the credit links on
 the page.
 
 Proven: exactly three themes; publication date derived in America/Chicago; both
-2026 DST transitions handled without a duplicate or missing date; the day opens
-at 07:00 and is offered to one theme per hourly run, starting with the day's own
-and rotating by date; one article a day, a deleted one closing the day too; no
+2026 DST transitions handled without a duplicate or missing date; a publication
+day opens at 07:00 and is offered to one theme per hourly run, starting with the
+day's own; one article a publication day, a deleted one closing the day too; no
 duplicate after a retry; a day missed in the morning published later; never
 publishing for a previous day; publication continuing when a publisher is
 unreachable; the 60-day window; all four duplicate checks; tombstones still
@@ -979,9 +1099,14 @@ Stated honestly rather than omitted:
   only its scores decide; a model that scores generously or harshly moves the
   bar with it, within 7 to 8.5. A day can pass with no article: that is the
   owner's choice ("skip the day"), and the hourly watcher reports it in Telegram
-  after midnight like any day without one. On Groq's free tier the review, a
-  third request after the writing and the fact-check, does not fit the same
-  minute's tokens, so it fails over or the article waits for a later run.
+  at the day's 23:40 check like any publication day without one. On Groq's free
+  tier the review, a third request after the writing and the fact-check, does
+  not fit the same minute's tokens, so it fails over or the article waits for a
+  later run.
+- **The headline rule is word for word.** It catches a formula repeated in the
+  same words (after a colon, or the same opening or ending); a paraphrase passes,
+  and only the prompt asks against it. **The format is asked for, not checked**:
+  only the editor's score holds an article to it.
 - **The enforced word floor is 150**, a long way below the 700–1,200 words
   originally specified. That is a recorded owner decision taken three times
   against free-tier provider limits, not drift. Raising a provider tier is what

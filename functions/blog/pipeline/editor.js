@@ -1,15 +1,25 @@
 /**
  * Step 11, the editor: a second AI request after the author scores the
  * checked draft (`ai/tasks/articleEditorReview.js`) against the bar
- * (`./quality.js`) before it may publish.
+ * (`./quality.js`) before it may publish, and the house rules it checks
+ * without an AI (`./standards.js`): a headline that does not repeat a recent
+ * one's pattern, three key points, and "What this means for your fleet".
  *
- *  - At or above the bar, the draft goes on to its image.
- *  - Below it, one revision: the author is asked again with the editor's
- *    remarks, the revision passes every check again (`./checks.js`), whole,
- *    and the editor scores it again. Never a second revision.
- *  - Still below: `skipped_quality`, and the run says the day closes
- *    (`closesDay`): the scheduler records that, so no other theme is offered
- *    the day (`../scheduler.js`).
+ *  - At or above the bar, breaking no house rule, the draft goes on to its
+ *    image.
+ *  - Below it, or breaking a house rule, one revision: the author is asked
+ *    again with the broken rules and the editor's remarks, the revision passes
+ *    every check again (`./checks.js`), whole, then the house rules, and the
+ *    editor scores it again. Never a second revision.
+ *  - A revision that still breaks a house rule is refused under the rule's
+ *    outcome (`skipped_not_original` for the headline, `skipped_validation`
+ *    for the structure), the day left open.
+ *  - Still below the bar: `skipped_quality`, and, when the first draft was
+ *    below it too, the run says the day closes (`closesDay`): the scheduler
+ *    records that, so no other theme is offered the day (`../scheduler.js`),
+ *    and the bar of the next one comes down a step (`./quality.js`). A draft
+ *    that met the bar and was sent back only for a house rule leaves the day
+ *    open, as any refused draft does.
  *  - A review that cannot be had (no service answered, an unreadable answer,
  *    no time left, the bar unreadable) is `skipped_unreviewed`. Never
  *    published unreviewed; the day stays open, as after a failed generation,
@@ -34,7 +44,8 @@ const {
 const { REVIEW_DEADLINE_MS, reviewArticle } = require('../../ai/tasks/articleEditorReview');
 const { OUTCOME } = require('./outcomes');
 const { checkDraft, noteChecks, noteGeneration } = require('./checks');
-const { examplesFrom, qualityBar } = require('./quality');
+const { examplesFrom, loweredBar, qualityBar } = require('./quality');
+const { houseRuleProblems } = require('./standards');
 
 /** When the editor's work must be done by, from the start of the run. */
 const REVISION_ENDS_BY_MS = 420000;
@@ -51,19 +62,37 @@ const MIN_MS = Object.freeze({ generation: 60000, verification: 30000, review: 2
  * What the editor works from, read before any paid AI request: the bar, the
  * two best recent articles as examples, and the standing notes. The bar is
  * required, since no draft can be judged without it; the notes only help the
- * author, so they are left out, and logged, when they cannot be read.
+ * author, so they are left out, and logged, when they cannot be read. So are
+ * the days the editor closed since the newest article, which only bring the
+ * bar down: unread, a draft is judged against the average's own bar.
  *
  * @throws when the scored articles cannot be read
+ * @returns {Promise<{ bar: number, barDecay: object|null, examples: object[], notes: string[] }>}
+ *   `barDecay` is `{ base, closedDays, reduction }` while days without an
+ *   article bring the bar down, recorded on the article
  */
 async function loadEditorial(store) {
     const scored = await store.recentScoredPosts();
+    let closedDays = 0;
+    try {
+        closedDays = await store.closedDaysSinceLastArticle();
+    } catch (error) {
+        console.warn(`[blog/editor] closed days unavailable, the bar is not lowered: ${error?.message || 'unknown'}`);
+    }
     let lessons = [];
     try {
         lessons = await store.readEditorLessons();
     } catch (error) {
         console.warn(`[blog/editor] standing notes unavailable: ${error?.message || 'unknown'}`);
     }
-    return { bar: qualityBar(scored), examples: examplesFrom(scored), notes: lessons.map((lesson) => lesson.text) };
+    const base = qualityBar(scored);
+    const lowered = loweredBar(base, closedDays);
+    return {
+        bar: lowered.bar,
+        barDecay: lowered.closedDays > 0 ? { base, closedDays: lowered.closedDays, reduction: lowered.reduction } : null,
+        examples: examplesFrom(scored),
+        notes: lessons.map((lesson) => lesson.text),
+    };
 }
 
 /** A review's lessons into the standing notes. Never fails the run. */
@@ -77,6 +106,10 @@ async function keepLessons(store, lessons) {
 }
 
 const score = (value) => Number(value).toFixed(1);
+/** A bar to one decimal, or two once a step down has made it 8.05. */
+const barText = (value) => (Math.round(Number(value) * 100) % 10 === 0 ? Number(value).toFixed(1) : Number(value).toFixed(2));
+/** The broken house rules, for the ledger. */
+const brokenRules = (problems) => problems.map((problem) => problem.detail).join('; ');
 
 /** Why a request failed, as provider ids and categories: never a prompt or an answer. */
 const why = (error, fallback) => error?.detail || error?.category || fallback;
@@ -114,11 +147,20 @@ async function runEditor({
         let answer;
         try {
             answer = await reviewArticle({
-                article: { title: draft.validated.title, excerpt: draft.validated.excerpt, blocks: draft.validated.blocks },
+                article: {
+                    title: draft.validated.title,
+                    excerpt: draft.validated.excerpt,
+                    keyPoints: draft.validated.keyPoints,
+                    blocks: draft.validated.blocks,
+                },
                 theme: brief.theme,
+                format: brief.format,
                 sources: brief.sources,
                 recentTitles: brief.recentTitles,
                 writtenFromKnowledge: checks.usesKnowledge,
+                // The capability an article about SafeHaul explains, as the
+                // package describes it, so "sources" is scored against it.
+                capability: brief.capability || null,
                 bar,
                 deadlineMs,
             }, aiDeps);
@@ -131,18 +173,27 @@ async function runEditor({
         await keepLessons(store, answer.review.lessons);
         return answer.review;
     };
-    const record = (final, first = null) => ({
+    const record = (final, first = null, firstProblems = []) => ({
         scores: final.scores,
         overall: final.overall,
         bar,
+        // While days without an article bring the bar down: the average's
+        // own bar, how many days, and by how much.
+        ...(editorial.barDecay && { barDecay: editorial.barDecay }),
         revised: Boolean(first),
         remarks: final.remarks,
         ...(first && {
-            firstReview: { scores: first.scores, overall: first.overall, remarks: first.remarks },
+            firstReview: {
+                scores: first.scores,
+                overall: first.overall,
+                remarks: first.remarks,
+                ...(firstProblems.length > 0 && { houseRules: firstProblems.map((problem) => problem.detail) }),
+            },
             firstDraftTransactionIds: trail.transactions.firstDraft,
         }),
         transactionIds: trail.transactions.editor.filter(Boolean),
     });
+    const rulesFor = (draft) => houseRuleProblems(draft.validated, { recentTitles: brief.lastTitles });
 
     const firstDeadline = budget('review');
     if (firstDeadline === null) return refuse(OUTCOME.SKIPPED_UNREVIEWED, 'No time was left to review the article.');
@@ -152,14 +203,17 @@ async function runEditor({
     } catch (error) {
         return refuse(OUTCOME.SKIPPED_UNREVIEWED, `The editor could not review the article (${why(error, 'no answer')}).`);
     }
-    if (first.overall >= bar) return { ok: true, checked, generated, record: record(first) };
+    const problems = rulesFor(checked);
+    if (first.overall >= bar && problems.length === 0) return { ok: true, checked, generated, record: record(first) };
 
-    // Below the bar: one revision, when there is time for all of it.
-    const below = `The editor scored it ${score(first.overall)}, below the bar of ${score(bar)}`;
+    // Below the bar, or a house rule broken: one revision, when there is time
+    // for all of it.
+    const noTime = 'and no time was left for a revision; a later run tries again.';
     const writing = budget('generation', ['verification', 'review']);
-    if (writing === null) {
-        return refuse(OUTCOME.SKIPPED_QUALITY, `${below}, and no time was left for a revision; a later run tries again.`);
+    if (writing === null && first.overall < bar) {
+        return refuse(OUTCOME.SKIPPED_QUALITY, `The editor scored it ${score(first.overall)}, below the bar of ${barText(bar)}, ${noTime}`);
     }
+    if (writing === null) return refuse(problems[0].outcome, `${brokenRules(problems)}, ${noTime}`);
     // From here the trail is the revision's: the first draft's writing and
     // fact-check move aside, and nothing of them stands in for the revision.
     trail.transactions.firstDraft = [trail.transactions.generation, trail.transactions.verification].filter(Boolean);
@@ -173,7 +227,8 @@ async function runEditor({
                 title: checked.validated.title,
                 excerpt: checked.validated.excerpt,
                 text: checked.plainText,
-                remarks: first.remarks,
+                // The broken house rules first: they decide whether it can publish at all.
+                remarks: [...problems.map((problem) => problem.remark), ...first.remarks],
             },
             deadlineMs: writing,
         }, aiDeps);
@@ -189,6 +244,10 @@ async function runEditor({
     const rechecked = await checkDraft(revised.article, checks, { verificationDeadlineMs: checking });
     noteChecks(trail, rechecked);
     if (!rechecked.ok) return refuse(rechecked.outcome, `revision: ${rechecked.detail}`);
+    // A house rule the revision still breaks: refused before another paid
+    // review, and the day left open, since the editor's score did not decide it.
+    const stillBroken = rulesFor(rechecked);
+    if (stillBroken.length > 0) return refuse(stillBroken[0].outcome, `revision: ${brokenRules(stillBroken)}`);
 
     const reviewing = budget('review');
     if (reviewing === null) return refuse(OUTCOME.SKIPPED_UNREVIEWED, 'No time was left to review the revision.');
@@ -198,12 +257,24 @@ async function runEditor({
     } catch (error) {
         return refuse(OUTCOME.SKIPPED_UNREVIEWED, `The editor could not review the revision (${why(error, 'no answer')}).`);
     }
-    if (second.overall >= bar) return { ok: true, checked: rechecked, generated: revised, record: record(second, first) };
+    if (second.overall >= bar) {
+        return { ok: true, checked: rechecked, generated: revised, record: record(second, first, problems) };
+    }
 
+    // The day closes only on two scores below the bar. A draft that met it and
+    // was sent back for a house rule leaves the day open for the next theme,
+    // and so does not bring the next bar down.
+    if (first.overall >= bar) {
+        return refuse(
+            OUTCOME.SKIPPED_QUALITY,
+            `The editor scored the revision ${score(second.overall)} (the first draft ${score(first.overall)}, sent back for `
+                + `its house rules), below the bar of ${barText(bar)}; a later run may try another theme.`,
+        );
+    }
     return refuse(
         OUTCOME.SKIPPED_QUALITY,
         `The editor scored the revision ${score(second.overall)} (the first draft ${score(first.overall)}), `
-            + `below the bar of ${score(bar)}, so the day has no article.`,
+            + `below the bar of ${barText(bar)}, so the day has no article.`,
         { closesDay: true },
     );
 }

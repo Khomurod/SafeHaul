@@ -82,13 +82,18 @@ function firebaseAdminMock() {
                     where: (field, op, value) => makeQuery([...filters, { field, op, value }], order, limit),
                     orderBy: (field, direction) => makeQuery(filters, { field, direction }, limit),
                     limit: (count) => makeQuery(filters, order, count),
+                    // A projection reads fewer fields; the rows here are whole either way.
+                    select: () => makeQuery(filters, order, limit),
                     get: async () => {
                         let rows = [...docs.entries()].map(([id, data]) => ({ id, data }));
                         for (const filter of filters) {
                             rows = rows.filter(({ data }) => {
                                 const actual = data[filter.field];
                                 if (filter.op === '==') return actual === filter.value;
+                                // A range never matches a document without the field, as in Firestore.
+                                if (actual === undefined || actual === null) return false;
                                 if (filter.op === '>=') return String(actual) >= String(filter.value);
+                                if (filter.op === '>') return String(actual) > String(filter.value);
                                 return true;
                             });
                         }
@@ -189,7 +194,18 @@ const mediaCredentialsMock = () => ({
     buildMediaSecretId: jest.requireActual('../../blog/media/credentials').buildMediaSecretId,
 });
 
-/** A generated draft long enough to clear the minimum word count. */
+/** The three key points every article has. */
+const KEY_POINTS = Object.freeze([
+    'The agency revised what carriers must retain to show hours-of-service compliance.',
+    'Interstate carriers, owner-operators and safety managers are affected.',
+    'Compare the records you keep today with the amended text.',
+]);
+
+/**
+ * A generated draft long enough to clear the minimum word count, with the one
+ * structure every article has: three key points, and "What this means for
+ * your fleet" with its steps.
+ */
 function draftArticle(overrides = {}) {
     // Long enough to clear the production MIN_WORD_COUNT of 450. The threshold
     // is deliberately not lowered for the sake of a fixture.
@@ -201,6 +217,7 @@ function draftArticle(overrides = {}) {
         title: 'FMCSA Updates Hours-of-Service Documentation Requirements for 2026',
         metaDescription: 'The agency has revised what carriers must retain to show hours-of-service compliance. Here is what changed and what fleets should do next.',
         excerpt: 'A revision to hours-of-service recordkeeping changes what carriers must retain. We explain the change and the practical steps for a fleet.',
+        keyPoints: [...KEY_POINTS],
         imageQuery: 'semi truck highway',
         imageAltText: 'A semi truck travelling on an interstate highway at dusk',
         blocks: [
@@ -211,6 +228,8 @@ function draftArticle(overrides = {}) {
             { type: 'list', items: ['Interstate carriers', 'Owner-operators', 'Safety managers'] },
             { type: 'heading', level: 2, text: 'What to do next' },
             { type: 'paragraph', text: paragraph },
+            { type: 'heading', level: 2, text: 'What this means for your fleet' },
+            { type: 'list', items: ['Compare your retained records with the amended text.', 'Brief your safety team on the change.', 'Confirm how the rule applies to your operation.'] },
         ],
         ...overrides,
     };
@@ -230,8 +249,11 @@ const NEWS_ITEM = {
     publishedAt: '2026-07-30',
 };
 
-/** A feed fetch that answers the Federal Register API and nothing else. */
-function researchFetch(items = [NEWS_ITEM, SECOND_ITEM]) {
+/**
+ * A feed fetch that answers the Federal Register API and nothing else, every
+ * document of one type (a rule, unless a suite asks for a notice).
+ */
+function researchFetch(items = [NEWS_ITEM, SECOND_ITEM], { type = 'Rule' } = {}) {
     return async (url) => {
         if (url.includes('federalregister.gov')) {
             return {
@@ -243,7 +265,7 @@ function researchFetch(items = [NEWS_ITEM, SECOND_ITEM]) {
                         html_url: item.url,
                         abstract: item.summary,
                         publication_date: item.publishedAt,
-                        type: 'Rule',
+                        type,
                     })),
                 }),
                 text: async () => '',
@@ -299,6 +321,7 @@ module.exports = {
     articleEditorReviewMock,
     mediaCredentialsMock,
     editorAnswer,
+    KEY_POINTS,
     draftArticle,
     researchFetch,
     resetBlogState,

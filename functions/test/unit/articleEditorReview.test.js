@@ -16,6 +16,7 @@ const { TASK_TYPES, PRIVACY } = require('../../ai/tasks/contract');
 const { CAPABILITIES } = require('../../ai/registry/capabilities');
 const { validateAgainstSchema } = require('../../ai/validation/schema');
 const { getTheme } = require('../../blog/pipeline/themes');
+const { getFormat } = require('../../blog/pipeline/formats');
 
 const ARTICLE = {
     title: 'FMCSA Moves the Medical Card Upload Deadline to June 2027',
@@ -106,6 +107,24 @@ describe('what the editor is asked', () => {
         expect(prompt).not.toMatch(/\bbar\b/i);
     });
 
+    it('gives it the key points the page shows and the format the author was asked for', () => {
+        const prompt = buildPrompt({
+            article: { ...ARTICLE, keyPoints: ['The deadline moved to June 2027.', 'Interstate carriers are affected.', 'Check your filing dates.'] },
+            theme: getTheme('industry-news'),
+            format: getFormat('checklist'),
+            sources: SOURCES,
+        });
+
+        expect(prompt).toContain('FORMAT ASKED FOR: Checklist. Judge its clarity as that format.');
+        expect(prompt).toContain(`Summary: ${ARTICLE.excerpt}\nKey points:\n- The deadline moved to June 2027.\n`
+            + '- Interstate carriers are affected.\n- Check your filing dates.\n## What changed');
+    });
+
+    it('says nothing of key points or a format for a draft without them', () => {
+        const prompt = buildPrompt({ article: ARTICLE, theme: getTheme('industry-news'), sources: SOURCES });
+        expect(prompt).not.toMatch(/Key points:|FORMAT ASKED FOR/);
+    });
+
     it('asks for up to five concrete remarks and up to three short standing rules', () => {
         const prompt = buildPrompt({ article: ARTICLE, theme: getTheme('recruitment') });
 
@@ -122,6 +141,37 @@ describe('what the editor is asked', () => {
         expect(safehaul).toMatch(/written from SafeHaul's own approved description of it/);
         expect(safehaul).toMatch(/do not mark it down for citing no outside source/);
         expect(news).not.toMatch(/SafeHaul's own approved description/);
+    });
+
+    it('gives the editor the approved description of the capability a SafeHaul article explains, to judge it against', () => {
+        const capability = {
+            name: 'Driver qualification document storage',
+            status: 'available',
+            description: 'Per-driver document storage with tenant-isolated access rules.',
+            who: 'safety teams, compliance staff',
+            limitations: ['It does not monitor expiry dates or send renewal reminders.', 'It does not decide whether a driver is qualified.'],
+        };
+        const prompt = buildPrompt({
+            article: ARTICLE, theme: getTheme('safehaul-education'), writtenFromKnowledge: true, capability,
+        });
+
+        expect(prompt).toContain('score how faithfully it keeps to that description');
+        expect(prompt).toContain('THE APPROVED DESCRIPTION IT WAS WRITTEN FROM\n'
+            + '- Driver qualification document storage (available): Per-driver document storage with tenant-isolated access rules.\n'
+            + '  Who uses it: safety teams, compliance staff\n'
+            + '  Limitations it must state: It does not monitor expiry dates or send renewal reminders. '
+            + 'It does not decide whether a driver is qualified.');
+        // An outside-source review is as it was.
+        expect(buildPrompt({ article: ARTICLE, theme: getTheme('industry-news'), sources: SOURCES, capability }))
+            .not.toMatch(/APPROVED DESCRIPTION|faithfully/);
+    });
+
+    it('never asks for fidelity to a description the editor was not given', () => {
+        const prompt = buildPrompt({ article: ARTICLE, theme: getTheme('safehaul-education'), writtenFromKnowledge: true });
+
+        expect(prompt).not.toMatch(/how faithfully|APPROVED DESCRIPTION/);
+        expect(prompt).toContain('its claims were checked against that description before this review');
+        expect(prompt).toMatch(/do not mark it down for citing no outside source/);
     });
 
     it('allows six whole scores from 1 to 10, five remarks, three lessons and nothing else, no overall among them', () => {

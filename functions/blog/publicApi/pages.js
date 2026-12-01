@@ -120,7 +120,7 @@ ${rest.map(renderCard).join('\n')}
 
     return renderPage({
         title: `${SECTION_NAME} | Trucking news, recruiting and compliance`,
-        description: 'Daily trucking industry news, driver recruiting and retention guidance, and compliance explainers from the SafeHaul editorial team.',
+        description: 'Trucking industry news, driver recruiting and retention guidance, and compliance explainers from the SafeHaul editorial team.',
         canonical: `${ORIGIN}/news`,
         bodyHtml: body,
         current: 'index',

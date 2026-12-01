@@ -406,7 +406,7 @@ const AI_PROVIDERS = Object.freeze({
         ['text', 'structured_json', 'long_context', 'vision']),
       aiJob('edoc_fields', 'Place fields in E-Docs', "The AI Field Assistant's signer-field placement on E-Doc pages.",
         ['edoc_field_placement'], 'photos', ['vision', 'structured_json']),
-      aiJob('blog', 'Write daily blog articles', 'Writing, fact-checking and scoring News & Insights articles.',
+      aiJob('blog', 'Write blog articles', 'Writing, fact-checking and scoring News & Insights articles.',
         ['article_generation', 'article_fact_check', 'article_editor_review', 'capability_claim_check', 'topic_selection'], 'text',
         ['article_writing', 'structured_json', 'long_context', 'text']),
     ],

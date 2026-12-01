@@ -14,8 +14,10 @@
  *   8. verify SafeHaul claims against the approved capability package
  *   9. verify claims against the sources (a separate AI request)
  *  10. check originality against recent articles
- *  11. the editor: score the draft against the bar; below it, one revision,
- *      through steps 7 to 10 again and scored again
+ *  11. the editor: score the draft against the bar and check the house rules
+ *      (headline pattern, key points, the fleet section); below the bar or
+ *      breaking one, one revision, through steps 7 to 10 again, the rules
+ *      again, and scored again
  *  12. choose the image: a SafeHaul article's drawn cover, or a licensed
  *      photo that fits, or the SafeHaul illustration
  *  13. sanitize
@@ -23,11 +25,11 @@
  *
  * Refusing to publish is a valid, recorded outcome. There is no path in this
  * file that fills a slot with a fabricated topic, an unsupported claim, an
- * unlicensed image or an article below the editor's bar because the daily
- * count would otherwise be short.
+ * unlicensed image or an article below the editor's bar because a publication
+ * day would otherwise have none.
  */
 
-const { getTheme, THEME_IDS } = require('./themes');
+const { getTheme } = require('./themes');
 const { gatherSourceItems, fetchDocumentText } = require('../research/fetchSources');
 const { isPrimary } = require('../research/sources');
 const dedupe = require('./dedupe');
@@ -43,6 +45,9 @@ const { PUBLIC_ORIGIN, buildSeo } = require('./seo');
 const { OUTCOME } = require('./outcomes');
 const { checkDraft, noteChecks, noteGeneration } = require('./checks');
 const { loadEditorial, runEditor } = require('./editor');
+const { chooseFormat } = require('./formats');
+const { capabilityTopic, chooseFeature } = require('./featureChoice');
+const { TITLE_PATTERN_WINDOW } = require('./standards');
 
 /*
  * `runSlot` is the pipeline's control-flow spine and is deliberately kept whole:
@@ -67,6 +72,8 @@ const { loadEditorial, runEditor } = require('./editor');
  * @param {Function} [context.fetchImpl]
  * @param {object} [context.aiDeps]
  * @param {Function} [context.clock] the wall clock, for the editor's time budget
+ * @param {number} [context.startedAt] when the run started, by `clock`: the
+ *   scheduler's start, so its own reads count; by default, now
  * @returns {Promise<{ outcome: string, slot: object, detail?: string, post?: object,
  *   closesDay?: boolean }>} `closesDay` when the editor refused the article
  *   after its revision: the scheduler closes the day
@@ -75,7 +82,7 @@ async function runSlot(slot, context) {
     const {
         store, mediaCredentials = new Map(), fetchImpl, aiDeps = {}, now = Date.now(), clock = Date.now,
     } = context;
-    const startedAt = clock();
+    const startedAt = Number.isFinite(context.startedAt) ? context.startedAt : clock();
     const theme = getTheme(slot.themeId);
     if (!theme) throw new Error(`Unknown theme "${slot.themeId}".`);
 
@@ -116,6 +123,9 @@ async function runSlot(slot, context) {
     // even when this read fails.
     const usedImages = usesKnowledge ? [] : await store.recentImages({ limit: IMAGE_REPEAT_WINDOW });
     const recentTitles = recentPosts.slice(0, 25).map((post) => post.title).filter(Boolean);
+    // The latest headlines, whose pattern the author must not reuse and the
+    // editor stage checks (`./standards.js`).
+    const lastTitles = recentPosts.slice(0, TITLE_PATTERN_WINDOW).map((post) => post.title).filter(Boolean);
     // The editor's bar, standing notes and examples, also read before any paid
     // AI request: no draft is judged without the bar, so none is written.
     let editorial;
@@ -131,6 +141,9 @@ async function runSlot(slot, context) {
     let topic = null;
     // The capability a SafeHaul article explains; null for the other themes.
     let feature = null;
+    // The article's format: the next after its theme's previous article's
+    // that fits the story (`./formats.js`).
+    let format = null;
 
     if (theme.requiresSources) {
         const { items } = await gatherSourceItems({
@@ -222,6 +235,7 @@ async function runSlot(slot, context) {
         // do not support.
         const lead = viable[0];
         topic = { title: lead.title, angle: theme.editorialAngle };
+        ({ format } = chooseFormat({ themeId: theme.id, recentPosts, lead }));
 
         // --- 5. Fact package -------------------------------------------------
         //
@@ -244,23 +258,33 @@ async function runSlot(slot, context) {
             return finish({ outcome: OUTCOME.SKIPPED_NO_SOURCES, slot, detail: sufficiency.reason });
         }
     } else {
-        // The SafeHaul theme is written from the approved capability package.
-        // Rotating by date keeps successive turns on different features without
-        // storing extra state. The theme's own day comes round every
-        // THEME_IDS.length days, so the count is of its turns, not of days:
-        // with 12 features and 3 themes, a day count reaches every third one.
-        const features = knowledgePackage.availableFeatures();
-        const dayNumber = Math.floor(Date.parse(`${slot.publicationDate}T00:00:00Z`) / 86400000);
-        feature = features[Math.floor(dayNumber / THEME_IDS.length) % features.length];
-        topic = {
-            title: `${feature.name}: what it does and where it stops`,
-            angle: `Explain the problem ${feature.name.toLowerCase()} addresses for a carrier, what SafeHaul actually does, and state its limitations honestly.`,
-        };
-
-        const repeat = dedupe.checkForDuplicate({ title: topic.title, sourceUrls: [] }, recentPosts);
-        if (repeat.duplicate) {
-            return finish({ outcome: OUTCOME.SKIPPED_ALL_DUPLICATES, slot, detail: `capability topic already covered (${repeat.reason})` });
+        // The SafeHaul theme is written from the approved capability package,
+        // about the capability covered least recently, never one covered in
+        // the last 30 days (`./featureChoice.js`). With none left, the theme
+        // has nothing to write and the day passes on, as with no sources.
+        let coverage;
+        try {
+            coverage = await store.featureCoverage();
+        } catch (error) {
+            // Never a guess at what was covered: the day passes on, and the
+            // row says why rather than "unhandled error".
+            console.error(`[blog/generate] the capability history could not be read: ${error?.message || 'unknown'}`);
+            return finish({
+                outcome: OUTCOME.SKIPPED_NO_SOURCES,
+                slot,
+                detail: 'The capability history could not be read, so no capability was chosen.',
+            });
         }
+        const choice = chooseFeature({
+            features: knowledgePackage.availableFeatures(),
+            coverage,
+            publicationDate: slot.publicationDate,
+        });
+        if (!choice.feature) return finish({ outcome: OUTCOME.SKIPPED_ALL_DUPLICATES, slot, detail: choice.reason });
+        ({ feature } = choice);
+        // The capability and an angle on it, never a headline to fill in.
+        topic = capabilityTopic(feature, choice.timesCovered);
+        ({ format } = chooseFormat({ themeId: theme.id, recentPosts }));
     }
 
     // --- 6. Generate -----------------------------------------------------------
@@ -269,11 +293,16 @@ async function runSlot(slot, context) {
     const brief = {
         theme,
         topic,
+        format,
         sources,
         knowledge: usesKnowledge ? knowledge : null,
         recentTitles,
+        lastTitles,
         standingNotes: editorial.notes,
         examples: editorial.examples,
+        // For the editor: the package's own entry for the capability an
+        // article about SafeHaul explains, never the whole package.
+        capability: feature ? knowledge.features.find((entry) => entry.name === feature.name) || null : null,
     };
 
     let generated;
@@ -351,8 +380,12 @@ async function runSlot(slot, context) {
         title: validated.title,
         slug: validated.slug,
         excerpt: validated.excerpt,
+        // The three short sentences the page shows as "Key points".
+        keyPoints: validated.keyPoints,
         contentBlocks: validated.blocks,
         theme: theme.id,
+        // The format it was written in, which the next of its theme differs from.
+        format: format.id,
         // The capability a SafeHaul article explains, which chose its cover.
         ...(feature && { featureId: feature.id }),
         publicationDate: slot.publicationDate,

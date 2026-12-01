@@ -231,8 +231,32 @@ async function recentForDeduplication({ days = DUPLICATE_WINDOW_DAYS, now = Date
             sourceUrls: (data.sources || []).map((source) => source.url).filter(Boolean),
             topicTokens: data.topicTokens || [],
             publicationDate: data.publicationDate,
+            // The article's format, so the next of its theme takes another
+            // (`pipeline/formats.js`); none on an article from before formats.
+            format: typeof data.format === 'string' ? data.format : null,
         };
     });
+}
+
+/**
+ * The capabilities the latest articles about SafeHaul explained, newest
+ * first: `{ featureId, publicationDate }` for each with a stored `featureId`,
+ * deleted ones included, since the capability was still covered. What picks
+ * the next one (`pipeline/featureChoice.js`). Counted in articles of every
+ * theme, `scan` of them, with no date cutoff, and only these three fields are
+ * read.
+ */
+async function featureCoverage({ scan = 200 } = {}) {
+    const snapshot = await collection()
+        .orderBy('publicationDate', 'desc')
+        .select('theme', 'featureId', 'publicationDate')
+        .limit(Math.max(1, Math.min(Number(scan) || 200, 400)))
+        .get();
+
+    return snapshot.docs
+        .map((doc) => doc.data() || {})
+        .filter((data) => data.theme === 'safehaul-education' && typeof data.featureId === 'string')
+        .map((data) => ({ featureId: data.featureId, publicationDate: data.publicationDate }));
 }
 
 /**
@@ -343,6 +367,40 @@ async function dayIsClosed(publicationDate) {
     return snapshot.exists && (snapshot.data() || {}).closed === true;
 }
 
+/** More days closed in a row than this bring the bar no lower (`pipeline/quality.js`). */
+const CLOSED_DAYS_READ = 60;
+
+/**
+ * How many days the editor closed for quality since the newest published
+ * article, by publication date: what brings the bar down
+ * (`pipeline/quality.js` `loweredBar`). Every closed day after it counts,
+ * whatever the days between held. A deleted article is not the newest
+ * published one, as it does not count towards the average either; with none
+ * published, every closed day counts. Both reads need no composite index.
+ *
+ * @returns {Promise<number>}
+ */
+async function closedDaysSinceLastArticle() {
+    const newest = await collection()
+        .where('status', '==', STATUS.PUBLISHED)
+        .orderBy('publicationDate', 'desc')
+        .select('publicationDate')
+        .limit(1)
+        .get();
+    const since = newest.empty ? '' : String((newest.docs[0].data() || {}).publicationDate || '');
+
+    const closed = await db.collection(DAYS_COLLECTION)
+        .where('publicationDate', '>', since)
+        .orderBy('publicationDate', 'desc')
+        .limit(CLOSED_DAYS_READ)
+        .get();
+
+    return closed.docs.filter((doc) => {
+        const data = doc.data() || {};
+        return data.closed === true && data.reason === 'quality';
+    }).length;
+}
+
 /** Slugs of published posts, for the sitemap and feed. */
 async function listPublishedSlugs({ limit = 500 } = {}) {
     const snapshot = await collection()
@@ -377,12 +435,14 @@ module.exports = {
     listForAdmin,
     softDeletePost,
     recentForDeduplication,
+    featureCoverage,
     recentImages,
     recentScoredPosts,
     readEditorLessons,
     mergeEditorLessons,
     closeDay,
     dayIsClosed,
+    closedDaysSinceLastArticle,
     listPublishedSlugs,
     toPublicPost,
 };

@@ -30,6 +30,7 @@ const store = require('../../blog/store');
 const runLedger = require('../../blog/runLedger');
 const { publishDueSlots } = require('../../blog/scheduler');
 const { REVISION_ENDS_BY_MS } = require('../../blog/pipeline/editor');
+const { availableFeatures } = require('../../ai/knowledge/safehaulCapabilities');
 const {
     NEWS_ITEM, draftArticle, editorAnswer, mockDays, mockGenerateArticle, mockLedger, mockPosts, mockReviewArticle,
     mockSettings, mockVerifyArticleClaims, researchFetch, resetBlogState,
@@ -37,7 +38,7 @@ const {
 
 const FIRST_TITLE = draftArticle().title;
 const REVISED_TITLE = 'FMCSA Hours-of-Service Records: The Four Things Carriers Must Now Keep';
-const SLOT = '2026-08-02_industry-news';
+const SLOT = '2026-08-03_industry-news';
 const SUPPORTED = { supported: true, unsupportedClaims: [], notes: '' };
 
 /** Each call's answer in turn, the last repeated; an `Error` is thrown. */
@@ -83,9 +84,9 @@ function seedScored(overalls, { status = 'published' } = {}) {
     });
 }
 
-// 07:30 in Chicago on 2026-08-02: the day's first run, for industry news.
+// 07:30 in Chicago on Monday 2026-08-03: the day's first run, for industry news.
 const run = (utc = '12:30:00') => publishDueSlots({
-    now: Date.parse(`2026-08-02T${utc}Z`), fetchImpl: researchFetch(), mediaCredentials: new Map(),
+    now: Date.parse(`2026-08-03T${utc}Z`), fetchImpl: researchFetch(), mediaCredentials: new Map(),
 });
 const rowOf = (outcome) => mockLedger.find((row) => row.outcome === outcome);
 
@@ -141,12 +142,23 @@ describe('a draft at or above the bar', () => {
         expect(mockPosts.get(SLOT).editorReview).toMatchObject({ overall: 7, bar: 7, revised: false });
     });
 
-    it('tells the editor an article about SafeHaul is written from the capability package', async () => {
+    it('tells the editor an article about SafeHaul is written from the capability package, and gives it that capability', async () => {
         // 09:30 in Chicago: the day passes to the SafeHaul theme.
         await run('14:30:00');
 
-        expect(mockReviewArticle.mock.calls[0][0]).toMatchObject({ writtenFromKnowledge: true, sources: [] });
-        expect(mockPosts.get('2026-08-02_safehaul-education').editorReview.overall).toBe(8);
+        const post = mockPosts.get('2026-08-03_safehaul-education');
+        const feature = availableFeatures().find((each) => each.id === post.featureId);
+        expect(mockReviewArticle.mock.calls[0][0]).toMatchObject({
+            writtenFromKnowledge: true,
+            sources: [],
+            capability: { name: feature.name, status: feature.status, description: feature.description, limitations: feature.limitations },
+        });
+        expect(post.editorReview.overall).toBe(8);
+    });
+
+    it('gives the editor no capability for an article from outside sources', async () => {
+        await run();
+        expect(mockReviewArticle.mock.calls[0][0].capability).toBeNull();
     });
 });
 
@@ -228,7 +240,7 @@ describe('a draft below the bar', () => {
         reviewsInTurn(editorAnswer(6), editorAnswer(6));
         await run();
 
-        expect(mockDays.get('2026-08-02')).toMatchObject({
+        expect(mockDays.get('2026-08-03')).toMatchObject({
             closed: true, reason: 'quality', slotKey: SLOT, themeId: 'industry-news',
             detail: expect.stringMatching(/^The editor scored the revision 6\.0/),
         });
@@ -240,24 +252,25 @@ describe('a draft below the bar', () => {
         expect(mockGenerateArticle.mock.calls.length).toBe(calls);
         expect(mockLedger).toHaveLength(1);
 
-        // The next day is offered to its own theme at 07:30, as any day is.
+        // The next publication day, Wednesday, is offered to its own theme at
+        // 07:30, as any is.
         const tomorrow = await publishDueSlots({
-            now: Date.parse('2026-08-03T12:30:00Z'), fetchImpl: researchFetch(), mediaCredentials: new Map(),
+            now: Date.parse('2026-08-05T12:30:00Z'), fetchImpl: researchFetch(), mediaCredentials: new Map(),
         });
         expect(tomorrow.attempted).toBe(1);
         expect(tomorrow).not.toHaveProperty('daySkipped');
     });
 
     it('stands down an article written while the day closed', async () => {
-        mockDays.set('2026-08-02', { closed: true });
-        const post = { title: 'A', slug: 'a', theme: 'recruitment', publicationDate: '2026-08-02' };
+        mockDays.set('2026-08-03', { closed: true });
+        const post = { title: 'A', slug: 'a', theme: 'recruitment', publicationDate: '2026-08-03' };
 
-        expect(await store.createPost(post)).toEqual({ created: false, id: '2026-08-02_recruitment', dayClosed: true });
+        expect(await store.createPost(post)).toEqual({ created: false, id: '2026-08-03_recruitment', dayClosed: true });
         expect(mockPosts.size).toBe(0);
 
         const result = await generate.runSlot(
-            { themeId: 'industry-news', publicationDate: '2026-08-02', key: SLOT, slotIndex: 0 },
-            { store, fetchImpl: researchFetch(), now: Date.parse('2026-08-02T12:30:00Z') },
+            { themeId: 'industry-news', publicationDate: '2026-08-03', key: SLOT, slotIndex: 0 },
+            { store, fetchImpl: researchFetch(), now: Date.parse('2026-08-03T12:30:00Z') },
         );
         expect(result).toMatchObject({
             outcome: 'skipped_slot_taken', detail: 'The editor closed this day while the article was being written.',
@@ -277,6 +290,51 @@ describe('a draft below the bar', () => {
         expect(mockDays.size).toBe(0);
     });
 
+    it('counts the run\'s time from the scheduler\'s start, its own reads included', async () => {
+        let now = 0;
+        // Reading the day's state takes 405 of the run's seconds: 15 are left
+        // before the editor's 420, under the 20 a review needs.
+        const closed = jest.spyOn(store, 'dayIsClosed').mockImplementation(async () => {
+            now += 405000;
+            return false;
+        });
+        try {
+            const summary = await publishDueSlots({
+                now: Date.parse('2026-08-03T12:30:00Z'), clock: () => now, fetchImpl: researchFetch(), mediaCredentials: new Map(),
+            });
+            expect(summary.results.map((entry) => [entry.outcome, entry.detail]))
+                .toEqual([['skipped_unreviewed', 'No time was left to review the article.']]);
+        } finally {
+            closed.mockRestore();
+        }
+        expect(mockReviewArticle).not.toHaveBeenCalled();
+        expect(mockPosts.size).toBe(0);
+    });
+
+    it('counts a manual check\'s time from the callable\'s start, its guard included', async () => {
+        const callables = require('../../blog/callables');
+        const at = Date.parse('2026-08-03T12:30:00Z');
+        // The callable's first reading of the clock is its start; every later
+        // one, from the guard on, is 405 seconds later.
+        let readings = 0;
+        const clock = jest.spyOn(Date, 'now').mockImplementation(() => {
+            readings += 1;
+            return readings === 1 ? at : at + 405000;
+        });
+        let response;
+        try {
+            response = await callables.runBlogPublicationNow({
+                auth: { uid: 'sa1', token: { globalRole: 'super_admin', auth_time: Math.floor(at / 1000) } },
+                data: {},
+            });
+        } finally {
+            clock.mockRestore();
+        }
+        expect(response.results.map((entry) => [entry.outcome, entry.detail]))
+            .toEqual([['skipped_unreviewed', 'No time was left to review the article.']]);
+        expect(mockReviewArticle).not.toHaveBeenCalled();
+    });
+
     it('is not revised when no time is left for it; the day stays open for a later run', async () => {
         let now = 0;
         // The first review ends with 20 seconds left of the editor's time.
@@ -286,8 +344,8 @@ describe('a draft below the bar', () => {
         });
 
         const result = await generate.runSlot(
-            { themeId: 'industry-news', publicationDate: '2026-08-02', key: SLOT, slotIndex: 0 },
-            { store, fetchImpl: researchFetch(), now: Date.parse('2026-08-02T12:30:00Z'), clock: () => now },
+            { themeId: 'industry-news', publicationDate: '2026-08-03', key: SLOT, slotIndex: 0 },
+            { store, fetchImpl: researchFetch(), now: Date.parse('2026-08-03T12:30:00Z'), clock: () => now },
         );
 
         expect(result).toMatchObject({
@@ -370,8 +428,8 @@ describe('a revision that does not pass its checks', () => {
         });
 
         const result = await generate.runSlot(
-            { themeId: 'industry-news', publicationDate: '2026-08-02', key: SLOT, slotIndex: 0 },
-            { store, fetchImpl: researchFetch(), now: Date.parse('2026-08-02T12:30:00Z'), clock: () => now },
+            { themeId: 'industry-news', publicationDate: '2026-08-03', key: SLOT, slotIndex: 0 },
+            { store, fetchImpl: researchFetch(), now: Date.parse('2026-08-03T12:30:00Z'), clock: () => now },
         );
 
         expect(result).toMatchObject({
@@ -474,6 +532,90 @@ describe('the bar', () => {
     });
 });
 
+describe('the bar while no article publishes', () => {
+    const TEN = Array(10).fill(8.3);
+
+    it('comes down 0.25 for each day the editor closed since the newest article, and the article keeps both bars', async () => {
+        seedScored(TEN);
+        await store.closeDay('2026-07-27', { slotKey: '2026-07-27_industry-news' });
+        await store.closeDay('2026-07-29', { slotKey: '2026-07-29_recruitment' });
+        reviewsInTurn(editorAnswer(7.9));
+
+        expect((await run()).published).toBe(1);
+
+        expect(mockReviewArticle.mock.calls[0][0].bar).toBe(7.8);
+        expect(mockGenerateArticle).toHaveBeenCalledTimes(1);
+        expect(mockPosts.get(SLOT).editorReview).toMatchObject({
+            overall: 7.9, bar: 7.8, barDecay: { base: 8.3, closedDays: 2, reduction: 0.5 }, revised: false,
+        });
+    });
+
+    it('goes back to the average as soon as an article publishes', async () => {
+        seedScored(TEN);
+        await store.closeDay('2026-07-27', { slotKey: '2026-07-27_industry-news' });
+        reviewsInTurn(editorAnswer(8.1), editorAnswer(8.4));
+
+        await run();
+        expect(mockReviewArticle.mock.calls[0][0].bar).toBe(8.05);
+
+        // Wednesday at 08:30, for the SafeHaul theme: the newest article is
+        // Monday's, so no closed day counts.
+        await publishDueSlots({ now: Date.parse('2026-08-05T13:30:00Z'), fetchImpl: researchFetch(), mediaCredentials: new Map() });
+        // The average of the latest ten, Monday's 8.1 among them.
+        expect(mockReviewArticle.mock.calls[1][0].bar).toBe(8.3);
+        expect(mockPosts.get('2026-08-05_safehaul-education').editorReview).not.toHaveProperty('barDecay');
+    });
+
+    it('names the lowered bar to two decimals when the day closes below it', async () => {
+        seedScored(TEN);
+        await store.closeDay('2026-07-31', { slotKey: '2026-07-31_safehaul-education' });
+        reviewsInTurn(editorAnswer(7), editorAnswer(7.5));
+
+        await run();
+
+        expect(rowOf('skipped_quality').detail)
+            .toBe('The editor scored the revision 7.5 (the first draft 7.0), below the bar of 8.05, so the day has no article.');
+        expect(mockDays.get('2026-08-03')).toMatchObject({ closed: true, reason: 'quality' });
+    });
+
+    it('never comes below 7, and counts only the editor\'s closures after the newest published article', async () => {
+        seedScored(Array(10).fill(7.2));
+        // A deleted article is not the newest published one.
+        mockPosts.set('2026-07-28_industry-news', {
+            title: 'Removed', theme: 'industry-news', status: 'deleted', publicationDate: '2026-07-28', editorReview: { overall: 9 },
+        });
+        await store.closeDay('2026-07-05', { slotKey: 'before-the-newest' });
+        await store.closeDay('2026-07-27', { slotKey: 'one' });
+        await store.closeDay('2026-07-29', { slotKey: 'two' });
+        await store.closeDay('2026-07-31', { slotKey: 'three' });
+        mockDays.set('2026-07-30', { publicationDate: '2026-07-30', closed: true, reason: 'something-else' });
+
+        expect(await store.closedDaysSinceLastArticle()).toBe(3);
+        reviewsInTurn(editorAnswer(7));
+        await run();
+
+        expect(mockReviewArticle.mock.calls[0][0].bar).toBe(7);
+        expect(mockPosts.get(SLOT).editorReview).toMatchObject({
+            bar: 7, barDecay: { base: 7.2, closedDays: 3, reduction: 0.2 },
+        });
+    });
+
+    it('is the average\'s own when the closed days cannot be read, and the run goes on', async () => {
+        seedScored(TEN);
+        const read = jest.spyOn(store, 'closedDaysSinceLastArticle').mockRejectedValue(new Error('firestore down'));
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        reviewsInTurn(editorAnswer(8.3));
+        try {
+            expect((await run()).published).toBe(1);
+        } finally {
+            read.mockRestore();
+            warn.mockRestore();
+        }
+        expect(mockReviewArticle.mock.calls[0][0].bar).toBe(8.3);
+        expect(mockPosts.get(SLOT).editorReview).not.toHaveProperty('barDecay');
+    });
+});
+
 describe('the standing notes and the examples', () => {
     it('merges each review\'s lessons into the standing notes, newest first', async () => {
         mockSettings.set('editorLessons', {
@@ -537,8 +679,8 @@ describe('the ledger and the manual check', () => {
 
     it('tells the console a closed day was skipped, not published', async () => {
         const callables = require('../../blog/callables');
-        const at = Date.parse('2026-08-02T15:30:00Z');
-        mockDays.set('2026-08-02', { closed: true, reason: 'quality' });
+        const at = Date.parse('2026-08-03T15:30:00Z');
+        mockDays.set('2026-08-03', { closed: true, reason: 'quality' });
         const clock = jest.spyOn(Date, 'now').mockReturnValue(at);
         try {
             const response = await callables.runBlogPublicationNow({

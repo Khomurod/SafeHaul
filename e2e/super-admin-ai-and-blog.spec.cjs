@@ -309,15 +309,15 @@ test.describe('Super Admin AI Integrations: the Jobs tab', () => {
       await page.setViewportSize({ width, height });
       await openJobs(page);
       await expectNoHorizontalOverflow(page, `AI Jobs @ ${label}`);
-      await page.getByRole('button', { name: 'Change order for Write daily blog articles' }).click();
-      await expect(page.getByRole('list', { name: 'Own order for Write daily blog articles, editing' })).toBeVisible();
+      await page.getByRole('button', { name: 'Change order for Write blog articles' }).click();
+      await expect(page.getByRole('list', { name: 'Own order for Write blog articles, editing' })).toBeVisible();
       await expectNoHorizontalOverflow(page, `AI Jobs editor @ ${label}`);
     });
   }
 
   test('@a11y the jobs, with a job\'s editor open, have no serious or critical axe violations', async ({ page }) => {
     await openJobs(page);
-    await page.getByRole('button', { name: 'Change order for Write daily blog articles' }).click();
+    await page.getByRole('button', { name: 'Change order for Write blog articles' }).click();
     await expect(page.getByRole('combobox', { name: 'Add a service' })).toBeVisible();
     const results = await new AxeBuilder({ page }).analyze();
     const blocking = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
@@ -523,7 +523,7 @@ test.describe('Super Admin AI Integrations: the Log tab', () => {
     await expect(licence.getByText('Anthropic Claude', { exact: true })).toBeVisible();
     await expect(licence.getByText('3.2s')).toBeVisible();
 
-    const article = request(page, 'Write daily blog articles, Writing an article, Done by backup');
+    const article = request(page, 'Write blog articles, Writing an article, Done by backup');
     await expect(article.getByText('Google Gemini: resting. Groq answered.')).toBeVisible();
     const report = request(page, 'Import PSP and MVR reports, Reading a PSP report, Done by backup');
     await expect(report.getByText('Anthropic Claude, then Groq')).toBeVisible();
@@ -532,7 +532,7 @@ test.describe('Super Admin AI Integrations: the Log tab', () => {
     await expect(request(page, 'Place fields in E-Docs, Failed').getByText('Refused by the service.')).toBeVisible();
     await expect(request(page, "Read company documents, Reading a driver's paperwork, Failed")
       .getByText('Every service failed.')).toBeVisible();
-    await expect(request(page, 'Write daily blog articles, Fact-checking an article, Done')
+    await expect(request(page, 'Write blog articles, Fact-checking an article, Done')
       .getByText("Found claims it couldn't back up, so the article was not published.")).toBeVisible();
     await expect(request(page, 'Connection test, Test button, Done')).toBeVisible();
     await expectNoHorizontalOverflow(page, 'AI Log');
@@ -549,17 +549,17 @@ test.describe('Super Admin AI Integrations: the Log tab', () => {
     await page.getByRole('group', { name: 'Result' }).getByRole('button', { name: 'All', exact: true }).click();
     await page.getByRole('button', { name: 'Filters' }).click();
     // A job of several kinds of request is picked from the answer: the server takes one task type.
-    await page.getByRole('combobox', { name: 'Job' }).selectOption({ label: 'Write daily blog articles' });
+    await page.getByRole('combobox', { name: 'Job' }).selectOption({ label: 'Write blog articles' });
     await expect(requests(page).getByRole('rowheader')).toHaveCount(2);
-    await expect(request(page, 'Write daily blog articles, Writing an article')).toBeVisible();
-    await expect(request(page, 'Write daily blog articles, Fact-checking an article')).toBeVisible();
+    await expect(request(page, 'Write blog articles, Writing an article')).toBeVisible();
+    await expect(request(page, 'Write blog articles, Fact-checking an article')).toBeVisible();
 
     asked = readAsking(page, (data) => data.providerId === 'groq');
     await page.getByRole('combobox', { name: 'Service' }).selectOption({ label: 'Groq' });
     expect((await asked).postDataJSON().data).toEqual({ providerId: 'groq' });
     // Only the article Groq wrote: Mistral checked the other one.
     await expect(requests(page).getByRole('rowheader')).toHaveCount(1);
-    await expect(request(page, 'Write daily blog articles, Writing an article, Done by backup')).toBeVisible();
+    await expect(request(page, 'Write blog articles, Writing an article, Done by backup')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Filters 2 applied' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Clear filters' }).click();
@@ -710,7 +710,7 @@ test.describe('Super Admin Blog Posts', () => {
 
   test('explains the publication cadence and what deletion does', async ({ page }) => {
     await openBlog(page);
-    await expect(page.getByText(/One article\s+publishes each day/)).toBeVisible();
+    await expect(page.getByText(/Three articles publish a week, on Monday/)).toBeVisible();
     await expect(page.getByText(/the feed and the sitemap immediately/)).toBeVisible();
   });
 

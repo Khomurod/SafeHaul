@@ -5,8 +5,8 @@
  */
 
 const {
-    BAR_FLOOR, BAR_CAP, BAR_WINDOW, MAX_LESSONS, EXAMPLE_COUNT,
-    qualityBar, qualityFigures, examplesFrom, lessonKey, mergeLessons,
+    BAR_FLOOR, BAR_CAP, BAR_STEP, BAR_WINDOW, MAX_LESSONS, EXAMPLE_COUNT,
+    qualityBar, loweredBar, qualityFigures, examplesFrom, lessonKey, mergeLessons,
 } = require('../../blog/pipeline/quality');
 
 /** Scored published articles, newest first, one per overall given. */
@@ -51,12 +51,41 @@ describe('the bar', () => {
     });
 });
 
+describe('the bar while no article publishes', () => {
+    it('comes down 0.25 for each day the editor closed since the newest article', () => {
+        expect(BAR_STEP).toBe(0.25);
+        expect(loweredBar(8.3, 0)).toEqual({ bar: 8.3, reduction: 0, closedDays: 0 });
+        expect(loweredBar(8.3, 1)).toEqual({ bar: 8.05, reduction: 0.25, closedDays: 1 });
+        expect(loweredBar(8.3, 2)).toEqual({ bar: 7.8, reduction: 0.5, closedDays: 2 });
+        expect(loweredBar(8.5, 3)).toEqual({ bar: 7.75, reduction: 0.75, closedDays: 3 });
+        // In hundredths: no 7.799999 from floating point.
+        expect(loweredBar(7.7, 1).bar).toBe(7.45);
+    });
+
+    it('never comes below 7, and the cap stays', () => {
+        expect(loweredBar(7.2, 2)).toEqual({ bar: 7, reduction: 0.2, closedDays: 2 });
+        expect(loweredBar(8.5, 6)).toEqual({ bar: 7, reduction: 1.5, closedDays: 6 });
+        expect(loweredBar(8.5, 20)).toEqual({ bar: 7, reduction: 1.5, closedDays: 20 });
+        expect(loweredBar(7, 3)).toEqual({ bar: 7, reduction: 0, closedDays: 3 });
+        expect(loweredBar(9, 0).bar).toBe(8.5);
+    });
+
+    it('treats a missing or nonsense count as no days', () => {
+        for (const days of [undefined, null, -1, 1.5, '2', Number.NaN]) {
+            expect(loweredBar(8, days)).toEqual({ bar: 8, reduction: 0, closedDays: 0 });
+        }
+    });
+});
+
 describe('the figures the screen shows', () => {
     it('gives the bar, its floor and cap, the average of the window and how the latest article moved it', () => {
         // Newest first: the latest scored 9; the ten before it averaged 7.5.
         const list = scored(9, 8, 7, 8, 7, 8, 7, 8, 7, 8, 7);
         expect(qualityFigures(list)).toEqual({
             bar: 7.7,
+            baseBar: 7.7,
+            barReduction: 0,
+            closedDays: 0,
             floor: 7,
             cap: 8.5,
             window: 10,
@@ -66,9 +95,16 @@ describe('the figures the screen shows', () => {
         });
     });
 
+    it('gives the bar a new article must reach, the bar the average sets, and the step down between them', () => {
+        const list = scored(9, 8, 7, 8, 7, 8, 7, 8, 7, 8, 7);
+        expect(qualityFigures(list, { closedDays: 2 })).toMatchObject({
+            bar: 7.2, baseBar: 7.7, barReduction: 0.5, closedDays: 2, average: 7.7,
+        });
+    });
+
     it('says nothing of an average before any article is scored', () => {
         expect(qualityFigures([])).toEqual({
-            bar: 7, floor: 7, cap: 8.5, window: 10, average: null, count: 0, previousAverage: null,
+            bar: 7, baseBar: 7, barReduction: 0, closedDays: 0, floor: 7, cap: 8.5, window: 10, average: null, count: 0, previousAverage: null,
         });
         expect(qualityFigures(scored(8))).toMatchObject({ bar: 8, average: 8, count: 1, previousAverage: null });
     });

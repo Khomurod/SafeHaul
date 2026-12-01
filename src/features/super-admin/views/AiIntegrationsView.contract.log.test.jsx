@@ -191,7 +191,7 @@ describe('each request: time, job, service, result and how long it took', () => 
         expect(licence.getByText('3.0s')).toBeTruthy();
 
         // A job of several kinds of request says which one this was.
-        const article = within(row(table, 'Write daily blog articles, Writing an article, Done'));
+        const article = within(row(table, 'Write blog articles, Writing an article, Done'));
         expect(article.getByText('Google Gemini')).toBeTruthy();
         expect(article.getByText('15.4s')).toBeTruthy();
 
@@ -236,7 +236,7 @@ describe('each request: time, job, service, result and how long it took', () => 
         expect(backup.getByText('Done by backup')).toBeTruthy();
         expect(backup.getByText('Google Gemini: usage limit reached; Mistral: model not available. Groq answered.')).toBeTruthy();
 
-        expect(within(row(table, 'Write daily blog articles, Writing an article, Done')).getByText('Done')).toBeTruthy();
+        expect(within(row(table, 'Write blog articles, Writing an article, Done')).getByText('Done')).toBeTruthy();
 
         const failed = within(row(table, 'Import PSP and MVR reports, Reading a PSP report, Failed'));
         expect(failed.getByText('Failed')).toBeTruthy();
@@ -255,7 +255,7 @@ describe('each request: time, job, service, result and how long it took', () => 
             ],
         }]);
 
-        const article = within(row(table, 'Write daily blog articles, Writing an article, Done by backup'));
+        const article = within(row(table, 'Write blog articles, Writing an article, Done by backup'));
         expect(article.getByText('OpenRouter: resting. Groq answered.')).toBeTruthy();
         expect(article.getByText('Groq')).toBeTruthy();
     });
@@ -265,7 +265,7 @@ describe('each request: time, job, service, result and how long it took', () => 
             ...DONE, id: 't4', taskType: 'article_fact_check', providerId: 'mistral', attemptedProviders: ['mistral'], verdict: 'unsupported',
         }]);
 
-        const check = within(row(table, 'Write daily blog articles, Fact-checking an article, Done'));
+        const check = within(row(table, 'Write blog articles, Fact-checking an article, Done'));
         expect(check.getByText("Found claims it couldn't back up, so the article was not published.")).toBeTruthy();
     });
 
@@ -397,7 +397,7 @@ describe('the filters', () => {
         const job = screen.getByRole('combobox', { name: 'Job' });
         expect(within(job).getAllByRole('option').map((option) => option.textContent)).toEqual([
             'Any job', "Read a driver's licence photo", 'Import PSP and MVR reports', 'Read company documents',
-            'Place fields in E-Docs', 'Write daily blog articles', 'Connection tests',
+            'Place fields in E-Docs', 'Write blog articles', 'Connection tests',
         ]);
         const service = screen.getByRole('combobox', { name: 'Service' });
         expect(within(service).getAllByRole('option').map((option) => option.textContent)).toEqual([
@@ -429,7 +429,7 @@ describe('the filters', () => {
         await waitFor(() => expect(row(table, 'Place fields in E-Docs, Done')).toBeTruthy());
         expect(lastRequest()).toEqual({ outcome: 'success' });
         expect(within(table).getAllByRole('rowheader')).toHaveLength(2);
-        expect(row(table, 'Write daily blog articles, Writing an article, Done')).toBeTruthy();
+        expect(row(table, 'Write blog articles, Writing an article, Done')).toBeTruthy();
         const reads = callables.listAiTelemetry.mock.calls.length;
 
         fireEvent.click(screen.getByRole('button', { name: 'Done by backup' }));
@@ -463,8 +463,8 @@ describe('the filters', () => {
         fireEvent.change(screen.getByRole('combobox', { name: 'Job' }), { target: { value: 'blog' } });
 
         await waitFor(() => expect(within(table).getAllByRole('rowheader')).toHaveLength(2));
-        expect(row(table, 'Write daily blog articles, Writing an article')).toBeTruthy();
-        expect(row(table, 'Write daily blog articles, Fact-checking an article')).toBeTruthy();
+        expect(row(table, 'Write blog articles, Writing an article')).toBeTruthy();
+        expect(row(table, 'Write blog articles, Fact-checking an article')).toBeTruthy();
         await new Promise((resolve) => { setTimeout(resolve, 400); });
         // Nothing new to ask the server, so no new read; no task type it would drop.
         expect(callables.listAiTelemetry).toHaveBeenCalledTimes(reads);

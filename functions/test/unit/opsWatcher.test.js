@@ -4,7 +4,8 @@
  * The router, the blog store, the ledger, telemetry, the settings document and
  * Telegram are all mocked at their module boundaries; their own suites own
  * their behaviour. Pinned here: one message per change and none otherwise, the
- * words a message uses, and an undelivered alert being retried, not lost.
+ * words a message uses, an undelivered alert being retried, not lost, and the
+ * blog judged by its publication days (Monday, Wednesday, Friday) alone.
  */
 
 jest.mock('firebase-functions/v2/scheduler', () => ({ onSchedule: jest.fn((_opts, fn) => fn) }));
@@ -235,38 +236,93 @@ describe('when it speaks', () => {
         expect(written().checks.text.status).toBe('ok');
     });
 
-    it('raises the blog when neither yesterday nor today has an article, with the reasons', async () => {
-        mockUnfilledSlots.mockImplementation(async (slots) => slots);
+    /** Articles on these days only; every other day's slots are empty. */
+    const articlesOn = (...dates) => mockUnfilledSlots.mockImplementation(
+        async (slots) => (dates.includes(slots[0].publicationDate) ? slots.slice(1) : slots),
+    );
+    // Monday 3 August 2026 in Chicago (CDT): 10:40, and the day's last check at 23:40.
+    const MONDAY_MORNING = Date.parse('2026-08-03T15:40:00Z');
+    const MONDAY_NIGHT = Date.parse('2026-08-04T04:40:00Z');
+
+    it('raises the blog at a missed publication day\'s last check, naming the day and its reasons', async () => {
+        articlesOn('2026-07-31');
         mockReadRecentSlotRuns.mockResolvedValue({
             entries: [
-                { publicationDate: '2026-08-02', outcome: 'skipped_no_sources' },
-                { publicationDate: '2026-08-01', outcome: 'failed_generation' },
-                { publicationDate: '2026-08-01', outcome: 'skipped_no_sources' },
-                // Older days say nothing about this miss.
-                { publicationDate: '2026-07-20', outcome: 'skipped_validation' },
+                { publicationDate: '2026-08-03', outcome: 'skipped_no_sources' },
+                { publicationDate: '2026-08-03', outcome: 'failed_generation' },
+                { publicationDate: '2026-08-03', outcome: 'skipped_no_sources' },
+                // The Friday before says nothing about this miss.
+                { publicationDate: '2026-07-31', outcome: 'skipped_validation' },
             ],
         });
 
-        await runWatch({ now: NOW });
+        await runWatch({ now: MONDAY_NIGHT });
 
         const text = mockSendMessage.mock.calls[0][2];
-        expect(text).toContain('блог не опубликовал статью ни вчера, ни сегодня');
+        expect(text).toContain('⚠️ SafeHaul: блог не опубликовал статью в понедельник (08/03/2026).');
         expect(text).toContain('Причины: нет свежих источников, ИИ не написал статью.');
         expect(text).not.toContain('черновик не прошёл проверку');
-        // Yesterday and today, in Chicago.
-        expect(mockUnfilledSlots.mock.calls.map(([slots]) => slots[0].publicationDate)).toEqual(['2026-08-02', '2026-08-01']);
+        // Only Monday, in Chicago, though 04:40 UTC is Tuesday.
+        expect(mockUnfilledSlots.mock.calls.map(([slots]) => slots[0].publicationDate)).toEqual(['2026-08-03']);
+        expect(written().checks.blog).toMatchObject({ status: 'down', detail: 'нет свежих источников, ИИ не написал статью' });
+    });
+
+    it('waits while a publication day is still open, if the one before it has its article', async () => {
+        articlesOn('2026-07-31');
+
+        await runWatch({ now: MONDAY_MORNING });
+
+        expect(mockSendMessage).not.toHaveBeenCalled();
+        expect(written().checks.blog.status).toBe('ok');
+        // Monday is still open, so the Friday before is what counts.
+        expect(mockUnfilledSlots.mock.calls.map(([slots]) => slots[0].publicationDate)).toEqual(['2026-08-03', '2026-07-31']);
+    });
+
+    it.each([
+        ['Tuesday', '2026-08-04T15:40:00Z', '2026-08-03'],
+        ['Saturday', '2026-08-08T15:40:00Z', '2026-08-07'],
+        ['Sunday', '2026-08-09T04:40:00Z', '2026-08-07'],
+        ['Sunday night', '2026-08-10T04:40:00Z', '2026-08-07'],
+    ])('never raises it on a %s, a day with no article due', async (_day, at, covered) => {
+        // Not even an article from the day before: only the last publication day counts.
+        articlesOn(covered);
+
+        await runWatch({ now: Date.parse(at) });
+
+        expect(mockSendMessage).not.toHaveBeenCalled();
+        expect(written().checks.blog.status).toBe('ok');
+        expect(mockUnfilledSlots.mock.calls.map(([slots]) => slots[0].publicationDate)).toEqual([covered]);
+    });
+
+    it('stays down, and quiet, through the days after a missed publication day', async () => {
+        mockSettings.readSettings.mockResolvedValue(saved({ checks: { blog: { status: 'down', since: 'Monday night' } } }));
+        articlesOn('2026-07-31');
+
+        for (const at of ['2026-08-04T15:40:00Z', '2026-08-05T10:40:00Z']) await runWatch({ now: Date.parse(at) });
+
+        expect(mockSendMessage).not.toHaveBeenCalled();
+        expect(written().checks.blog).toMatchObject({ status: 'down', since: 'Monday night' });
+    });
+
+    it('raises it the day after when the publication day\'s last check found nothing to say', async () => {
+        // The 23:40 check did not run; Tuesday's first finds Monday missed.
+        articlesOn('2026-07-31');
+
+        await runWatch({ now: Date.parse('2026-08-04T05:40:00Z') });
+
+        expect(mockSendMessage.mock.calls[0][2]).toContain('блог не опубликовал статью в понедельник (08/03/2026).');
     });
 
     it("names the editor's refusals in plain words", async () => {
-        mockUnfilledSlots.mockImplementation(async (slots) => slots);
+        articlesOn('2026-07-31');
         mockReadRecentSlotRuns.mockResolvedValue({
             entries: [
-                { publicationDate: '2026-08-02', outcome: 'skipped_unreviewed' },
-                { publicationDate: '2026-08-01', outcome: 'skipped_quality' },
+                { publicationDate: '2026-08-03', outcome: 'skipped_unreviewed' },
+                { publicationDate: '2026-08-03', outcome: 'skipped_quality' },
             ],
         });
 
-        await runWatch({ now: NOW });
+        await runWatch({ now: MONDAY_NIGHT });
 
         expect(mockSendMessage.mock.calls[0][2])
             .toContain('Причины: редактор не смог оценить статью, статья ниже планки качества редактора.');
@@ -274,10 +330,11 @@ describe('when it speaks', () => {
 
     it('clears the blog as soon as an article is out, a deleted one included', async () => {
         mockSettings.readSettings.mockResolvedValue(saved({ checks: { blog: { status: 'down', since: 'earlier' } } }));
-        // Today's slots: one holds an article (perhaps since deleted, which still counts).
-        mockUnfilledSlots.mockImplementation(async (slots) => slots.slice(1));
+        // Wednesday's slots: one holds an article (perhaps since deleted, which still counts),
+        // though Monday has none.
+        articlesOn('2026-08-05');
 
-        await runWatch({ now: NOW });
+        await runWatch({ now: Date.parse('2026-08-05T15:40:00Z') });
 
         expect(mockSendMessage.mock.calls[0][2]).toBe('✅ SafeHaul: блог снова публикует статьи.');
     });

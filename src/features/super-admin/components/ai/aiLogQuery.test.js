@@ -16,7 +16,7 @@ const JOBS = [
     { id: 'reports', label: 'Import PSP and MVR reports', taskTypes: ['psp_report_extraction', 'mvr_extraction'] },
     {
         id: 'blog',
-        label: 'Write daily blog articles',
+        label: 'Write blog articles',
         taskTypes: ['article_generation', 'article_fact_check', 'capability_claim_check', 'topic_selection'],
     },
 ];
@@ -29,7 +29,7 @@ describe('the Job filter', () => {
         expect(jobChoices(JOBS)).toEqual([
             { value: 'licence_photo', label: "Read a driver's licence photo" },
             { value: 'reports', label: 'Import PSP and MVR reports' },
-            { value: 'blog', label: 'Write daily blog articles' },
+            { value: 'blog', label: 'Write blog articles' },
             { value: CONNECTION_TESTS, label: 'Connection tests' },
         ]);
         expect(jobChoices(undefined)).toEqual([{ value: CONNECTION_TESTS, label: 'Connection tests' }]);

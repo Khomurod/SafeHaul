@@ -1427,7 +1427,7 @@ Meta's `X-Hub-Signature-256`, compared in constant time; SHA-1 alone is refused.
 |---|---|---|
 | `enforceFeatureSchedules` | every 15 min | Auto-disables features whose `featureSchedules` entry has passed; reads only `featureSchedules` |
 | `reconcilePublicProfilesSchedule` | every 60 min | Rewrites public profiles the `onWrite` trigger cannot reach (after a projection change) |
-| `publishScheduledBlogPosts` | hourly at :15, America/Chicago | From 07:00, offers the day to one theme per run, in rotation, until its one article publishes or the editor closes the day |
+| `publishScheduledBlogPosts` | hourly at :15, America/Chicago | On Monday, Wednesday and Friday from 07:00, offers the day to one theme per run, the day's own first, until its one article publishes or the editor closes the day; on other days does nothing |
 | `processVerificationReminders` | every 24 h | PEV reminders at 5 / 15 / 20 days, each logged sent or not (a failed one is retried next run); at 30 days marks `no_response`, notifies the sender (bell), files the record of attempts (PDF, DQ file) and notifies the carrier (email, citing 49 CFR 391.23(c) and saying the record reached the DQ file only when it did): the good-faith record. Only live requests, each moved only while still live; never overwrites a Completed row |
 | `autoSendPostApplicationForms` | every 15 min | For applications submitted through the public form 30 min–2 h ago (`submittedAt`, oldest first), sends each required, enabled post-application form by Send to driver's rules: a new request, or flags on for one the thank-you page opened and the driver did not sign; once per form through the transaction's `already-sent`, nothing written on the application. Skips companies with E-Docs off, deactivated or with no required form; no channel → skipped and logged. Stops after 4 min, and each run starts one company further on; ids-only logs |
 | `remindUnsignedSigners` | daily 11:00, America/Chicago | One reminder for each `sent` signing request created 3–7 days ago (oldest first, its link not run out), once (`autoReminder` claimed in a transaction before sending; `outcome` sent/failed). Skips companies with E-Docs off or deactivated, a request messaged in the last day, and one with no channel or link (not marked; looked at again next run). A failed one is not counted or retried. Ids-only logs |
@@ -1436,24 +1436,29 @@ Meta's `X-Hub-Signature-256`, compared in constant time; SHA-1 alone is refused.
 | `reconcileCompanyClaims` | every 60 min | Fixes tokens a trigger run missed: removes a deactivated company's role (ending the session), restores an active one's |
 | `checkSmsDeliveries` | every 10 min | Asks RingCentral about queued campaign texts |
 | `cleanupOrphanedSignatures` | every 24 h | Retries deleting signature PNGs left after sealing, so signature-image PII does not accumulate |
-| `watchAiAndBlog` | hourly at :40, America/Chicago | Probes each AI lane (photos, text) through the router and checks the blog has an article from yesterday or today; tells the Telegram chat when a check goes down and recovers |
+| `watchAiAndBlog` | hourly at :40, America/Chicago | Probes each AI lane (photos, text) through the router and checks the blog's last publication day has its article (a missed one from its 23:40 check; other days never count); tells the Telegram chat when a check goes down and recovers |
 | `refreshAiModelLists` | hourly at :25, America/Chicago | Daily and after a lane failure: re-tests enabled providers' versions (photos on a made-up licence, text on a question), keeps or adds those that pass, never empties a lane; tells Telegram what changed |
 | `offerProductionRelease` | every 10 min | Offers a new eligible Testing release in the alert chat with a Release button; reports the outcome |
 | Release health check | daily 07:17 UTC (GitHub Actions) | Reads what is live and opens/closes a GitHub issue |
 
-The blog publishes one article a day; the hourly scheduler is idempotent,
-retry-safe, recovers a missed day, never publishes twice (a filled slot closes
-the day). Every run records a row per slot in `blog_runs` naming the refusing
+The blog publishes three articles a week (Monday industry news, Wednesday recruiting,
+Friday SafeHaul; a day passes to the next theme when its own has nothing). The hourly
+scheduler is idempotent, retry-safe, recovers a missed day, never publishes twice (a
+filled slot closes the day). Every run records a row per slot in `blog_runs` naming the refusing
 stage (sourcing, generation, validation, claim check, verification, originality,
 editor, image, publication; one published with the illustration, under image, says why), shown in
 Blog Posts → **Publication runs**; an AI `success` means only a reply in shape. **No article
-is ever published to meet the daily count**; refusing is a recorded outcome.
-An AI editor scores every checked draft from 1 to 10 on six points against a bar:
-the average of the last 10 published scores, 7 to 8.5. Below it the article is
-revised once and checked again in full; still below, the day closes with no
-article (`blog_days`); an editor that cannot answer never lets one through and
-leaves the day open. Its lessons become the author's standing notes (at most
-20); Blog Posts shows each score, the bar, the average and the notes.
+is ever published to fill a publication day**; refusing is a recorded outcome.
+An AI editor scores every checked draft from 1 to 10 on six points against a bar: the
+average of the last 10 published scores, 7 to 8.5, less 0.25 per day it closed since the
+newest article (never below 7). Below it, or breaking a house rule (a recent headline's
+pattern, other than three key points, no "What this means for your fleet"), the article is
+revised once and checked again in full; still below after a first draft below it too, the
+day closes with no article (`blog_days`); a revision still breaking a rule is refused, the
+day left open. An editor that cannot answer never lets one through and leaves the day
+open. Its lessons become the author's standing notes (at most 20); Blog Posts shows each
+score, the bar, the average and the notes. Formats rotate per theme; a SafeHaul article
+explains the capability covered least recently, never one covered in the last 30 days.
 
 ### Firestore triggers
 
@@ -2051,7 +2056,7 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   [`docs/application-record-reconstruction-runbook.md`](./application-record-reconstruction-runbook.md).
 - **A blog day can pass with no article**: when the editor scores the draft
   below the bar after one revision (the owner's choice), and Telegram reports it
-  after midnight like any missed day. The editor is an AI's judgement.
+  at that day's 23:40 check like any missed day. The editor is an AI's judgement.
 - **A deleted blog article does not free its slot.** Deletion leaves a tombstone
   and `slotIsFilled` checks only that the slot's document exists, so the day
   stays closed (the ledger says so). Reopening it means changing the
@@ -2059,8 +2064,8 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   [`docs/news-and-insights.md`](./news-and-insights.md).
 - **The blog's word floor is 150 words**, not the 700–1,200 first specified: a
   recorded owner decision for free-tier provider limits; a higher tier undoes it.
-- **`themesAreDistinct` is called by nothing** (one article a day; the 60-day
-  window keeps days apart).
+- **`themesAreDistinct` is called by nothing** (one article a publication day;
+  the 60-day window keeps days apart).
 - **The AI live-credential checks cannot run in CI**: the credential-access
   diagnostic, connection tests, model-pin verification and manual publication
   check need a deployed environment's credentials; a green run proves none.

@@ -40,7 +40,7 @@ const knowledge = require('../../ai/knowledge/safehaulCapabilities');
 const { FALLBACK_IMAGE } = require('../../blog/media/imageProviders');
 const { PRODUCT_COVERS } = require('../../blog/media/productCovers');
 const {
-    mockGenerateArticle, mockLedger, mockPosts, researchFetch, resetBlogState,
+    draftArticle, mockGenerateArticle, mockLedger, mockPosts, researchFetch, resetBlogState,
 } = require('./blogPipeline.support');
 
 const COVER_DIR = path.join(__dirname, '../../blog/media/covers');
@@ -184,10 +184,25 @@ describe('the cover route', () => {
     });
 });
 
+/**
+ * The author as a stand-in that heads each article after the capability it
+ * was given, so successive articles about SafeHaul are not one repeated title
+ * nor one repeated pattern (`blog/pipeline/standards.js`).
+ */
+function headlinesByCapability() {
+    mockGenerateArticle.mockImplementation(async ({ topic }) => {
+        const name = (/"([^"]+)"/.exec(topic.title) || [])[1] || 'SafeHaul';
+        return {
+            article: draftArticle({ title: `How ${name} Works` }),
+            providerId: 'groq', model: 'm', fallbackCount: 0, transactionId: 'txn-generate-1',
+        };
+    });
+}
+
 describe('the image of an article about SafeHaul', () => {
-    // 09:30 in Chicago on 2026-08-02, when the day passes to the SafeHaul theme.
-    const EDUCATION_RUN = Date.parse('2026-08-02T14:30:00Z');
-    const EDUCATION_SLOT = '2026-08-02_safehaul-education';
+    // 09:30 in Chicago on Monday 2026-08-03, when the day passes to the SafeHaul theme.
+    const EDUCATION_RUN = Date.parse('2026-08-03T14:30:00Z');
+    const EDUCATION_SLOT = '2026-08-03_safehaul-education';
 
     it('is the drawing of its capability, with no photo search, no photo check and nothing to note', async () => {
         const { fetchImpl, hosts } = feedsAndLibraries();
@@ -197,7 +212,7 @@ describe('the image of an article about SafeHaul', () => {
         expect(summary.results.map((entry) => [entry.slot.themeId, entry.outcome])).toEqual([['safehaul-education', 'published']]);
         const post = mockPosts.get(EDUCATION_SLOT);
         const topic = mockGenerateArticle.mock.calls[0][0].topic.title;
-        const feature = knowledge.availableFeatures().find((each) => topic === `${each.name}: what it does and where it stops`);
+        const feature = knowledge.availableFeatures().find((each) => topic === `The SafeHaul capability "${each.name}"`);
         expect(feature).toBeDefined();
         expect(post.featureId).toBe(feature.id);
         expect(post.image).toEqual(PRODUCT_COVERS[feature.id]);
@@ -231,16 +246,17 @@ describe('the image of an article about SafeHaul', () => {
 
     it('is each capability\'s own, one each time the theme comes round', async () => {
         const { fetchImpl, hosts } = feedsAndLibraries();
+        headlinesByCapability();
         const ownDays = [];
         for (let ms = Date.parse('2026-08-01T00:00:00Z'); ownDays.length < writable.length; ms += 86400000) {
             const date = new Date(ms).toISOString().slice(0, 10);
-            if (themes.themesInOrderFor(date)[0].id === 'safehaul-education') ownDays.push(date);
+            if (themes.themesInOrderFor(date)[0]?.id === 'safehaul-education') ownDays.push(date);
         }
 
         const covered = [];
         for (const date of ownDays) {
-            // A fresh blog each turn, so no earlier article counts as a repeat.
-            mockPosts.clear();
+            // The blog keeps every earlier article: each is what tells the
+            // next turn which capabilities are covered.
             const key = themes.slotKey(date, 'safehaul-education');
             const result = await generate.runSlot(
                 { themeId: 'safehaul-education', publicationDate: date, key, slotIndex: 2 },
@@ -260,9 +276,9 @@ describe('the image of an article about SafeHaul', () => {
     it('leaves the other themes to the photo search and the photo check, as before', async () => {
         const { fetchImpl, hosts } = feedsAndLibraries();
 
-        await publishDueSlots({ now: Date.parse('2026-08-02T12:30:00Z'), fetchImpl, mediaCredentials: LIBRARY_KEYS });
+        await publishDueSlots({ now: Date.parse('2026-08-03T12:30:00Z'), fetchImpl, mediaCredentials: LIBRARY_KEYS });
 
-        const post = mockPosts.get('2026-08-02_industry-news');
+        const post = mockPosts.get('2026-08-03_industry-news');
         expect(post.image).toMatchObject({ provider: 'pexels', photoId: '11' });
         expect(post).not.toHaveProperty('featureId');
         expect(hosts).toContain('api.pexels.com');

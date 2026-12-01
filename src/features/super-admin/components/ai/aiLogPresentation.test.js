@@ -57,7 +57,7 @@ describe('each request\'s job, from the server\'s list of jobs', () => {
             }
         }
         expect(describeWork({ taskType: 'article_fact_check' }, BY_TASK))
-            .toEqual({ job: 'Write daily blog articles', step: 'Fact-checking an article' });
+            .toEqual({ job: 'Write blog articles', step: 'Fact-checking an article' });
         expect(describeWork({ taskType: 'mvr_extraction' }, BY_TASK))
             .toEqual({ job: 'Import PSP and MVR reports', step: 'Reading an MVR' });
         expect(describeWork({ taskType: 'cdl_extraction' }, BY_TASK))
@@ -73,8 +73,8 @@ describe('each request\'s job, from the server\'s list of jobs', () => {
     });
 
     it('lets a task type the server adds to a job follow the job before this screen has words for it', () => {
-        const byTask = indexJobsByTask([{ id: 'blog', label: 'Write daily blog articles', taskTypes: ['article_generation', 'article_outline'] }]);
-        expect(describeWork({ taskType: 'article_outline' }, byTask)).toEqual({ job: 'Write daily blog articles', step: null });
+        const byTask = indexJobsByTask([{ id: 'blog', label: 'Write blog articles', taskTypes: ['article_generation', 'article_outline'] }]);
+        expect(describeWork({ taskType: 'article_outline' }, byTask)).toEqual({ job: 'Write blog articles', step: null });
     });
 
     it('says what a request was in its own words while the jobs are not loaded', () => {
@@ -195,7 +195,7 @@ describe('the result: Done, Done by backup, Failed', () => {
         // The editor scores in the blog's own job; a score below the bar is an
         // answer that held an article back, so it takes the warning tone.
         expect(describeWork({ taskType: 'article_editor_review' }, BY_TASK))
-            .toEqual({ job: 'Write daily blog articles', step: 'Scoring an article as its editor' });
+            .toEqual({ job: 'Write blog articles', step: 'Scoring an article as its editor' });
         expect(describeResult({ outcome: 'success', verdict: 'meets_bar' }, nameOf))
             .toMatchObject({ label: 'Done', tone: 'success', note: 'Scored the article at or above the quality bar.' });
         expect(describeResult({ outcome: 'success', verdict: 'below_bar' }, nameOf))
@@ -291,13 +291,13 @@ describe('a request\'s details', () => {
         }
         expect(row).toMatchObject({
             id: 't1',
-            work: { job: 'Write daily blog articles', step: 'Writing an article' },
+            work: { job: 'Write blog articles', step: 'Writing an article' },
             result: { label: 'Done by backup', note: 'Google Gemini: resting. Groq answered.' },
             services: 'Groq',
             took: '18.4s',
         });
         expect(row.time).toBe('Nov 30, 2026, 10:38 PM');
-        expect(row.label).toBe(`Write daily blog articles, Writing an article, Done by backup, ${row.time}`);
+        expect(row.label).toBe(`Write blog articles, Writing an article, Done by backup, ${row.time}`);
         expect(describeLogEntry({ id: 't2', taskType: 'cdl_extraction', outcome: 'failure' }).label)
             .toBe('Reading a licence photo, Failed, time unknown');
     });

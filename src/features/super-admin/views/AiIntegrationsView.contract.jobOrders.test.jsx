@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 const LICENCE = "Read a driver's licence photo";
-const BLOG = 'Write daily blog articles';
+const BLOG = 'Write blog articles';
 
 const STALE = () => Object.assign(new Error('failed-precondition: REAUTH_REQUIRED'), {
     code: 'functions/failed-precondition',
