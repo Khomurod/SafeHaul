@@ -488,12 +488,15 @@ belongs to exactly one:
 | `company_documents` | Read company documents | `application_document_extraction`, `medical_card_extraction` | photos | up to 5 |
 | `edoc_fields` | Place fields in E-Docs | `edoc_field_placement` | photos | up to 5 |
 | `blog` | Write daily blog articles | `article_generation`, `article_fact_check`, `capability_claim_check`, `topic_selection` | text | — |
+| `article_photos` | Choose article photos | `article_image_selection` | photos | up to 5 (it sends 3) |
 
 The job follows the task type, not the screen that asked: a licence, PSP report
 or MVR that a carrier sends as photos is read by the licence or report task, so
 it follows `licence_photo` or `reports`, and `company_documents` covers the
 carrier's text reading and medical cards. `capability_claim_check` and
-`topic_selection` have no call site today.
+`topic_selection` have no call site today. The blog's photo check is a job of
+its own, so the blog's writing keeps its text-only services while the photos go
+to services that see.
 
 What a job needs is every capability its task types ask for on their smallest
 request (`TASK_NEEDS`, pinned by `aiJobs.test.js` to what the task modules
@@ -502,9 +505,11 @@ text and long context for `company_documents`, whose text reading is in it), and
 article writing, text, structured JSON and long context for the blog, which
 Cloudflare lacks today. Every photo caller takes up to five pages in one request
 (`PHOTO_JOB_MAX_PAGES`, pinned to the callers' own limits), so a photo job's own
-order must also hold a provider that reads five at once: Gemini, Mistral or
-OpenRouter today. Groq (three at once) and Hugging Face (one) may stand beside
-one; the router skips them for a longer request, as it always has.
+order must also hold a provider that reads five at once: Gemini, Mistral,
+OpenRouter or Anthropic Claude today. Groq (three at once) and Hugging Face (one)
+may stand beside one; the router skips them for a longer request, as it always
+has. The article photo check sends at most three photos a request
+(`MAX_PHOTOS_PER_REQUEST`), so Groq can answer every one of its requests.
 
 **Storage.** The same server-only document gains an optional map
 `byJob: { <jobId>: [providerId, …] }`. Both writes merge and touch only their own
@@ -1047,6 +1052,7 @@ Every AI use in the repository, as of this document:
 | Carrier's document reader | `extractCompanyApplicationDocuments` | `applicationDocumentExtraction`, then `cdlExtraction`, `medicalCardExtraction` or `reportExtraction` for a document its text did not cover | text + structured JSON + long context; vision for the fallback (+ multi-image for >1 page) | `restricted` |
 | News & Insights drafting | `publishScheduledBlogPosts` | `articleGeneration` | article writing + structured JSON + long context | `public` |
 | News & Insights fact check | `publishScheduledBlogPosts` | `verifyArticleClaims` | text + structured JSON + long context | `public` |
+| News & Insights photo check | `publishScheduledBlogPosts` | `articleImageSelection` | vision + structured JSON (+ multi-image for >1 photo) | `public` |
 | Connection test | `testAiProvider` | `healthCheck` | every capability the provider declares | constant prompts, generated images |
 | Hourly watcher (Telegram alerts) | `watchAiAndBlog` (scheduled, `functions/ops/watcher.js`) | a `health_check` task through the router, one per lane | vision + structured JSON; text + structured JSON | constant prompts, a generated image |
 | Model pin check | `diagnoseAiModelPins` | — | none (catalogue listing only) | no prompt at all |
@@ -1086,6 +1092,8 @@ account runs on prepaid credit.
 
 Blog generation receives public internet material plus the approved SafeHaul
 knowledge package, and never driver, applicant, employee or company-private data.
+The photo check receives small copies of stock photos from public photo libraries
+and the article's own public text.
 
 ## Super Admin operation
 
@@ -1282,7 +1290,9 @@ pair for a run that published nothing. The verdict is a single short token,
 positively validated against `/^[a-z0-9_.-]{1,32}$/i` at both the router and the
 telemetry layer — never a vendor message — and the Log row reads *Done*, in the
 warning tone, over "Found claims it couldn't back up, so the article was not
-published." rather than a plain *Done*.
+published." rather than a plain *Done*. The photo check answers `fits` or
+`no_fit`, and a `no_fit` row reads *Done*, in the warning tone, over "None of
+these photos fit the article."
 
 `ai_telemetry` is `allow read, write: if false`, so the tab reads through the
 `listAiTelemetry` callable — guarded exactly as `listAiProviders` is — when it
@@ -1581,9 +1591,12 @@ owner. **The feature is not fully live until they are.**
    account needs prepaid credit (Billing, platform.claude.com/settings/billing):
    there is no free tier.
 
-5. **Media credentials (optional)**, in Super Admin → Blog Posts → **Image
-   sources**. Openverse works without one; when no source has a usable picture,
-   articles use the approved local fallback image.
+5. **Media credentials**, in Super Admin → Blog Posts → **Image sources**: a
+   Pexels API key and an Unsplash access key. Without them only Openverse is
+   searched. The photo check needs a service that reads photos in the *Choose
+   article photos* job's order (the default order's Gemini does); when no photo
+   fits, or the check cannot run, articles use the approved local fallback image
+   and Publication runs says why.
 
 6. **Confirm the telemetry TTL policy exists.** It is declared in
    `firestore.indexes.json`, so it deploys with everything else — but confirm

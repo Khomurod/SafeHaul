@@ -1354,8 +1354,8 @@ deactivation): a switch shows or hides its menu entry and pages without a reload
 | **RingCentral** (primary) / **8x8** (alternate) | Outbound SMS; logs omit the number texted | Encrypted per company in `companies/{id}/integrations/sms_provider`, decrypted server-side with `SMS_ENCRYPTION_KEY` |
 | **Per-company email: SMTP or Gmail** (Nodemailer) | All outbound email (logs omit the recipient); no platform-wide fallback sender. A company that connected Gmail (`provider: 'gmail'`) sends it all through the Gmail API (`gmail.send`; `functions/shared/gmail/`), Nodemailer building the message | `companies/{id}/system_settings/email_config` (server only); SMTP password and Gmail refresh token encrypted (`enc:v1:`), the password shown only by the vault's reveal, the token never; Gmail access tokens in memory only; the Gmail OAuth client read at run time from Secret Manager (`GMAIL_OAUTH_CLIENT_*`). Company emails and campaigns share one reader (`functions/shared/smtpSettings.js`), with fallbacks for old tenants (`companies/{id}.emailSettings`, `integrations/email_settings`: keep until Data cleanup moves them) |
 | **Facebook Lead Ads** | Inbound leads → company `leads` subcollection (switched off; §12) | Per company |
-| **AI providers** | CDL auto-fill, e-doc field placement, blog, an applicant's own PSP/MVR read into *suggestions* where enabled (`extractApplicationReport`), and a recruiter's attached paperwork (`extractCompanyApplicationDocuments`) | Secret Manager via the frozen registry in `functions/ai/registry` |
-| **Image sources** (Pexels, Unsplash, Openverse; not AI) | Blog article pictures, tried in that order (Openverse needs no key); none usable → an approved SafeHaul illustration | Secret Manager (`SAFEHAUL_AI_MEDIA_*`); keys set, masked and never revealed, in Super Admin → Blog Posts → **Image sources** |
+| **AI providers** | CDL auto-fill, e-doc field placement, blog (writing, fact-checking, choosing photos), an applicant's own PSP/MVR read into *suggestions* where enabled (`extractApplicationReport`), and a recruiter's attached paperwork (`extractCompanyApplicationDocuments`) | Secret Manager via the frozen registry in `functions/ai/registry` |
+| **Image sources** (Pexels, Unsplash, Openverse; not AI) | Blog article photos: Pexels and Unsplash (with their keys), Openverse (no key) only when they find nothing; an AI check publishes one only at a fit of 7/10 under the owner's rules, never a recent article's; else an approved SafeHaul illustration, its reason in Publication runs. Unsplash photos are hotlinked, reported when chosen and credited with referral links | Secret Manager (`SAFEHAUL_AI_MEDIA_*`); keys set, masked and never revealed, in Super Admin → Blog Posts → **Image sources** |
 | **Telegram** | Operator alerts (`watchAiAndBlog`), release offers (`offerProductionRelease`) and each home-page contact request (`submitWebsiteLead`: stored in `landing_leads` first, shown in Super Admin → Website Leads, then sent; with no chat it is stored as "Not sent") in the chat connected in Super Admin → System Health. Marketing-site bot **retired** (`LD-R3`; rollback caveat, token rotation: `docs/FIREBASE_HOSTING_RUNBOOK.md`) | Bot token: Secret Manager `SAFEHAUL_AI_ALERTS_TELEGRAM_BOTTOKEN`; chat, `approverId` (pressed Start; only their release press counts), watcher state: `system_jobs/platformAlerts`. `telegramWebhook` (header = token HMAC; release secrets; 120 s) keeps Starts in `…Inbox` (1-day TTL), runs release presses. Server-only |
 | **Company API** (`companyApi`, read-only) | Another service reads submitted applications with a key made in Settings → API Keys (Company Admin) | Hash in `company_api_keys` (server-only); key shown once |
 | **Socrata / Transportation.gov** | Employer lookup: name, trade name or USDOT, active first | Public app token |
@@ -1375,8 +1375,8 @@ deactivation): a switch shows or hides its menu entry and pages without a reload
   wins. One gone, off the plan or rate-limited rests; the next is tried while two
   slices remain. Document reads cap each attempt and skip a vendor's pause over
   5 s while another can serve. See [`docs/ai-platform.md`](./ai-platform.md).
-- **Providers are tried in a default order, or a job's own.** Five jobs (licence
-  photo, reports, company documents, E-Doc fields, blog;
+- **Providers are tried in a default order, or a job's own.** Six jobs (licence
+  photo, reports, company documents, E-Doc fields, blog, article photos;
   `functions/ai/registry/jobs.js`) use the default order unless one has its own (AI
   Integrations → **Jobs**, `setAiJobProviderOrder`): then only the providers it lists. Both
   live in `ai_routing_config/order` and both saves merge, so the Production screen (default
@@ -1445,9 +1445,9 @@ The blog publishes one article a day; the hourly scheduler is idempotent,
 retry-safe, recovers a missed day, never publishes twice (a filled slot closes
 the day). Every run records a row per slot in `blog_runs` naming the refusing
 stage (sourcing, generation, validation, claim check, verification, originality,
-image, publication), shown in Blog Posts → **Publication runs**; an
-AI `success` means only a reply in shape. **No article is ever published to meet
-the daily count**; refusing is a recorded outcome.
+image, publication; one published with the illustration, under image, says why), shown in
+Blog Posts → **Publication runs**; an AI `success` means only a reply in shape. **No article
+is ever published to meet the daily count**; refusing is a recorded outcome.
 
 ### Firestore triggers
 
