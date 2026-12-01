@@ -34,8 +34,11 @@ const keyId = (provider, field) => `${provider.id}.${field.name}`;
  * a change to it reaches this card too. Delete has its own dialog
  * (`./ImageSourceKeyDeleteDialog`), because the AI dialog's words are about the
  * AI router and a server-checked name, neither of which is true here.
+ *
+ * `onKeysChanged`, when given, hears of each key added, replaced or deleted:
+ * Pictures of older articles, below it, says whether a key is set.
  */
-export function BlogImageSourcesCard({ runGuarded }) {
+export function BlogImageSourcesCard({ runGuarded, onKeysChanged }) {
     const { showSuccess } = useToast();
     const headingId = useId();
 
@@ -99,8 +102,9 @@ export function BlogImageSourcesCard({ runGuarded }) {
         await runGuarded(() => saveMediaCredential(provider.id, field.name, value));
         setKeyModal(null);
         showSuccess(`${provider.displayName} ${field.label.toLowerCase()} ${mode === 'add' ? 'added' : 'replaced'}.`);
+        onKeysChanged?.();
         await load();
-    }, [keyModal, load, runGuarded, showSuccess]);
+    }, [keyModal, load, onKeysChanged, runGuarded, showSuccess]);
 
     const handleDelete = useCallback(async () => {
         setDeleting(true);
@@ -110,6 +114,7 @@ export function BlogImageSourcesCard({ runGuarded }) {
             await runGuarded(() => deleteMediaCredential(provider.id, field.name));
             setDeleteTarget(null);
             showSuccess(`${provider.displayName} ${field.label.toLowerCase()} deleted.`);
+            onKeysChanged?.();
             focusAfterReload.current = keyId(provider, field);
             // A failed reload keeps the old rows, Delete included: nothing to move.
             if (!await load()) focusAfterReload.current = null;
@@ -119,7 +124,7 @@ export function BlogImageSourcesCard({ runGuarded }) {
         } finally {
             setDeleting(false);
         }
-    }, [deleteTarget, load, runGuarded, showSuccess]);
+    }, [deleteTarget, load, onKeysChanged, runGuarded, showSuccess]);
 
     const retry = (
         <Button variant="secondary" onClick={load} loading={loading}>

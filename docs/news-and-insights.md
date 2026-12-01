@@ -358,6 +358,55 @@ filed under the `image` stage with the reason ("Photo: no photo scored 7 or more
 unchecked photo. **The daily article count is never a reason to publish an image
 we do not have the right to use.**
 
+### Older articles: a new picture
+
+Articles published before the photo check have the first result of an unseen
+search. **Blog Posts → Pictures of older articles** gives each the picture a new
+article would get, at once and with no review, the owner's decision
+(`replaceArticleImages`, `functions/blog/backfill/`).
+
+- **Which.** Every article, deleted ones included, whose image has no check
+  verdict (`image.selection`) and is not a drawn cover, and that the job has not
+  replaced (`imageBackfill`); newest first. Chosen by the data's state, so a
+  round cut short is resumed by the next and a repeat finds nothing.
+- **About SafeHaul:** its capability's cover, and `featureId`. The capability is
+  the one named word for word in the title, else in the summary (exactly one),
+  else a small AI question whose answer can only be a capability id or
+  `overview` (`article_cover_choice`). The date rotation is not replayed: the
+  capability list has changed since.
+- **Any other:** `pickArticleImage`, with the same rules, check and bar as a new
+  article. Old articles stored no photo searches, so an AI writes one to three
+  from the title, theme, summary and key facts, as a draft does
+  (`article_image_queries`), and two are used. Nothing fits: the illustration.
+- **No repeats.** No photo any article shows or showed (`image`,
+  `previousImages`), nor one given earlier in the round.
+- **Nothing is lost.** The old record is appended to `previousImages`;
+  `imageBackfill` says when, why, which kind of picture it became, how the
+  capability was found, the AI request and what each library was asked. The
+  stored social-card fields and `modifiedAt` follow the picture.
+- **Only an answer is saved.** An article whose photo check failed, or that got
+  no photo while a library refused or failed its search, is left for a later
+  round.
+- **Limits.** Pexels allows 200 requests an hour and a new Unsplash key 50,
+  download events included. The job keeps to 150 and 35 over the last hour,
+  counted from the articles it changed (`imageBackfill.libraryRequests`), which
+  leaves the daily article room. A library without room, or that refused (429)
+  or failed in the round, is left out of it and named in the answer; with a key
+  set and no keyed library left, photo articles wait rather than search
+  Openverse alone. With no key, Openverse is the only source, which the screen
+  warns of.
+- **Rounds.** At most 10 articles, none started without 140 s left of a 480 s
+  budget inside the function's 540 s. Each answers what it did, what is left,
+  why it stopped and how long to wait (`stopped`, `waitSeconds`), and the screen
+  asks for the next while the page is open, with Stop. One round at a time
+  (`maxInstances: 1`, `concurrency: 1`), and each write re-reads its article in a
+  transaction, so none is replaced twice.
+- **Access.** Exact Super Admin. `check` writes nothing and needs no fresh
+  sign-in; `run` needs a sign-in within 15 minutes, so the page asks for the
+  password again on a long run, and leaves a value-free audit record
+  (`integration: Blog images`, `setting: replace-old-pictures`, the count,
+  `done`, why it stopped).
+
 ### Licence compliance
 
 Every stored photo records provider, photo id, source URL, image URL, creator and
@@ -406,9 +455,11 @@ client including Super Admins.
 | `id`, `title`, `slug`, `excerpt` | `slug` is lowercase ASCII with single hyphens |
 | `contentBlocks` | Sanitized structured blocks. Never raw model HTML |
 | `theme`, `publicationDate`, `status` | `published` or `deleted` |
-| `featureId` | The capability a SafeHaul-theme article explains, which chose its cover. Only on that theme's articles; older ones have none |
+| `featureId` | The capability a SafeHaul-theme article explains, which chose its cover. Only on that theme's articles; an older one gets it when its picture is replaced, `overview` when it explains none in particular |
 | `sources[]` | title, publisher, url, summary, publishedAt, sourceId, tier, retrievedAt |
 | `image` | Full licence metadata and the credit's links (see above); a drawn cover adds its `width` and `height`; `selection` holds the photo check's verdict (chosen or not, score, reason, transaction ids), internal. Older records have neither |
+| `previousImages` | The image records the article showed before, each with `replacedAt` and `reason`; appended, never removed. Internal |
+| `imageBackfill` | Only once [its older picture was replaced](#older-articles-a-new-picture): `replacedAt`, `reason`, `outcome` (`photo`, `cover`, `illustration`), `coverMatch`, `transactionIds`, `libraryRequests`. Internal |
 | `seo` | canonicalUrl, metaDescription, openGraph, twitter, author, publicationDate |
 | `generation` | provider, model, fallbackCount, wordCount, verification summary, claim-check result, originality similarity, source count, hasPrimarySource, and the generation/verification `transactionId`s |
 | `knowledgeVersion` | Which knowledge package authorised the SafeHaul claims |
@@ -643,6 +694,17 @@ guard in the dialog only (the callable takes no name). The list
 (`listMediaProviders`) is read once when the page opens and after a key changes.
 They are not AI providers, so AI Integrations does not show them.
 
+**Pictures of older articles**, under it, counts the articles whose picture was
+chosen before the photo check, the SafeHaul ones apart, when the page opens and
+after a key changes, and warns when neither a Pexels nor an Unsplash key is set.
+**Replace pictures** confirms, then asks for
+[round after round](#older-articles-a-new-picture) while the page is open: a
+progress bar, each round in a live region, **Stop** in the button's place, a wait
+as long as a round asks, and a summary of new photos, SafeHaul screens and
+illustrations with the commonest reasons. It stops by itself after three rounds
+that a failure left empty. It is here rather than on Maintenance because it needs
+the keys above it.
+
 ## Testing
 
 The `functions/test/unit/blogPipeline.*.test.js` suites, `claimScope.test.js`,
@@ -656,6 +718,17 @@ route serving exactly those ids, to GET and HEAD, and the same 404 for anything
 else, traversal and encodings included; a SafeHaul article given its
 capability's cover with no photo search or check, the other themes unchanged;
 and whole image addresses in Open Graph, the Twitter card and JSON-LD.
+
+Older articles (`blogBackfill.*.test.js`, `articleImageQueries.test.js`,
+`articleCoverChoice.test.js`, and on the screen
+`BlogPostsView.contract.olderPictures.test.jsx`): selection by state, newest
+first, deleted ones included; the capability by name, by AI among the ids, or
+`overview`; two of the searches the AI wrote; no photo any article shows or
+showed, nor two the same in a round; the old record kept; a refusal leaving the
+library out and the article as it was; the hourly budget and the wait; the post
+cap and the time budget, each resumed by the next round; the AI's failures; Super
+Admin, recent sign-in and the audit record; and the screen's count, warning,
+confirmation, rounds, Stop, wait, summary, failure and password prompt.
 
 Photos: each library's results normalised with their credit and licence; the
 searches' parameters; Openverse only when Pexels and Unsplash leave nothing; no
@@ -723,6 +796,11 @@ Stated honestly rather than omitted:
   Deleting an article does not cause a replacement to be written, so that day has
   none, and reopening the slot was deliberately left out of the change that added
   the ledger.
+- **Replacing older pictures needs the page open.** The screen asks for each
+  round, so closing it stops the run after the round in progress, and a long run
+  asks for the password every 15 minutes. Its no-repeat rule covers the whole
+  blog; a new article avoids only the 30 latest articles' photos, so in time it
+  may use a photo an older article was given.
 - **The photo check is an AI's judgement.** The rules are in its prompt and only
   its score enforces them, so a photo that breaks one can still pass if the
   model misjudges it; no test can prove a real model's eye. Openverse photos are

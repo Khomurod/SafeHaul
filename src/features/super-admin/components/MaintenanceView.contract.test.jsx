@@ -429,7 +429,7 @@ describe('Maintenance — links to the screens that keep their own maintenance',
 
     it('moves nothing: the model, blog and release buttons stay on their own screens', () => {
         renderView();
-        for (const name of [/Use built-in versions/, /Check versions now/, /publication check/, /Release Testing version/, /Roll back/]) {
+        for (const name of [/Use built-in versions/, /Check versions now/, /publication check/, /Replace pictures/, /Release Testing version/, /Roll back/]) {
             expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
         }
     });

@@ -18,6 +18,7 @@ import {
 import { useReauthGuard } from '../hooks/useReauthGuard';
 import { BlogRunLedger } from '../components/blog/BlogRunLedger';
 import { BlogImageSourcesCard } from '../components/blog/BlogImageSourcesCard';
+import { BlogImageBackfillCard } from '../components/blog/BlogImageBackfillCard';
 
 /**
  * Super Admin → Blog Posts.
@@ -38,8 +39,10 @@ import { BlogImageSourcesCard } from '../components/blog/BlogImageSourcesCard';
  *
  * Below the articles and their publication runs, which answer one question
  * between them, sits the one setting the blog has: the image sources its
- * articles take pictures from, and their keys (`BlogImageSourcesCard`). Its key
- * changes share this view's re-authentication prompt.
+ * articles take pictures from, and their keys (`BlogImageSourcesCard`). Under
+ * it, Pictures of older articles gives the articles published before the
+ * photo check a new picture (`BlogImageBackfillCard`), and counts again when a
+ * key changes. Both share this view's re-authentication prompt.
  *
  * Its `PageHeader` is level 2: the Super Admin masthead owns the single `<h1>`.
  */
@@ -65,6 +68,9 @@ export function BlogPostsView() {
     const [runs, setRuns] = useState(null);
     const [runsLoading, setRunsLoading] = useState(false);
     const [runsError, setRunsError] = useState(null);
+    /** Counts the image-source key changes, so the older articles' card checks again. */
+    const [keyChanges, setKeyChanges] = useState(0);
+    const countKeyChange = useCallback(() => setKeyChanges((changes) => changes + 1), []);
 
     /**
      * The control that opened the dialog. `ConfirmDialog` restores focus to
@@ -286,7 +292,9 @@ export function BlogPostsView() {
                 onRefresh={loadRuns}
             />
 
-            <BlogImageSourcesCard runGuarded={runGuarded} />
+            <BlogImageSourcesCard runGuarded={runGuarded} onKeysChanged={countKeyChange} />
+
+            <BlogImageBackfillCard runGuarded={runGuarded} refreshKey={keyChanges} />
 
             {deleteTarget && (
                 <ConfirmDialog

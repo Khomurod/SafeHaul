@@ -53,7 +53,8 @@ export function MaintenanceView({ onDataUpdate }) {
                     </li>
                     <li>
                         <ScreenLink view={SUPER_ADMIN_VIEWS.BLOG_POSTS}>Blog Posts</ScreenLink>
-                        {' '}— run today&rsquo;s publication check, and read each run&rsquo;s outcome.
+                        {' '}— run today&rsquo;s publication check, read each run&rsquo;s outcome, and replace
+                        the pictures of older articles.
                     </li>
                     <li>
                         <ScreenLink view={SUPER_ADMIN_VIEWS.RELEASES}>Releases</ScreenLink>

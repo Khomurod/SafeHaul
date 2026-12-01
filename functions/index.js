@@ -330,6 +330,8 @@ function exportFunctions(wanted) {
   if (wanted('saveMediaCredential')) exports.saveMediaCredential = require('./blog/callables').saveMediaCredential;
   if (wanted('deleteMediaCredential')) exports.deleteMediaCredential = require('./blog/callables').deleteMediaCredential;
   if (wanted('runBlogPublicationNow')) exports.runBlogPublicationNow = require('./blog/callables').runBlogPublicationNow;
+  // Blog Posts → Pictures of older articles: count them, or give a round of them the picture a new article would get.
+  if (wanted('replaceArticleImages')) exports.replaceArticleImages = require('./blog/imageBackfill').replaceArticleImages;
 
   // 19. Legacy Compatibility Callables (frontend contract preservation)
   if (wanted('backfillEmployerFields')) exports.backfillEmployerFields = require('./legacyCompat').backfillEmployerFields;

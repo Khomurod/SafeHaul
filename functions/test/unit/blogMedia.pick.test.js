@@ -306,7 +306,7 @@ describe('the bar a photo must reach', () => {
 
         const result = await pick(web);
 
-        expect(result).toMatchObject({ chosen: true, reason: null, candidateCount: 1, transactionIds: ['txn-1'] });
+        expect(result).toMatchObject({ chosen: true, reason: null, candidateCount: 1, transactionIds: ['txn-1'], failure: null });
         expect(result.image).toMatchObject({
             provider: 'pexels',
             photoId: '11',
@@ -333,6 +333,8 @@ describe('the bar a photo must reach', () => {
         expect(result.chosen).toBe(false);
         expect(result.image.provider).toBe('safehaul-local');
         expect(result.reason).toBe(`no photo scored ${MIN_FIT_SCORE} or more (best ${MIN_FIT_SCORE - 1}/10: A bus, but in Europe.)`);
+        // A verdict, not a failure.
+        expect(result.failure).toBeNull();
     });
 
     it("keeps the library's description when the check's alt text is too short to describe anything", async () => {
@@ -355,6 +357,8 @@ describe('when the check cannot answer', () => {
         expect(result.image.provider).toBe('safehaul-local');
         expect(result.reason).toBe('the photo check could not run (all_providers_failed)');
         expect(result.transactionIds).toEqual(['txn-failed']);
+        // Said as a category too, so a caller can tell a failure from a verdict.
+        expect(result.failure).toBe('all_providers_failed');
     });
 
     it('stops at a failed request, which the next would repeat, and never sends the rest unchecked', async () => {
@@ -377,8 +381,10 @@ describe('when the check cannot answer', () => {
             if (mockRunAiTask.mock.calls.length === 2) throw Object.assign(new Error('x'), { category: 'rate_limited' });
             return scored(task);
         });
-        expect((await pick(web)).reason)
+        const result = await pick(web);
+        expect(result.reason)
             .toBe('no photo scored 7 or more (best 5/10: pexels 11 scores 5.); then a check failed (rate_limited)');
+        expect(result.failure).toBe('rate_limited');
     });
 });
 

@@ -89,3 +89,33 @@ export async function deleteMediaCredential(providerId, field) {
     const result = await call({ providerId, field });
     return result.data;
 }
+
+// --- Pictures of older articles -------------------------------------------
+//
+// `check` counts the articles whose picture was chosen the old way and writes
+// nothing; `run` replaces a round of them and needs a recent sign-in. A round
+// stops inside the server's time and says what is left and how long to wait,
+// so the timeout is the function's own 540 seconds.
+
+export const REPLACE_ARTICLE_IMAGES_TIMEOUT_MS = 540000;
+
+/**
+ * @param {'check'|'run'} mode
+ * @returns {Promise<object>} the check's counts, or the round's
+ */
+export async function replaceArticleImages(mode) {
+    const call = httpsCallable(functions, 'replaceArticleImages', { timeout: REPLACE_ARTICLE_IMAGES_TIMEOUT_MS });
+    const result = await call({ mode });
+    return result.data;
+}
+
+/** The operator's sentence for a failed check or round. */
+export function describeImageBackfillError(error, fallback = 'The pictures could not be checked or replaced.') {
+    return callableErrorText(error, fallback, {
+        'deadline-exceeded': 'The server took too long to answer. Check again to see what is left.',
+        // One round at a time (a second tab, or a round still finishing after
+        // Stop), and the checks share the console's read budget.
+        'resource-exhausted': 'The server is busy. Wait a few minutes and try again.',
+        internal: 'The pictures could not be checked or replaced. Check again to see what is left.',
+    });
+}

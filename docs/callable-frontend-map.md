@@ -202,6 +202,7 @@ no request can name an arbitrary Secret Manager resource.
 | `listMediaProviders` | [`BlogImageSourcesCard.jsx`](../src/features/super-admin/components/blog/BlogImageSourcesCard.jsx) (Blog Posts → Image sources) | Pexels / Unsplash / Openverse, masked. |
 | `saveMediaCredential` | same | Add or replace one image source's key. |
 | `deleteMediaCredential` | same | Destroy every version; the typed name is checked in the dialog only. |
+| `replaceArticleImages` | [`blogPosts.js`](../src/features/super-admin/services/blogPosts.js) (Blog Posts → Pictures of older articles, [`useImageBackfill.js`](../src/features/super-admin/hooks/useImageBackfill.js); Replace pictures confirmed and re-signed-in) | `check` counts the articles whose picture was chosen before the photo check and says which libraries have a key; `run` gives a round of them, newest first, the picture a new article gets, and says what is left and how long to wait. The screen asks for round after round while it is open ([`blog/imageBackfill.js`](../functions/blog/imageBackfill.js)). |
 
 See [`docs/ai-platform.md`](./ai-platform.md) and
 [`docs/news-and-insights.md`](./news-and-insights.md).

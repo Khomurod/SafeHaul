@@ -488,7 +488,7 @@ belongs to exactly one:
 | `company_documents` | Read company documents | `application_document_extraction`, `medical_card_extraction` | photos | up to 5 |
 | `edoc_fields` | Place fields in E-Docs | `edoc_field_placement` | photos | up to 5 |
 | `blog` | Write daily blog articles | `article_generation`, `article_fact_check`, `capability_claim_check`, `topic_selection` | text | — |
-| `article_photos` | Choose article photos | `article_image_selection` | photos | up to 3 |
+| `article_photos` | Choose article photos | `article_image_selection`, `article_image_queries`, `article_cover_choice` | photos | up to 3 |
 
 The job follows the task type, not the screen that asked: a licence, PSP report
 or MVR that a carrier sends as photos is read by the licence or report task, so
@@ -496,12 +496,15 @@ it follows `licence_photo` or `reports`, and `company_documents` covers the
 carrier's text reading and medical cards. `capability_claim_check` and
 `topic_selection` have no call site today. The blog's photo check is a job of
 its own, so the blog's writing keeps its text-only services while the photos go
-to services that see.
+to services that see. Replacing an older article's picture asks two text
+questions in the same job first: its photo searches, and which capability a
+SafeHaul article explains.
 
 What a job needs is every capability its task types ask for on their smallest
 request (`TASK_NEEDS`, pinned by `aiJobs.test.js` to what the task modules
 actually send): image understanding and structured JSON for a photo job (plus
-text and long context for `company_documents`, whose text reading is in it), and
+text and long context for `company_documents`, whose text reading is in it, and
+text for `article_photos`, which every service that sees also offers), and
 article writing, text, structured JSON and long context for the blog, which
 Cloudflare lacks today. Every document photo caller takes up to five pages in
 one request (`PHOTO_JOB_MAX_PAGES`, pinned to the callers' own limits), so such a
@@ -1058,7 +1061,8 @@ Every AI use in the repository, as of this document:
 | Carrier's document reader | `extractCompanyApplicationDocuments` | `applicationDocumentExtraction`, then `cdlExtraction`, `medicalCardExtraction` or `reportExtraction` for a document its text did not cover | text + structured JSON + long context; vision for the fallback (+ multi-image for >1 page) | `restricted` |
 | News & Insights drafting | `publishScheduledBlogPosts` | `articleGeneration` | article writing + structured JSON + long context | `public` |
 | News & Insights fact check | `publishScheduledBlogPosts` | `verifyArticleClaims` | text + structured JSON + long context | `public` |
-| News & Insights photo check | `publishScheduledBlogPosts` | `articleImageSelection` | vision + structured JSON (+ multi-image for >1 photo) | `public` |
+| News & Insights photo check | `publishScheduledBlogPosts`, `replaceArticleImages` | `articleImageSelection` | vision + structured JSON (+ multi-image for >1 photo) | `public` |
+| An older article's photo searches, and a SafeHaul article's capability | `replaceArticleImages` | `articleImageQueries`, `articleCoverChoice` | text + structured JSON | `public` |
 | Connection test | `testAiProvider` | `healthCheck` | every capability the provider declares | constant prompts, generated images |
 | Hourly watcher (Telegram alerts) | `watchAiAndBlog` (scheduled, `functions/ops/watcher.js`) | a `health_check` task through the router, one per lane | vision + structured JSON; text + structured JSON | constant prompts, a generated image |
 | Model pin check | `diagnoseAiModelPins` | — | none (catalogue listing only) | no prompt at all |
@@ -1099,7 +1103,8 @@ account runs on prepaid credit.
 Blog generation receives public internet material plus the approved SafeHaul
 knowledge package, and never driver, applicant, employee or company-private data.
 The photo check receives small copies of stock photos from public photo libraries
-and the article's own public text.
+and the article's own public text; an older article's searches and capability
+are asked from its public text and SafeHaul's approved capability names.
 
 ## Super Admin operation
 
