@@ -3,10 +3,10 @@
  * next article of a theme takes.
  *
  * Formats rotate in the order below, so an article differs in format from the
- * previous article of its theme (deleted ones included, as the duplicate window
- * holds them): after a news analysis a checklist, then a step-by-step guide,
- * then questions and answers, then an analysis again. A format that does not
- * fit the story is passed over for the next one that does.
+ * previous article of its theme, however old (deleted ones included, as
+ * `store.latestPosts` reads them): after a news analysis a checklist, then a
+ * step-by-step guide, then questions and answers, then an analysis again. A
+ * format that does not fit the story is passed over for the next one that does.
  *
  * ## Which format fits which story
  *
@@ -105,10 +105,10 @@ function formatFits(formatId, { themeId, lead = null }) {
  * @param {object} params
  * @param {string} params.themeId
  * @param {Array<{ theme: string, format?: string|null }>} params.recentPosts
- *   newest first, as `store.recentForDeduplication` reads them
+ *   newest first, as `store.latestPosts` reads them
  * @param {object|null} [params.lead] the candidate a sourced article is written from
  * @returns {{ format: object, previous: string|null }} `previous` is the
- *   previous article's format, or null when the theme has none in the window
+ *   previous article's format, or null when the theme has none among them
  */
 function chooseFormat({ themeId, recentPosts = [], lead = null }) {
     const last = (Array.isArray(recentPosts) ? recentPosts : []).find((post) => post?.theme === themeId);
