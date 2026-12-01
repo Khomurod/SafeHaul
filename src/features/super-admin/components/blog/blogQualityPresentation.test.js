@@ -64,16 +64,16 @@ describe('the figures above the list', () => {
         expect(one.average.description).toBe('The first scored article set it.');
     });
 
-    it('say how far days without an article brought the bar down, and where it goes back to', () => {
+    it('say how far days without an article brought the bar down, and when the step-down ends', () => {
         const lowered = describeQuality({ ...QUALITY, bar: 7.8, baseBar: 8.3, barReduction: 0.5, closedDays: 2 });
         expect(lowered.bar).toEqual({
             label: 'Quality bar now',
             value: '7.8 / 10',
-            description: 'Lowered by 0.5 after 2 days without an article. It goes back to 8.3 when one publishes.',
+            description: 'Lowered by 0.5 after 2 days without an article. The step-down ends when an article publishes, and the bar is worked out again from the latest scores.',
         });
         expect(describeQuality({ ...QUALITY, bar: 8.25, baseBar: 8.5, barReduction: 0.25, closedDays: 1 }).bar).toMatchObject({
             value: '8.25 / 10',
-            description: 'Lowered by 0.25 after 1 day without an article. It goes back to 8.5 when one publishes.',
+            description: 'Lowered by 0.25 after 1 day without an article. The step-down ends when an article publishes, and the bar is worked out again from the latest scores.',
         });
         // At the floor it can come no lower: the usual words.
         expect(describeQuality({ ...QUALITY, bar: 7, baseBar: 7, barReduction: 0, closedDays: 3, average: 6.8 }).bar.description)

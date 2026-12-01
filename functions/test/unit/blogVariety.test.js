@@ -15,7 +15,7 @@ const { FORMATS, FORMAT_IDS, chooseFormat, formatFits } = require('../../blog/pi
 const {
     ANGLES, FEATURE_REPEAT_DAYS, capabilityTopic, chooseFeature,
 } = require('../../blog/pipeline/featureChoice');
-const { clipToSentence } = require('../../blog/pipeline/sanitize');
+const { clipToSentence, sentenceCount } = require('../../blog/pipeline/sanitize');
 const { cleanKeyPoints, validateDraft } = require('../../blog/pipeline/validation');
 const { availableFeatures } = require('../../ai/knowledge/safehaulCapabilities');
 const { draftArticle } = require('./blogPipeline.support');
@@ -83,6 +83,19 @@ describe('the one structure', () => {
             .toBe('a key point is not one short sentence');
     });
 
+    it('is one sentence per key point, an abbreviation or an initial ending none', () => {
+        const rest = ['Three words here.', 'Four words right here.'];
+        expect(keyPointsProblem(['The rule takes effect in October. Carriers must update their records.', ...rest]))
+            .toBe('a key point is not one short sentence');
+        expect(keyPointsProblem(['Is your fleet ready? Most carriers are not yet.', ...rest]))
+            .toBe('a key point is not one short sentence');
+        expect(keyPointsProblem([
+            'U.S. carriers must keep the records for three years.',
+            'Docket No. 5 sets the comment deadline for Jan. 5 this year.',
+            'Ask J. Smith at the agency before you file anything.',
+        ])).toBeNull();
+    });
+
     it('keeps a figure a key point starts with: only a bullet or a list number followed by a space is stripped', () => {
         expect(cleanKeyPoints([
             '3.5 million CDL holders must re-certify by June.',
@@ -103,14 +116,38 @@ describe('the one structure', () => {
 
     it('is "What this means for your fleet" with a list of steps, in any case, under its own heading', () => {
         const heading = (text, level = 2) => ({ type: 'heading', level, text });
-        const steps = { type: 'list', items: ['Check the records.', 'Brief the team.'] };
+        const steps = { type: 'list', items: ['Check the records.', 'Brief the team.', 'Confirm the dates.'] };
         expect(fleetSectionProblem([heading('What This Means for Your Fleet:'), steps])).toBeNull();
         expect(fleetSectionProblem([heading('What it means for your fleet'), heading('Step one', 3), steps])).toBeNull();
         expect(fleetSectionProblem([heading('Background'), steps])).toBe('no "What this means for your fleet" section');
-        expect(fleetSectionProblem([heading('What this means for your fleet'), { type: 'paragraph', text: 'Act now.' }, heading('Next'), steps]))
-            .toBe('the "What this means for your fleet" section lists no concrete steps');
+        expect(fleetSectionProblem([heading('What this means for your fleet'), { type: 'paragraph', text: 'Act now.' }]))
+            .toBe('the "What this means for your fleet" section lists no concrete steps, three to five needed');
         expect(fleetSectionProblem([heading('What this means for your fleet'), { type: 'list', items: ['Only one.'] }]))
-            .toBe('the "What this means for your fleet" section lists no concrete steps');
+            .toBe('the "What this means for your fleet" section lists 1 concrete step, three to five needed');
+    });
+
+    it('is the last h2 of the body: an h3 inside it stays valid, an h2 after it fails, and so does an h3 fleet heading', () => {
+        const heading = (text, level = 2) => ({ type: 'heading', level, text });
+        const fleet = (level = 2) => heading('What this means for your fleet', level);
+        const steps = { type: 'list', items: ['Check the records.', 'Brief the team.', 'Confirm the dates.'] };
+        const notLast = 'the "What this means for your fleet" section is not the last h2 of the body';
+        expect(fleetSectionProblem([heading('Background'), fleet(), heading('Step one', 3), steps])).toBeNull();
+        expect(fleetSectionProblem([fleet(), steps, heading('What is still unclear'), { type: 'paragraph', text: 'The date.' }]))
+            .toBe(notLast);
+        expect(fleetSectionProblem([heading('Background'), fleet(3), steps])).toBe(notLast);
+        expect(fleetSectionProblem([fleet(3), steps])).toBe(notLast);
+    });
+
+    it('lists three to five steps in that section, as the author is asked', () => {
+        const fleet = { type: 'heading', level: 2, text: 'What this means for your fleet' };
+        const list = (count) => ({ type: 'list', items: Array.from({ length: count }, (_, index) => `Take step ${index + 1} now.`) });
+        expect(fleetSectionProblem([fleet, list(2)]))
+            .toBe('the "What this means for your fleet" section lists 2 concrete steps, three to five needed');
+        expect(fleetSectionProblem([fleet, list(3)])).toBeNull();
+        expect(fleetSectionProblem([fleet, list(2), { type: 'paragraph', text: 'And then.' }, list(3)])).toBeNull();
+        expect(fleetSectionProblem([fleet, list(5)])).toBeNull();
+        expect(fleetSectionProblem([fleet, list(6)]))
+            .toBe('the "What this means for your fleet" section lists 6 concrete steps, three to five needed');
     });
 
     it('names each broken rule, the headline first, with the outcome a revision still breaking it gets', () => {
@@ -268,6 +305,18 @@ describe('an excerpt and a meta description', () => {
             .toBe('Drivers in the U.S. face a new rule on Jan. 5 this year.');
         expect(clipToSentence('Ask J. Smith first, then file it. More words follow here to pass the limit.', 40, { minChars: 5 }))
             .toBe('Ask J. Smith first, then file it.');
+    });
+
+    it('take "No." for an abbreviation only before a number or a code, and a sentence-final "no." for an end', () => {
+        const next = ' Carriers should still check their own state rules before renewal.';
+        const said = 'Asked whether the rule reaches intrastate carriers, the agency said no.';
+        expect(clipToSentence(`${said}${next}`, 90, { minChars: 20 })).toBe(said);
+        expect(sentenceCount(`${said}${next}`)).toBe(2);
+        expect(sentenceCount('The answer is No. Carriers file as before.')).toBe(2);
+        const docket = 'Comments go to Docket No. FMCSA-2026-0101 by March.';
+        expect(clipToSentence(`${docket}${next}`, 90, { minChars: 20 })).toBe(docket);
+        expect(sentenceCount(docket)).toBe(1);
+        expect(sentenceCount('The fee is set in Form No. 5 for this year.')).toBe(1);
     });
 
     it('are cut after a whole word, with an ellipsis, when no sentence that fits is long enough', () => {

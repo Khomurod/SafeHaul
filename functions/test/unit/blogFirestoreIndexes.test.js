@@ -161,6 +161,7 @@ describe('blog store — Firestore query extraction', () => {
                 'recentScoredPosts',
                 'listPublishedSlugs',
                 'featureCoverage',
+                'latestPosts',
                 'closedDaysSinceLastArticle',
             ]),
         );
@@ -243,6 +244,10 @@ describe('blog store — every composite query has a declared index', () => {
         const coverage = chains.find((chain) => chain.name === 'featureCoverage');
         expect(coverage.wheres).toEqual([]);
         expect(requiredIndexFields(coverage)).toBeNull();
+        // And latestPosts, the headlines and formats of the latest articles.
+        const latest = chains.find((chain) => chain.name === 'latestPosts');
+        expect(latest.wheres).toEqual([]);
+        expect(requiredIndexFields(latest)).toBeNull();
     });
 
     it('keeps every blog index scoped to the collection, not the group', () => {

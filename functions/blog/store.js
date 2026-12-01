@@ -260,6 +260,32 @@ async function featureCoverage({ scan = 200 } = {}) {
 }
 
 /**
+ * The headline, theme and format of the latest posts, newest first: the
+ * headlines a new one must not echo (`pipeline/standards.js`) and the format
+ * each theme's next article moves on from (`pipeline/formats.js`). Counted in
+ * posts, `limit` of them, with no date cutoff, so a quiet stretch cannot hide
+ * them as the 60-day duplicate window would; tombstoned posts are included, as
+ * a deleted article was still read under that headline and format.
+ */
+async function latestPosts({ limit = 200 } = {}) {
+    const snapshot = await collection()
+        .orderBy('publicationDate', 'desc')
+        .select('title', 'theme', 'format', 'publicationDate')
+        .limit(Math.max(1, Math.min(Number(limit) || 200, 400)))
+        .get();
+
+    return snapshot.docs.map((doc) => {
+        const data = doc.data() || {};
+        return {
+            title: data.title || '',
+            theme: data.theme,
+            format: typeof data.format === 'string' ? data.format : null,
+            publicationDate: data.publicationDate,
+        };
+    });
+}
+
+/**
  * What identifies the photos of the latest posts, newest first, so a new
  * article does not repeat one (`media/pickImage.js`). Counted in posts, with
  * no date cutoff, so a quiet stretch cannot shorten the window; tombstoned
@@ -436,6 +462,7 @@ module.exports = {
     softDeletePost,
     recentForDeduplication,
     featureCoverage,
+    latestPosts,
     recentImages,
     recentScoredPosts,
     readEditorLessons,

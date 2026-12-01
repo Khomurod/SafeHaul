@@ -300,17 +300,19 @@ answer a set of questions without padding, so it is an analysis even after one.
 
 **The one structure**, whatever the format: `keyPoints`, three short sentences
 shown above the body as "Key points"; the body under h2 headings; a section
-headed "What this means for your fleet" (asked for last) with a list of at least
-two concrete steps; the sources, listed by the page itself. The author's schema
-takes two to four key points or none, so a wrong count does not fail the draft
-over to another service; after cleaning (bullets and numbers stripped, a full
-stop added, repeats dropped) there must be exactly three, each of 3 to 40 words
-and 240 characters at most. The key points pass the SafeHaul claim check and the
-fact-check with the body.
+headed "What this means for your fleet", the body's last h2 (h3s inside it are
+fine), with a list of three to five concrete steps; the sources, listed by the
+page itself. The author's schema takes two to four key points or none, so a
+wrong count does not fail the draft over to another service; after cleaning
+(bullets and numbers stripped, a full stop added, repeats dropped) there must
+be exactly three, each one sentence (read as summaries are, below) of 3 to 40
+words and 240 characters at most. The key points pass the SafeHaul claim check
+and the fact-check with the body.
 
 **Whole summaries.** The excerpt is cut to 320 characters and the meta
 description to 165 after the last whole sentence that fits (a stop after an
-initial, "U.S.", "No." or a month, or before a word in lower case, ends none),
+initial, "U.S." or a month, after "No." before a number or a code ("Docket No.
+FMCSA-2026-0101"), or before a word in lower case, ends none; "said no." does),
 else after the last whole word with an ellipsis, and the prompt asks for whole
 sentences under those lengths. A plain cut at those lengths put "compliance ch" and "the tool's li" on
 the cards. Stored excerpts were not rewritten.
@@ -352,8 +354,8 @@ steps 7 to 10, before its image is chosen.
   headline must not repeat the pattern of one of the last 10 (the same words
   after a colon, or the same first or last three words, case and stop words
   aside; the author is shown the 10 and the rule); exactly three key points; a
-  "What this means for your fleet" section with at least two steps. Each broken
-  rule is a failed point beside the six scores.
+  "What this means for your fleet" section, the last h2, with three to five
+  steps. Each broken rule is a failed point beside the six scores.
 - **At or above the bar, no rule broken,** the article goes on to its image and
   publishes.
 - **Below it, or a rule broken: one revision.** The author is asked again with
@@ -886,9 +888,11 @@ publication date to disambiguate similar titles, the editor's score ("8.2 / 10",
 with the bar it met and "revised"; "—" for an article from before the editor),
 and Delete. Above the list, two tiles say the bar a new article must
 reach (to two decimals when a step down needs them, with "Lowered by 0.5 after
-2 days without an article. It goes back to 8.3 when one publishes." while it is
-lowered) and the average of the last 10 scored articles, with how the latest
-moved it, and **Editor's standing notes** opens the standing notes, read-only. No editor, no
+2 days without an article. The step-down ends when an article publishes, and
+the bar is worked out again from the latest scores." while it is lowered; no
+figure for after, as that article's score moves the average too) and the
+average of the last 10 scored articles, with how the latest moved it, and
+**Editor's standing notes** opens the standing notes, read-only. No editor, no
 approval queue, no status workflow — publishing is automatic and the articles are
 not meant to be hand-edited, so every one of those additions would be surface
 area with no user.

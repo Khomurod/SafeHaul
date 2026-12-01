@@ -114,6 +114,10 @@ async function runSlot(slot, context) {
     }
 
     const recentPosts = await store.recentForDeduplication({ now });
+    // The latest articles' headlines and formats, however old: the 60-day
+    // window above is for duplicates, and a quiet stretch must neither empty
+    // the headlines a new one may not echo nor lose a theme's previous format.
+    const latest = await store.latestPosts();
     // The SafeHaul theme is written from the capability package and gets its
     // capability's drawn cover; the other themes, from the news, get a photo.
     const usesKnowledge = theme.id === 'safehaul-education';
@@ -125,7 +129,7 @@ async function runSlot(slot, context) {
     const recentTitles = recentPosts.slice(0, 25).map((post) => post.title).filter(Boolean);
     // The latest headlines, whose pattern the author must not reuse and the
     // editor stage checks (`./standards.js`).
-    const lastTitles = recentPosts.slice(0, TITLE_PATTERN_WINDOW).map((post) => post.title).filter(Boolean);
+    const lastTitles = latest.slice(0, TITLE_PATTERN_WINDOW).map((post) => post.title).filter(Boolean);
     // The editor's bar, standing notes and examples, also read before any paid
     // AI request: no draft is judged without the bar, so none is written.
     let editorial;
@@ -235,7 +239,7 @@ async function runSlot(slot, context) {
         // do not support.
         const lead = viable[0];
         topic = { title: lead.title, angle: theme.editorialAngle };
-        ({ format } = chooseFormat({ themeId: theme.id, recentPosts, lead }));
+        ({ format } = chooseFormat({ themeId: theme.id, recentPosts: latest, lead }));
 
         // --- 5. Fact package -------------------------------------------------
         //
@@ -284,7 +288,7 @@ async function runSlot(slot, context) {
         ({ feature } = choice);
         // The capability and an angle on it, never a headline to fill in.
         topic = capabilityTopic(feature, choice.timesCovered);
-        ({ format } = chooseFormat({ themeId: theme.id, recentPosts }));
+        ({ format } = chooseFormat({ themeId: theme.id, recentPosts: latest }));
     }
 
     // --- 6. Generate -----------------------------------------------------------

@@ -75,12 +75,17 @@ describe('manual publication check', () => {
         });
         await renderView();
 
-        fireEvent.click(screen.getByRole('button', { name: /Run today’s publication check/i }));
+        const check = screen.getByRole('button', { name: /Run today’s publication check/i });
+        fireEvent.click(check);
+        expect(check).toHaveAttribute('aria-busy', 'true');
 
-        await waitFor(() => expect(showInfo).toHaveBeenCalledWith(
+        // The button leaves its loading state once the run, the list and the
+        // ledger have all settled: only then has every message been shown.
+        await waitFor(() => expect(check).not.toHaveAttribute('aria-busy'));
+        expect(showInfo).toHaveBeenCalledWith(
             'Today is not a publication day. Articles publish on Monday, Wednesday and Friday from 07:00 Chicago time; '
                 + 'the next is due Friday, Aug 7.',
-        ));
+        );
         expect(showInfo).not.toHaveBeenCalledWith('Nothing is due yet: the day’s article publishes from 07:00 Chicago time.');
         expect(showError).not.toHaveBeenCalled();
     });

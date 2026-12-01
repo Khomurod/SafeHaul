@@ -137,25 +137,50 @@ function blocksToPlainText(blocks) {
 }
 
 /**
- * Words a full stop follows inside a sentence: titles, "No.", "St.", the
+ * Words a full stop follows inside a sentence: titles, "Nos.", "St.", the
  * months and the like. With initials ("J.") and dotted abbreviations
- * ("U.S.", "C.F.R.", "e.g."), never taken for the end of one.
+ * ("U.S.", "C.F.R.", "e.g."), never taken for the end of one. "No." is one
+ * only before a number or a code (`endsSentence`).
  */
 const ABBREVIATIONS = new Set([
-    'mr', 'mrs', 'ms', 'dr', 'jr', 'sr', 'st', 'no', 'nos', 'vs', 'etc', 'inc', 'co', 'corp', 'ltd', 'gov',
+    'mr', 'mrs', 'ms', 'dr', 'jr', 'sr', 'st', 'nos', 'vs', 'etc', 'inc', 'co', 'corp', 'ltd', 'gov',
     'sen', 'rep', 'dept', 'approx', 'est', 'fig', 'vol', 'sec', 'ave', 'blvd', 'jan', 'feb', 'mar', 'apr',
     'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
 ]);
 
 /**
  * Whether the stop at `at` ends a sentence: not after an initial or an
- * abbreviation, and not followed by a word in lower case.
+ * abbreviation, and not followed by a word in lower case. "No." is "number"
+ * before a number or a code ("No. 5", "Docket No. FMCSA-2026-0101"), and
+ * anywhere else the word "no", which can end a sentence.
  */
 function endsSentence(text, at, end) {
     if (/^\s*[a-z]/.test(text.slice(end))) return false;
     if (text[at] !== '.') return true;
     const word = (/[A-Za-z.]+$/.exec(text.slice(0, at)) || [''])[0];
+    if (word.toLowerCase() === 'no') return !/^\s*\S*\d/.test(text.slice(end));
     return !/^[A-Za-z]$/.test(word) && !/[A-Za-z]\.[A-Za-z]/.test(word) && !ABBREVIATIONS.has(word.toLowerCase());
+}
+
+/** A stop that may end a sentence, with any closing quote or bracket, before a space or the end. */
+const SENTENCE_STOP = /[.!?]["'’”)\]]*(?=\s|$)/g;
+
+/**
+ * How many sentences a text holds, by the rules `clipToSentence` cuts by: a
+ * stop after "U.S.", "Jan." or an initial ends none.
+ *
+ * @param {unknown} value
+ * @returns {number} 0 for an empty text
+ */
+function sentenceCount(value) {
+    const text = cleanText(value);
+    if (!text) return 0;
+    let inside = 0;
+    for (const match of text.matchAll(SENTENCE_STOP)) {
+        const at = match.index + match[0].length;
+        if (at < text.length && endsSentence(text, match.index, at)) inside += 1;
+    }
+    return inside + 1;
 }
 
 /**
@@ -175,7 +200,7 @@ function clipToSentence(value, maxChars, { minChars = 0 } = {}) {
     const text = cleanText(value);
     if (text.length <= maxChars) return text;
     let end = -1;
-    for (const match of text.slice(0, maxChars + 1).matchAll(/[.!?]["'’”)\]]*(?=\s|$)/g)) {
+    for (const match of text.slice(0, maxChars + 1).matchAll(SENTENCE_STOP)) {
         const at = match.index + match[0].length;
         if (at <= maxChars && endsSentence(text, match.index, at)) end = at;
     }
@@ -234,6 +259,7 @@ module.exports = {
     escapeHtml,
     cleanText,
     clipToSentence,
+    sentenceCount,
     safeUrl,
     sanitizeBlocks,
     renderBlocksToHtml,

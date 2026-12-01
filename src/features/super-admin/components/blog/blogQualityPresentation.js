@@ -48,14 +48,16 @@ function lastScored(count) {
 
 /**
  * While days the editor closed bring the bar down: by how much, after how
- * many days, and where it goes back to. Null when it is not lowered.
+ * many days, and that it ends with the next article. Never the figure it
+ * ends at: that article's score changes the average too. Null when it is
+ * not lowered.
  */
 function loweredNote(quality) {
     if (!isScore(quality.barReduction) || quality.barReduction <= 0) return null;
     const days = Number.isInteger(quality.closedDays) && quality.closedDays > 0 ? quality.closedDays : null;
     const after = days ? ` after ${days} ${days === 1 ? 'day' : 'days'} without an article` : ' while no article publishes';
-    const back = isScore(quality.baseBar) ? ` It goes back to ${barFigure(quality.baseBar)} when one publishes.` : '';
-    return `Lowered by ${barFigure(quality.barReduction)}${after}.${back}`;
+    return `Lowered by ${barFigure(quality.barReduction)}${after}. `
+        + 'The step-down ends when an article publishes, and the bar is worked out again from the latest scores.';
 }
 
 function barNote(quality) {

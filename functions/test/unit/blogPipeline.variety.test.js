@@ -276,6 +276,61 @@ describe('the format', () => {
     });
 });
 
+describe('the headlines and formats a new article differs from', () => {
+    // More than 60 days before the run: outside the duplicate window, still among the latest articles.
+    const SPRING = '2026-05-01';
+
+    it('are the latest articles\', however old: an older headline\'s pattern is still a failed point', async () => {
+        published(SPRING, 'recruitment', FORMULA);
+        draftsInTurn(draftArticle({ title: REPEAT }), draftArticle({ title: REVISED }));
+
+        expect((await run()).published).toBe(1);
+
+        const brief = mockGenerateArticle.mock.calls[0][0];
+        expect(brief.lastTitles).toEqual([FORMULA]);
+        // The duplicate window is still 60 days: the subjects not to repeat leave it out.
+        expect(brief.recentTitles).toEqual([]);
+        expect(mockGenerateArticle).toHaveBeenCalledTimes(2);
+        expect(mockPosts.get(SLOT).editorReview.firstReview.houseRules).toEqual([
+            `the headline repeats the pattern of a recent one, "${FORMULA}" (the same words after the colon)`,
+        ]);
+    });
+
+    it('give a theme its previous article\'s format, however old that article is', async () => {
+        published(SPRING, 'industry-news', 'An Industry Checklist From the Spring', { format: 'checklist' });
+
+        await run();
+
+        expect(mockPosts.get(SLOT).format).toBe('guide');
+    });
+
+    it('are read before any paid AI request, so a failed read costs no written article', async () => {
+        const read = jest.spyOn(store, 'latestPosts').mockImplementation(async () => {
+            throw new Error('Firestore unavailable');
+        });
+        try {
+            await run();
+            expect(read).toHaveBeenCalled();
+            expect(mockGenerateArticle).not.toHaveBeenCalled();
+            expect(mockLedger.map((row) => row.outcome)).toEqual(['failed_generation']);
+        } finally {
+            read.mockRestore();
+        }
+    });
+
+    it('are read newest first, at most as many as asked, deleted ones included, with no date cutoff', async () => {
+        published('2025-11-02', 'recruitment', 'A Recruiting Guide From Last Autumn', { format: 'guide' });
+        published('2026-07-29', 'recruitment', 'A Deleted Recruiting Checklist', { format: 'checklist', status: 'deleted' });
+        published(SPRING, 'industry-news', 'An Industry Analysis From the Spring');
+
+        expect(await store.latestPosts({ limit: 2 })).toEqual([
+            { title: 'A Deleted Recruiting Checklist', theme: 'recruitment', format: 'checklist', publicationDate: '2026-07-29' },
+            { title: 'An Industry Analysis From the Spring', theme: 'industry-news', format: null, publicationDate: SPRING },
+        ]);
+        expect((await store.latestPosts()).map((post) => post.publicationDate)).toEqual(['2026-07-29', SPRING, '2025-11-02']);
+    });
+});
+
 describe('the capability an article about SafeHaul explains', () => {
     const features = availableFeatures();
 
