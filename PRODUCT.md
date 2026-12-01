@@ -129,7 +129,8 @@ dropped; **a rebuild should carry it back**, with the test.
   produced them stands for any rebuild:** capture against `VITE_E2E_TEST_MODE=1`
   and **never against production**, which once leaked real driver names onto a
   public page.
-- A live, daily-publishing News & Insights blog, still serving at `/news`.
+- A live News & Insights blog, publishing three articles a week (Monday, Wednesday,
+  Friday), still serving at `/news`.
 - **Absent, and not to be invented:** testimonials, quotes, named endorsements,
   customer counts, time-saved statistics, ROI figures, review-site ratings,
   funding, team size, uptime numbers, security certifications (no SOC 2 claim

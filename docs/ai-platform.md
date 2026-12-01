@@ -477,7 +477,7 @@ answer it now. The lanes walk the default order; each job's order is in
 ### A job can have its own order
 
 The order can also be set per **job**, so licence photos can go to one provider
-first while daily articles go to another. A job is a fixed set of task types
+first while blog articles go to another. A job is a fixed set of task types
 (`functions/ai/registry/jobs.js`), and every task type except `health_check`
 belongs to exactly one:
 
@@ -487,7 +487,7 @@ belongs to exactly one:
 | `reports` | Import PSP and MVR reports | `psp_report_extraction`, `mvr_extraction` | photos | up to 5 |
 | `company_documents` | Read company documents | `application_document_extraction`, `medical_card_extraction` | photos | up to 5 |
 | `edoc_fields` | Place fields in E-Docs | `edoc_field_placement` | photos | up to 5 |
-| `blog` | Write daily blog articles | `article_generation`, `article_fact_check`, `article_editor_review`, `capability_claim_check`, `topic_selection` | text | — |
+| `blog` | Write blog articles | `article_generation`, `article_fact_check`, `article_editor_review`, `capability_claim_check`, `topic_selection` | text | — |
 | `article_photos` | Choose article photos | `article_image_selection`, `article_image_queries`, `article_cover_choice` | photos | up to 3 |
 
 The job follows the task type, not the screen that asked: a licence, PSP report
@@ -1067,9 +1067,9 @@ Every AI use in the repository, as of this document:
 | AI Field Assistant | `analyzeEdocFieldPlacement` | `edocFieldPlacement` | vision + structured JSON (+ multi-image for >1 page) | `restricted` |
 | Applicant's own PSP report or MVR import | `extractApplicationReport` | `reportExtraction` | vision + structured JSON (+ multi-image for >1 page) | `restricted` |
 | Carrier's document reader | `extractCompanyApplicationDocuments` | `applicationDocumentExtraction`, then `cdlExtraction`, `medicalCardExtraction` or `reportExtraction` for a document its text did not cover | text + structured JSON + long context; vision for the fallback (+ multi-image for >1 page) | `restricted` |
-| News & Insights drafting | `publishScheduledBlogPosts` | `articleGeneration` | article writing + structured JSON + long context | `public` |
+| News & Insights drafting (three key points; the prompt names the format and the last 10 headlines not to echo) | `publishScheduledBlogPosts` | `articleGeneration` | article writing + structured JSON + long context | `public` |
 | News & Insights fact check | `publishScheduledBlogPosts` | `verifyArticleClaims` | text + structured JSON + long context | `public` |
-| News & Insights editor (scores each article; below the bar, the article is revised once) | `publishScheduledBlogPosts` | `articleEditorReview` | text + structured JSON + long context | `public` |
+| News & Insights editor (scores each article, its key points and the format asked for; below the bar or breaking a house rule, the article is revised once) | `publishScheduledBlogPosts` | `articleEditorReview` | text + structured JSON + long context | `public` |
 | News & Insights photo check | `publishScheduledBlogPosts`, `replaceArticleImages` | `articleImageSelection` | vision + structured JSON (+ multi-image for >1 photo) | `public` |
 | An older article's photo searches, and a SafeHaul article's capability | `replaceArticleImages` | `articleImageQueries`, `articleCoverChoice` | text + structured JSON | `public` |
 | Connection test | `testAiProvider` | `healthCheck` | every capability the provider declares | constant prompts, generated images |
@@ -1279,7 +1279,7 @@ where it went.
 the screen's words (`AiLogTab.jsx`, its words in `aiLogPresentation.js`):
 
 - **Job**: the job whose `taskTypes` hold the request's (`routing.jobs`), and for
-  a job of several the step ("Write daily blog articles", "Fact-checking an
+  a job of several the step ("Write blog articles", "Fact-checking an
   article"). A `health_check` is a *Connection test*, from the *Test button*
   (`trigger: 'manual'`) or the *Hourly check* (the watcher's probe). Every task
   type has plain words, which stand in while the job list is missing.
