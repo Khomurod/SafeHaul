@@ -13,6 +13,7 @@ const { formatUsDate } = require('../../shared/usDate');
 const { availableFeatures, STATUS } = require('../../ai/knowledge/safehaulCapabilities');
 const {
     WALKTHROUGH_URL,
+    PRODUCT_LINE,
     formatDisplayDate,
     isoDate,
     readingMinutes,
@@ -129,8 +130,9 @@ function renderFigure(image) {
  * it on screen.
  */
 function renderCard(post) {
-    return `<article class="news-card">
-  ${renderMedia(post.image, { alt: '' })}
+    const media = renderMedia(post.image, { alt: '' });
+    return `<article class="news-card${media ? '' : ' no-media'}">
+  ${media}
   <h3><a href="${articlePath(post)}">${escapeHtml(post.title)}</a></h3>
   ${renderMeta(post)}
   <p class="news-excerpt">${escapeHtml(post.excerpt)}</p>
@@ -139,8 +141,9 @@ function renderCard(post) {
 
 /** The newest article, large, with its picture loaded first. */
 function renderLead(post) {
-    return `<article class="news-lead" aria-labelledby="lead-title">
-  ${renderMedia(post.image, { alt: '', lead: true })}
+    const media = renderMedia(post.image, { alt: '', lead: true });
+    return `<article class="news-lead${media ? '' : ' no-media'}" aria-labelledby="lead-title">
+  ${media}
   <div class="news-text">
     <h2 id="lead-title"><a href="${articlePath(post)}">${escapeHtml(post.title)}</a></h2>
     ${renderMeta(post)}
@@ -193,13 +196,13 @@ function renderKeyPoints(keyPoints) {
  * What the "In SafeHaul" box says about an article's capability: its first
  * approved claim, with its first limitation when it is only partly built, as
  * the public site describes such a feature. An article about SafeHaul with no
- * single capability (`overview`, or an older one with none recorded) gets the
- * driver application's, the product's first.
+ * single capability that is built today (`overview`, an older one with none
+ * recorded, one whose capability was withdrawn) gets the product in one line,
+ * never another capability's words.
  */
 function inSafeHaulCopy(featureId) {
-    const features = availableFeatures();
-    const feature = features.find((each) => each.id === featureId) || features[0];
-    if (!feature) return '';
+    const feature = availableFeatures().find((each) => each.id === featureId);
+    if (!feature) return PRODUCT_LINE;
     const limitation = feature.status === STATUS.PARTIAL ? feature.limitations[0] : null;
     return [feature.approvedClaims[0], limitation].filter(Boolean).join(' ');
 }
@@ -207,11 +210,10 @@ function inSafeHaulCopy(featureId) {
 /** The "In SafeHaul" box: only on an article about SafeHaul. */
 function renderInSafeHaul(post) {
     if (post.theme !== 'safehaul-education') return '';
-    const copy = inSafeHaulCopy(post.featureId);
     return `<aside class="news-aside" aria-labelledby="insafehaul-title">
       <div class="news-box">
         <h2 class="label" id="insafehaul-title">In SafeHaul</h2>
-        ${copy ? `<p>${escapeHtml(copy)}</p>` : ''}
+        <p>${escapeHtml(inSafeHaulCopy(post.featureId))}</p>
         <a class="btn btn-primary" href="${WALKTHROUGH_URL}">Book a walkthrough</a>
       </div>
     </aside>`;

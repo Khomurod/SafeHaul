@@ -17,6 +17,8 @@ const AUTHOR = 'SafeHaul Editorial Team';
 const APP_URL = 'https://app.safehaul.io';
 /** Where "Book a walkthrough" goes: the home page's contact form, as on the home page. */
 const WALKTHROUGH_URL = '/#contact';
+/** The product in one line, as the home page's opening says it. */
+const PRODUCT_LINE = 'Applications, the DQ file, signed documents and previous-employment verification in one place.';
 
 /** Cards on the landing page and in the index. */
 const LATEST_LIMIT = 3;
@@ -167,6 +169,7 @@ module.exports = {
     AUTHOR,
     APP_URL,
     WALKTHROUGH_URL,
+    PRODUCT_LINE,
     LATEST_LIMIT,
     INDEX_LIMIT,
     CACHE_CONTROL,

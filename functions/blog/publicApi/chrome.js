@@ -14,7 +14,7 @@
  */
 
 const { escapeHtml } = require('../pipeline/sanitize');
-const { ORIGIN, SITE_NAME, SECTION_NAME, APP_URL, WALKTHROUGH_URL } = require('./rendering');
+const { ORIGIN, SITE_NAME, SECTION_NAME, APP_URL, WALKTHROUGH_URL, PRODUCT_LINE } = require('./rendering');
 const { NEWS_CSS } = require('./styles');
 
 /**
@@ -38,9 +38,7 @@ function renderHeader(current) {
  */
 function renderCallToAction(kind) {
     if (!kind) return '';
-    const line = kind === 'full'
-        ? '<p>Applications, the DQ file, signed documents and previous-employment verification in one place.</p>'
-        : '';
+    const line = kind === 'full' ? `<p>${PRODUCT_LINE}</p>` : '';
     return `<section class="news-cta${kind === 'full' ? '' : ' compact'}" aria-labelledby="cta-title"><div class="wrap">
   <div><h2 id="cta-title">See your own hiring process in SafeHaul.</h2>${line}</div>
   <a class="btn btn-light" href="${WALKTHROUGH_URL}">Book a walkthrough</a>

@@ -83,6 +83,7 @@ main:focus{outline:none}
 .news-index h1 .soft{display:block;color:var(--sub)}
 .news-empty{max-width:640px;margin:32px 0 0;font-size:18px;color:var(--sub)}
 .news-lead{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;align-items:center;margin-top:40px}
+.news-lead.no-media{grid-template-columns:minmax(0,1fr);max-width:880px}
 .news-text{display:flex;flex-direction:column;gap:16px}
 .news-card{position:relative;display:flex;flex-direction:column;gap:14px}
 .news-card .news-media{order:-2}
@@ -191,6 +192,8 @@ body>footer .ml{text-decoration:underline;text-underline-offset:3px}
   .news-card{display:grid;grid-template-columns:116px minmax(0,1fr);align-content:start;gap:6px 14px;padding:18px 0;border-bottom:1px solid var(--rule)}
   .news-card .news-media{grid-column:1;grid-row:1/span 2;border-radius:10px}
   .news-card .news-meta,.news-card h3{grid-column:2}
+  .news-card.no-media{grid-template-columns:minmax(0,1fr)}
+  .news-card.no-media .news-meta,.news-card.no-media h3{grid-column:1}
   .news-card h3{font-size:16px;line-height:1.3;letter-spacing:-.01em}
   .news-card .news-excerpt,.news-card .news-minutes{display:none}
   .news-card h3 a::after{inset:8px 0;border-radius:10px}

@@ -609,13 +609,15 @@ draws the pieces, `chrome.js` the page around them).
   theme filters and no older-articles link: no route serves either.
 - **Article.** Back link, theme, date and reading time, title, excerpt, byline
   with the number of sources, the picture with its credit, "Key points" (only
-  when the article stores a non-empty `keyPoints` list of strings), the body,
+  when the article stores a non-empty `keyPoints` list of strings; no article
+  does yet, and the pipeline does not write one), the body,
   its sources and the line "General information, not legal advice." (kept on an
   article with no sources), "In SafeHaul" (only on an article about SafeHaul:
   its capability's first approved claim from the knowledge package, with its
-  first limitation when the capability is partial; the driver application's for
-  `overview`), "Read next" (the three newest other articles; left out when that
-  list cannot be read, the article still served), and the band.
+  first limitation when the capability is partial; for `overview`, or a
+  capability not built today, the home page's one-line summary of the product),
+  "Read next" (the three newest other articles; left out when that list cannot
+  be read, the article still served), and the band.
 - **Theme labels.** The page shows "Industry news", "Recruiting" and "Product
   guide"; JSON-LD, `article:section` and the JSON cards keep the stored names.
 - **Pictures.** Every picture box is 16:10, the drawn covers' shape: a photo is
@@ -623,7 +625,7 @@ draws the pieces, `chrome.js` the page around them).
   whole. Each `<img>` keeps its width and height; the article's picture and the
   index's lead load at once, every other lazily. A card's picture has empty alt
   text, because its title names the article; the article's own keeps the
-  check's alt text. Excerpts show whole: CSS line clamping cuts mid-word in
+  check's alt text. An article without a usable picture takes the whole width. Excerpts show whole: CSS line clamping cuts mid-word in
   Chromium, and the pipeline caps an excerpt at 320 characters.
 
 ### The stylesheet is inside each page
@@ -653,9 +655,11 @@ both sites serve. The sheet's header, buttons and footer copy `home.css`;
 change both together. The public site sends no Content-Security-Policy; one that ever does
 must allow this `<style>` (its hash or `'unsafe-inline'`) on `/news`.
 
-`news-article.css` went with the old design. `news-foundation`, `news-chrome`,
-`news-footer` and `news-responsive.css`, with the Archivo font, now dress only
-the About and Privacy pages, which keep the old look.
+`news-foundation`, `news-chrome`, `news-footer` and `news-responsive.css`, with
+the Archivo font, now dress only the About and Privacy pages, which keep the old
+look. `news-article.css` is unused and goes in the next change: a merge deploys
+`web/` and the functions side by side, and until the new function is live the
+Testing site still serves the old article HTML, which links it.
 
 ## The removed landing strip
 
@@ -819,7 +823,7 @@ paging control, and the owner's removed line absent; an article's parts in
 order, sources only with a usable address, the legal line without sources;
 "Key points" only from a non-empty list of strings, escaped; "In SafeHaul" only
 on an article about SafeHaul, in the package's words, a partial capability with
-its limitation; each kind of picture and credit; "Read next" without the article
+its limitation, and never another capability's words; each kind of picture and credit; "Read next" without the article
 itself and without failing it; no generation record, photo verdict, picture
 history or capability id on a page; every stored value escaped; the JSON cards'
 fields unchanged; the chrome's text through `checkClaims`; and the stylesheet in

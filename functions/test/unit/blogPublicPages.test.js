@@ -170,9 +170,14 @@ describe('every page wears the home page\'s chrome', () => {
         expect(res.html).toContain('<a class="login" href="https://app.safehaul.io">Log in</a>');
         expect(res.html).toContain('<a class="btn btn-primary" href="/#contact">Book a walkthrough</a>');
         // And its footer.
-        expect(res.html).toContain(`&copy; ${new Date().getUTCFullYear()} Safehaul Technologies LLC`);
+        expect(res.html).toMatch(/&copy; 20\d\d Safehaul Technologies LLC/);
         expect(res.html).toContain('<a class="ml" href="mailto:info@safehaul.io">info@safehaul.io</a>');
         expect(res.html).toMatch(/<a href="\/about\.html">About<\/a><a href="\/privacy\.html">Privacy<\/a><a href="\/news"[^>]*>News<\/a><a href="https:\/\/app\.safehaul\.io">Log in<\/a>/);
+    });
+
+    it('dates its copyright the year it is served', () => {
+        const page = publicApi.__test.renderIndexPage([], { now: Date.parse('2027-01-01T00:00:00Z') });
+        expect(page).toContain('<span>&copy; 2027 Safehaul Technologies LLC</span>');
     });
 
     it('marks News as the page on the index, as the section on an article, and not at all on the 404 page', async () => {
@@ -259,6 +264,16 @@ describe('the index', () => {
         expect(body).toContain('<div class="news-media is-drawn"><img src="/news/covers/document-management.png" alt="" width="1600" height="1000" loading="lazy" decoding="async"></div>');
         expect(body).toContain('<div class="news-media is-drawn"><img src="/assets/images/news-fallback.svg" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>');
         expect(body.match(/fetchpriority/g)).toHaveLength(1);
+    });
+
+    it('gives an article without a usable picture the whole width, with no empty picture box', async () => {
+        put({ ...NEWS, image: null }, { ...RECRUITING, image: { ...FALLBACK_IMAGE, imageUrl: 'javascript:alert(1)' } });
+        const { html: body } = await request('/news');
+
+        expect(body).toContain('<article class="news-lead no-media" aria-labelledby="lead-title">');
+        expect(body).toContain('<article class="news-card no-media">');
+        expect(body).not.toContain('news-media');
+        expect(body).not.toContain('javascript:');
     });
 
     it('offers no control that goes nowhere: no theme filters and no older-articles link, which no route serves', async () => {
@@ -392,11 +407,15 @@ describe('an article', () => {
             ['overview', 'overview'],
             ['no capability recorded', undefined],
             ['a capability that is not built', 'background-checks'],
-        ])('speaks of the driver application for %s', async (_label, featureId) => {
+        ])('speaks of the product as a whole, never of another capability, for %s', async (_label, featureId) => {
             put({ ...GUIDE, featureId, image: PRODUCT_COVERS.overview });
             const { html: body } = await request(`/news/${GUIDE.slug}`);
+            const box = section(body, '<aside class="news-aside"', '</aside>');
 
-            expect(body).toContain(`<p>${claim('applicant-tracking').approvedClaims[0]}</p>`);
+            expect(box).toContain('<p>Applications, the DQ file, signed documents and previous-employment verification in one place.</p>');
+            for (const feature of knowledge.availableFeatures()) {
+                expect(box).not.toContain(feature.approvedClaims[0].replace(/'/g, '&#39;'));
+            }
         });
 
         it.each([['industry news', NEWS], ['recruiting', RECRUITING]])('is absent from %s, even with a capability recorded', async (_label, post) => {

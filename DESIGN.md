@@ -241,9 +241,10 @@ public page. Any screenshot for a public page is taken against a fixture tenant.
 `/privacy.html` and `/about.html` are static and share these stylesheets, in
 this order: `news-foundation.css`, `news-chrome.css`, `policy.css`,
 `news-footer.css`, `news-responsive.css`. They were cut from the retired
-marketing sheet for the blog, which no longer uses them (`news-article.css`, the
-blog's own, went with its redesign): their rules for the blog's cards, grid and
-article are unused, and go when these two pages move to the home page's look.
+marketing sheet for the blog, which no longer uses them: their rules for the
+blog's cards, grid and article are unused, and go when these two pages move to
+the home page's look. `news-article.css`, the blog's own, is unused too and goes
+in the change after the redesign (`docs/news-and-insights.md`, "Presentation").
 
 The pages ship **no JavaScript and therefore no mobile-menu toggle** — a toggle
 button with nothing wired to it is a control that does not work.
