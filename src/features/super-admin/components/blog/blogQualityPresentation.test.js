@@ -5,7 +5,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { describeLessons, describeQuality, describeScoreNote, formatScore } from './blogQualityPresentation';
+import {
+    describeLessons, describeQuality, describeScoreNote, formatBar, formatScore,
+} from './blogQualityPresentation';
 
 const FORBIDDEN = /provider|model|prompt|undefined|null|NaN/i;
 const QUALITY = { bar: 7.6, floor: 7, cap: 8.5, window: 10, average: 7.6, count: 10, previousAverage: 7.4, lessons: [], maxLessons: 20 };
@@ -22,8 +24,20 @@ describe('an article\'s score', () => {
     it('notes the bar it met and a revision, and nothing for an unscored article', () => {
         expect(describeScoreNote({ score: 8.2, scoreBar: 7.4, revised: true })).toBe('bar 7.4 · revised');
         expect(describeScoreNote({ score: 7.5, scoreBar: 7, revised: false })).toBe('bar 7.0');
+        // A bar a step down made exact to the hundredth is said exactly.
+        expect(describeScoreNote({ score: 8.1, scoreBar: 8.05, revised: false })).toBe('bar 8.05');
         expect(describeScoreNote({ score: 7.5 })).toBeNull();
         expect(describeScoreNote({ score: null, scoreBar: 7 })).toBeNull();
+    });
+});
+
+describe('a bar', () => {
+    it('is out of 10, to two decimals only when a step down needs them', () => {
+        expect(formatBar(7.6)).toBe('7.6 / 10');
+        expect(formatBar(7)).toBe('7.0 / 10');
+        expect(formatBar(8.05)).toBe('8.05 / 10');
+        expect(formatBar(7.75)).toBe('7.75 / 10');
+        expect(formatBar(null)).toBe('—');
     });
 });
 
@@ -50,6 +64,24 @@ describe('the figures above the list', () => {
         expect(one.average.description).toBe('The first scored article set it.');
     });
 
+    it('say how far days without an article brought the bar down, and where it goes back to', () => {
+        const lowered = describeQuality({ ...QUALITY, bar: 7.8, baseBar: 8.3, barReduction: 0.5, closedDays: 2 });
+        expect(lowered.bar).toEqual({
+            label: 'Quality bar now',
+            value: '7.8 / 10',
+            description: 'Lowered by 0.5 after 2 days without an article. It goes back to 8.3 when one publishes.',
+        });
+        expect(describeQuality({ ...QUALITY, bar: 8.25, baseBar: 8.5, barReduction: 0.25, closedDays: 1 }).bar).toMatchObject({
+            value: '8.25 / 10',
+            description: 'Lowered by 0.25 after 1 day without an article. It goes back to 8.5 when one publishes.',
+        });
+        // At the floor it can come no lower: the usual words.
+        expect(describeQuality({ ...QUALITY, bar: 7, baseBar: 7, barReduction: 0, closedDays: 3, average: 6.8 }).bar.description)
+            .toBe('The average is below 7.0, so the bar stays at 7.0.');
+        // A server from before the step down sends none of it.
+        expect(describeQuality(QUALITY).bar.description).toBe('The average of the last 10 scored articles, never below 7.0 or above 8.5.');
+    });
+
     it('show nothing without figures, and never a word of the machinery', () => {
         expect(describeQuality(null)).toBeNull();
         expect(describeQuality(undefined)).toBeNull();
@@ -59,6 +91,8 @@ describe('the figures above the list', () => {
             { ...QUALITY, count: 0, average: null, previousAverage: null, bar: 7 },
             { ...QUALITY, average: 6, previousAverage: 6.1, bar: 7 },
             { ...QUALITY, average: 9, previousAverage: 8.8, bar: 8.5 },
+            { ...QUALITY, bar: 7.8, baseBar: 8.3, barReduction: 0.5, closedDays: 2 },
+            { ...QUALITY, bar: 7.8, baseBar: null, barReduction: 0.5, closedDays: null },
         ];
         for (const quality of cases) {
             const tiles = describeQuality(quality);

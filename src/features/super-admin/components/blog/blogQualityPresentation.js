@@ -1,7 +1,8 @@
 /**
  * What Blog Posts says about the editor: each article's score, the bar a new
- * article must reach, the average it comes from and how the latest article
- * moved it, and the standing notes.
+ * article must reach and how far days without an article brought it down,
+ * the average it comes from and how the latest article moved it, and the
+ * standing notes.
  *
  * Pure functions (`blogQualityPresentation.test.js`), kept out of the
  * component file so it exports components only, which React Fast Refresh
@@ -14,16 +15,29 @@ const isScore = (value) => typeof value === 'number' && Number.isFinite(value);
 
 const tenths = (value) => value.toFixed(1);
 
+/**
+ * A bar to one decimal, or two once a step down of 0.25 made it 8.05: the
+ * bar an article is judged against is exact, so the screen says it exactly.
+ */
+function barFigure(value) {
+    return Math.round(value * 100) % 10 === 0 ? tenths(value) : value.toFixed(2);
+}
+
 /** "8.2 / 10", or "—" for an article from before the editor. */
 export function formatScore(score) {
     return isScore(score) ? `${tenths(score)} / 10` : '—';
+}
+
+/** "8.05 / 10": a bar, to two decimals when it needs them; "—" without one. */
+export function formatBar(bar) {
+    return isScore(bar) ? `${barFigure(bar)} / 10` : '—';
 }
 
 /** Under an article's score: the bar it met, and whether it needed its one revision. */
 export function describeScoreNote(post) {
     if (!isScore(post?.score)) return null;
     const parts = [];
-    if (isScore(post.scoreBar)) parts.push(`bar ${tenths(post.scoreBar)}`);
+    if (isScore(post.scoreBar)) parts.push(`bar ${barFigure(post.scoreBar)}`);
     if (post.revised) parts.push('revised');
     return parts.length ? parts.join(' · ') : null;
 }
@@ -32,7 +46,21 @@ function lastScored(count) {
     return count === 1 ? 'the one scored article so far' : `the last ${count} scored articles`;
 }
 
+/**
+ * While days the editor closed bring the bar down: by how much, after how
+ * many days, and where it goes back to. Null when it is not lowered.
+ */
+function loweredNote(quality) {
+    if (!isScore(quality.barReduction) || quality.barReduction <= 0) return null;
+    const days = Number.isInteger(quality.closedDays) && quality.closedDays > 0 ? quality.closedDays : null;
+    const after = days ? ` after ${days} ${days === 1 ? 'day' : 'days'} without an article` : ' while no article publishes';
+    const back = isScore(quality.baseBar) ? ` It goes back to ${barFigure(quality.baseBar)} when one publishes.` : '';
+    return `Lowered by ${barFigure(quality.barReduction)}${after}.${back}`;
+}
+
 function barNote(quality) {
+    const lowered = loweredNote(quality);
+    if (lowered) return lowered;
     if (!quality.count) return `No article has a score yet, so the bar starts at ${tenths(quality.floor)}.`;
     if (isScore(quality.average) && quality.average < quality.floor) {
         return `The average is below ${tenths(quality.floor)}, so the bar stays at ${tenths(quality.floor)}.`;
@@ -62,7 +90,7 @@ function trend(quality) {
 export function describeQuality(quality) {
     if (!quality || !isScore(quality.bar)) return null;
     return {
-        bar: { label: 'Quality bar now', value: formatScore(quality.bar), description: barNote(quality) },
+        bar: { label: 'Quality bar now', value: formatBar(quality.bar), description: barNote(quality) },
         average: {
             label: quality.count ? `Average of ${lastScored(quality.count)}` : 'Average score',
             value: formatScore(quality.average),

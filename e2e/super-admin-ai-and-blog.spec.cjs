@@ -710,7 +710,7 @@ test.describe('Super Admin Blog Posts', () => {
 
   test('explains the publication cadence and what deletion does', async ({ page }) => {
     await openBlog(page);
-    await expect(page.getByText(/One article\s+publishes each day/)).toBeVisible();
+    await expect(page.getByText(/Three articles publish a week, on Monday/)).toBeVisible();
     await expect(page.getByText(/the feed and the sitemap immediately/)).toBeVisible();
   });
 

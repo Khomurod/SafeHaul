@@ -21,6 +21,7 @@ import { BlogImageSourcesCard } from '../components/blog/BlogImageSourcesCard';
 import { BlogImageBackfillCard } from '../components/blog/BlogImageBackfillCard';
 import { BlogQualitySummary } from '../components/blog/BlogQualitySummary';
 import { describeScoreNote, formatScore } from '../components/blog/blogQualityPresentation';
+import { describeQuietCheck } from '../components/blog/blogPublicationPresentation';
 
 /**
  * Super Admin → Blog Posts.
@@ -145,7 +146,8 @@ export function BlogPostsView() {
                 showSuccess(`Published ${result.published} article(s).`);
             } else {
                 // A run that publishes nothing is usually correct — the day's
-                // article is out, or not due yet — so it is reported as information.
+                // article is out, not due yet, or today has none at all — so it
+                // is reported as information (`describeQuietCheck`).
                 // `detail` is the part worth reading. For a generation failure
                 // the router builds a per-provider trail —
                 // "groq=rate_limited, gemini=schema_validation_failed" —
@@ -155,14 +157,7 @@ export function BlogPostsView() {
                 const reasons = result.results
                     .map((entry) => (entry.detail ? `${entry.outcome}: ${entry.detail}` : entry.outcome))
                     .join('; ');
-                let idle = 'Today’s article is already published.';
-                if (result.dueCount === 0) {
-                    idle = 'Nothing is due yet: the day’s article publishes from 07:00 Chicago time.';
-                } else if (result.daySkipped) {
-                    idle = 'Today has no article: the editor scored it below the quality bar after one revision. '
-                        + 'The next one is due tomorrow from 07:00 Chicago time.';
-                }
-                showInfo(result.attempted === 0 ? idle : `Nothing new was published (${reasons}).`);
+                showInfo(result.attempted === 0 ? describeQuietCheck(result) : `Nothing new was published (${reasons}).`);
             }
             await load();
             // The run that just happened is the one an operator most wants to
@@ -268,7 +263,7 @@ export function BlogPostsView() {
                 level={2}
                 headingRef={headingRef}
                 title="Blog Posts"
-                description="Articles published automatically to SafeHaul News & Insights. One article publishes each day, the themes taking turns, once an AI editor has scored it at or above the quality bar; one still below the bar after a revision is not published, and that day has none. Deleting one removes it from the site, the index, the feed and the sitemap immediately."
+                description="Articles published automatically to SafeHaul News & Insights. Three articles publish a week, on Monday (industry news), Wednesday (recruiting) and Friday (SafeHaul), each once an AI editor has scored it at or above the quality bar; one still below the bar after a revision is not published, and that day has none. Deleting one removes it from the site, the index, the feed and the sitemap immediately."
                 count={loading || loadError ? undefined : posts.length}
                 countLabel={posts.length === 1 ? 'article' : 'articles'}
                 actions={(
@@ -311,7 +306,7 @@ export function BlogPostsView() {
                 loadingLabel="Loading articles"
                 empty={{
                     title: 'No articles have been published yet.',
-                    description: 'The scheduler publishes one article a day once an AI provider is configured.',
+                    description: 'The scheduler publishes three articles a week, on Monday, Wednesday and Friday, once an AI provider is configured.',
                 }}
             />
 

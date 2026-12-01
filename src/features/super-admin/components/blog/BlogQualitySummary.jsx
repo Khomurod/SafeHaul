@@ -8,11 +8,12 @@ import { describeLessons, describeQuality } from './blogQualityPresentation';
 /**
  * Blog Posts → the editor, above the article list.
  *
- * Two tiles in plain words: the quality bar a new article must reach, and the
- * average of the latest scored articles it comes from, with how the latest
- * article moved it. Under them, the editor's standing notes, read-only, behind
- * a disclosure so the articles stay near the top of the page; its title says
- * how many there are.
+ * Two tiles in plain words: the quality bar a new article must reach, with
+ * how far days without an article brought it down, and the average of the
+ * latest scored articles it comes from, with how the latest article moved it.
+ * Under them, the editor's standing notes, read-only, behind a disclosure so
+ * the articles stay near the top of the page; its title says how many there
+ * are.
  *
  * @param {{ quality: object|null|undefined, loading: boolean }} props
  *   `quality` is `listBlogPosts`' own. `null` means the server could not read

@@ -65,6 +65,26 @@ describe('manual publication check', () => {
         ));
     });
 
+    it('says plainly when today is not a publication day, and when the next one is', async () => {
+        stubCallables({
+            runBlogPublicationNow: vi.fn().mockResolvedValue({
+                data: {
+                    dueCount: 0, attempted: 0, published: 0, results: [], notPublicationDay: true, nextPublicationDate: '2026-08-07',
+                },
+            }),
+        });
+        await renderView();
+
+        fireEvent.click(screen.getByRole('button', { name: /Run today’s publication check/i }));
+
+        await waitFor(() => expect(showInfo).toHaveBeenCalledWith(
+            'Today is not a publication day. Articles publish on Monday, Wednesday and Friday from 07:00 Chicago time; '
+                + 'the next is due Friday, Aug 7.',
+        ));
+        expect(showInfo).not.toHaveBeenCalledWith('Nothing is due yet: the day’s article publishes from 07:00 Chicago time.');
+        expect(showError).not.toHaveBeenCalled();
+    });
+
     it('reports how many articles were published', async () => {
         stubCallables({
             runBlogPublicationNow: vi.fn().mockResolvedValue({

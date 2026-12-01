@@ -153,6 +153,16 @@ describe('above the list', () => {
         expect(await screen.findByText(/The editor has not set any yet\./)).toBeTruthy();
     });
 
+    it('says how far days without an article brought the bar down, and where it goes back to', async () => {
+        stubCallables(withQuality({ ...QUALITY, bar: 7.35, baseBar: 7.6, barReduction: 0.25, closedDays: 1 }));
+        await renderView();
+
+        expect(screen.getByText('7.35 / 10')).toBeTruthy();
+        expect(screen.getByText('Lowered by 0.25 after 1 day without an article. It goes back to 7.6 when one publishes.')).toBeTruthy();
+        // The average is the average's own.
+        expect(screen.getByText('7.6 / 10')).toBeTruthy();
+    });
+
     it('keeps the list when the editor\'s figures could not be read, and says so', async () => {
         stubCallables(withQuality(null));
         await renderView();
@@ -212,7 +222,9 @@ describe('publication runs', () => {
 describe('the manual check', () => {
     it('says a day the editor closed has no article, rather than that it is published', async () => {
         stubCallables({
-            runBlogPublicationNow: answer({ dueCount: 1, attempted: 0, published: 0, results: [], daySkipped: true }),
+            runBlogPublicationNow: answer({
+                dueCount: 1, attempted: 0, published: 0, results: [], daySkipped: true, nextPublicationDate: '2026-08-05',
+            }),
         });
         await renderView();
 
@@ -220,7 +232,7 @@ describe('the manual check', () => {
 
         await waitFor(() => expect(showInfo).toHaveBeenCalledWith(
             'Today has no article: the editor scored it below the quality bar after one revision. '
-                + 'The next one is due tomorrow from 07:00 Chicago time.',
+                + 'The next one is due Wednesday, Aug 5, from 07:00 Chicago time.',
         ));
         expect(showInfo).not.toHaveBeenCalledWith('Today’s article is already published.');
     });
