@@ -20,11 +20,15 @@
 const dedupe = require('./dedupe');
 const { OUTCOME } = require('./outcomes');
 const { STRUCTURE } = require('./formats');
+const { sentenceCount } = require('./sanitize');
 
 /** The recent headlines a new one must not echo, newest first. */
 const TITLE_PATTERN_WINDOW = 10;
 
-/** A key point is one short sentence: these many words at most, and characters. */
+/**
+ * A key point is one short sentence: these many words at most, and characters,
+ * and no second sentence, counted as `clipToSentence` cuts ("U.S." ends none).
+ */
 const KEY_POINT_MAX_WORDS = 40;
 const KEY_POINT_MAX_CHARS = 240;
 const KEY_POINT_MIN_WORDS = 3;
@@ -76,7 +80,8 @@ function keyPointsProblem(keyPoints) {
     }
     const long = points.find((point) => {
         const words = point.split(/\s+/).filter(Boolean).length;
-        return words < KEY_POINT_MIN_WORDS || words > KEY_POINT_MAX_WORDS || point.length > KEY_POINT_MAX_CHARS;
+        return words < KEY_POINT_MIN_WORDS || words > KEY_POINT_MAX_WORDS || point.length > KEY_POINT_MAX_CHARS
+            || sentenceCount(point) > 1;
     });
     return long ? 'a key point is not one short sentence' : null;
 }

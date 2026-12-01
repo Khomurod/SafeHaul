@@ -83,6 +83,19 @@ describe('the one structure', () => {
             .toBe('a key point is not one short sentence');
     });
 
+    it('is one sentence per key point, an abbreviation or an initial ending none', () => {
+        const rest = ['Three words here.', 'Four words right here.'];
+        expect(keyPointsProblem(['The rule takes effect in October. Carriers must update their records.', ...rest]))
+            .toBe('a key point is not one short sentence');
+        expect(keyPointsProblem(['Is your fleet ready? Most carriers are not yet.', ...rest]))
+            .toBe('a key point is not one short sentence');
+        expect(keyPointsProblem([
+            'U.S. carriers must keep the records for three years.',
+            'Docket No. 5 sets the comment deadline for Jan. 5 this year.',
+            'Ask J. Smith at the agency before you file anything.',
+        ])).toBeNull();
+    });
+
     it('keeps a figure a key point starts with: only a bullet or a list number followed by a space is stripped', () => {
         expect(cleanKeyPoints([
             '3.5 million CDL holders must re-certify by June.',

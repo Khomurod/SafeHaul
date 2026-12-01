@@ -158,6 +158,27 @@ function endsSentence(text, at, end) {
     return !/^[A-Za-z]$/.test(word) && !/[A-Za-z]\.[A-Za-z]/.test(word) && !ABBREVIATIONS.has(word.toLowerCase());
 }
 
+/** A stop that may end a sentence, with any closing quote or bracket, before a space or the end. */
+const SENTENCE_STOP = /[.!?]["'’”)\]]*(?=\s|$)/g;
+
+/**
+ * How many sentences a text holds, by the rules `clipToSentence` cuts by: a
+ * stop after "U.S.", "Jan." or an initial ends none.
+ *
+ * @param {unknown} value
+ * @returns {number} 0 for an empty text
+ */
+function sentenceCount(value) {
+    const text = cleanText(value);
+    if (!text) return 0;
+    let inside = 0;
+    for (const match of text.matchAll(SENTENCE_STOP)) {
+        const at = match.index + match[0].length;
+        if (at < text.length && endsSentence(text, match.index, at)) inside += 1;
+    }
+    return inside + 1;
+}
+
 /**
  * A summary (an excerpt, a meta description) of at most `maxChars`, cut only
  * where a reader would not see a cut: after the last whole sentence that fits,
@@ -175,7 +196,7 @@ function clipToSentence(value, maxChars, { minChars = 0 } = {}) {
     const text = cleanText(value);
     if (text.length <= maxChars) return text;
     let end = -1;
-    for (const match of text.slice(0, maxChars + 1).matchAll(/[.!?]["'’”)\]]*(?=\s|$)/g)) {
+    for (const match of text.slice(0, maxChars + 1).matchAll(SENTENCE_STOP)) {
         const at = match.index + match[0].length;
         if (at <= maxChars && endsSentence(text, match.index, at)) end = at;
     }
@@ -234,6 +255,7 @@ module.exports = {
     escapeHtml,
     cleanText,
     clipToSentence,
+    sentenceCount,
     safeUrl,
     sanitizeBlocks,
     renderBlocksToHtml,
