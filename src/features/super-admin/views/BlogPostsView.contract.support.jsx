@@ -13,7 +13,10 @@
  *  - a removed article is labelled and offers no further actions;
  *  - loading, empty and error states are all reachable;
  *  - the image sources' keys are masked, never revealed, and added, replaced
- *    and deleted through the same guards (`.contract.imageSources`).
+ *    and deleted through the same guards (`.contract.imageSources`);
+ *  - older articles' pictures are counted, replaced round after round behind a
+ *    confirmation and a recent sign-in, stoppable, and summarised
+ *    (`.contract.olderPictures`).
  */
 
 // =====================================================================
@@ -183,6 +186,16 @@ const IMAGE_SOURCES_WITH_KEY = IMAGE_SOURCES.map((source) => (source.id === 'uns
     credentialFields: source.credentialFields.map((field) => ({ ...field, configured: true })),
 }));
 
+/**
+ * `replaceArticleImages({ mode: 'check' })` as the server answers it: older
+ * articles still to do, the SafeHaul ones apart, and which keys are set.
+ * Nothing is left by default, so the page's other suites see no Replace button.
+ */
+const OLD_PICTURES_CHECK = Object.freeze({
+    mode: 'check', done: true, remaining: 0, covers: 0, photos: 0, total: 3,
+    libraries: { pexels: true, unsplash: false },
+});
+
 function stubCallables(overrides = {}) {
     callables.listBlogPosts = vi.fn().mockResolvedValue({
         data: { posts: POSTS, generatedAt: '2026-08-02T18:00:00Z' },
@@ -197,6 +210,7 @@ function stubCallables(overrides = {}) {
     callables.listMediaProviders = vi.fn().mockResolvedValue({ data: { providers: IMAGE_SOURCES } });
     callables.saveMediaCredential = vi.fn().mockResolvedValue({ data: { saved: true } });
     callables.deleteMediaCredential = vi.fn().mockResolvedValue({ data: { deleted: true } });
+    callables.replaceArticleImages = vi.fn(async () => ({ data: OLD_PICTURES_CHECK }));
     Object.assign(callables, overrides);
 }
 
@@ -219,6 +233,7 @@ export {
     RUNS,
     IMAGE_SOURCES,
     IMAGE_SOURCES_WITH_KEY,
+    OLD_PICTURES_CHECK,
     stubCallables,
     renderView,
 };

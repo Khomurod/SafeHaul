@@ -35,6 +35,8 @@ const TASK_WORDS = Object.freeze({
     article_generation: 'Writing an article',
     article_fact_check: 'Fact-checking an article',
     article_image_selection: 'Choosing a photo for an article',
+    article_image_queries: 'Writing photo searches for an older article',
+    article_cover_choice: 'Matching an older article to its SafeHaul screen',
     capability_claim_check: 'Checking what an article says about SafeHaul',
     topic_selection: 'Choosing a topic',
     [CONNECTION_TEST]: 'Connection test',

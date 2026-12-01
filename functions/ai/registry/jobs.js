@@ -57,6 +57,8 @@ const TASK_NEEDS = Object.freeze({
     [TASK_TYPES.ARTICLE_GENERATION]: Object.freeze([ARTICLE_WRITING, STRUCTURED_JSON, LONG_CONTEXT]),
     [TASK_TYPES.ARTICLE_FACT_CHECK]: Object.freeze([TEXT, STRUCTURED_JSON, LONG_CONTEXT]),
     [TASK_TYPES.ARTICLE_IMAGE_SELECTION]: Object.freeze([VISION, STRUCTURED_JSON]),
+    [TASK_TYPES.ARTICLE_IMAGE_QUERIES]: Object.freeze([TEXT, STRUCTURED_JSON]),
+    [TASK_TYPES.ARTICLE_COVER_CHOICE]: Object.freeze([TEXT, STRUCTURED_JSON]),
     [TASK_TYPES.CAPABILITY_CLAIM_CHECK]: Object.freeze([]),
     [TASK_TYPES.TOPIC_SELECTION]: Object.freeze([]),
 });
@@ -111,9 +113,14 @@ const JOBS = Object.freeze([
     // looks at photos, so it needs services that see.
     // It sends at most `MAX_PHOTOS_PER_REQUEST` photos (three) per request, so
     // a service that reads three serves it; `aiJobs.test.js` pins the two.
+    // Replacing an older article's picture asks two text questions first (its
+    // photo searches; a SafeHaul article's capability), so they follow the
+    // same order. Every service that sees also writes text, so adding text
+    // leaves the services that can do the job as they were.
     defineJob('article_photos', 'Choose article photos',
         'Picking a photo that fits each News & Insights article.',
-        [TASK_TYPES.ARTICLE_IMAGE_SELECTION], { maxPages: 3 }),
+        [TASK_TYPES.ARTICLE_IMAGE_SELECTION, TASK_TYPES.ARTICLE_IMAGE_QUERIES, TASK_TYPES.ARTICLE_COVER_CHOICE],
+        { maxPages: 3 }),
 ]);
 
 const JOBS_BY_ID = new Map(JOBS.map((job) => [job.id, job]));

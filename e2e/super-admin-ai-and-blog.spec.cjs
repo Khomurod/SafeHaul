@@ -16,7 +16,8 @@
 // More menu and its Test, the log's requests, its filters and a request's
 // details, and both checks' answers are seen at real widths, by axe and from
 // the keyboard, and a change is sent as a person would send it; the request is
-// checked, not the server. So are the blog's image sources. Everything else
+// checked, not the server. So are the blog's image sources and its older
+// articles' count (`BLOG_OLD_PICTURES`), up to the confirmation. Everything else
 // row-level (masking, one-at-a-time Show, the 30-second auto-hide,
 // typed-confirmation delete, re-authentication, every editor rule, blog
 // deletion and focus restoration) is proven by the
@@ -26,7 +27,7 @@ const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 const {
   AI_JOB_ORDER_SAVED, AI_KEY_ACCESS_V1, AI_KEY_ACCESS_V2, AI_MODEL_NAMES, AI_MODEL_VERSIONS, AI_PROVIDERS,
-  AI_TELEMETRY, AI_TEST_RESULT, BLOG_IMAGE_SOURCES, serveCallables,
+  AI_TELEMETRY, AI_TEST_RESULT, BLOG_IMAGE_SOURCES, BLOG_OLD_PICTURES, serveCallables,
 } = require('./helpers/callables.cjs');
 
 const SUPER_ADMIN_URL = '/super-admin?e2eAuth=super_admin';
@@ -782,6 +783,25 @@ test.describe('Super Admin Blog Posts', () => {
     await expect(remove).toBeFocused();
   });
 
+  test('counts the older articles and asks before replacing their pictures @mobile', async ({ page }) => {
+    await serveCallables(page, { listMediaProviders: BLOG_IMAGE_SOURCES, replaceArticleImages: BLOG_OLD_PICTURES });
+    await openBlog(page);
+    const older = page.getByRole('region', { name: 'Pictures of older articles' });
+    await expect(older.getByText('42 articles still have a picture chosen the old way.', { exact: true })).toBeVisible();
+    const replace = older.getByRole('button', { name: 'Replace pictures' });
+    await replace.focus();
+    await page.keyboard.press('Enter');
+
+    // It asks first, with the safe answer under the finger; Escape changes nothing.
+    const dialog = page.getByRole('dialog', { name: 'Replace the pictures of 42 articles?' });
+    await expect(dialog.getByRole('button', { name: 'Not now' })).toBeFocused();
+    await expectNoHorizontalOverflow(page, 'Blog Posts older pictures, asking');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(replace).toBeFocused();
+    await expectNoHorizontalOverflow(page, 'Blog Posts older pictures');
+  });
+
   for (const { width, height, label } of WIDTHS) {
     test(`shows the image sources without horizontal overflow at ${label}px`, async ({ page }) => {
       await page.setViewportSize({ width, height });
@@ -792,10 +812,11 @@ test.describe('Super Admin Blog Posts', () => {
     });
   }
 
-  test('@a11y the page with its image sources listed has no serious or critical axe violations', async ({ page }) => {
-    await serveCallables(page, { listMediaProviders: BLOG_IMAGE_SOURCES });
+  test('@a11y the page with its image sources and older articles listed has no serious or critical axe violations', async ({ page }) => {
+    await serveCallables(page, { listMediaProviders: BLOG_IMAGE_SOURCES, replaceArticleImages: BLOG_OLD_PICTURES });
     await openBlog(page);
     await expect(page.getByRole('button', { name: 'Delete Pexels API key' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Replace pictures' })).toBeVisible();
     const results = await new AxeBuilder({ page }).analyze();
     const blocking = results.violations.filter((violation) => ['serious', 'critical'].includes(violation.impact));
     expect(blocking.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);

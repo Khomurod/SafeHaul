@@ -244,8 +244,10 @@ async function checkPhotos(photos, brief, aiDeps) {
  * @param {object} [params.aiDeps] the AI router's injection seam
  * @param {number} [params.now]
  * @returns {Promise<{ image: object, chosen: boolean, reason: string|null,
- *   candidateCount: number, transactionIds: string[] }>} `image` is the record
- *   to store; `reason` says why the illustration was used, null when a photo was
+ *   candidateCount: number, transactionIds: string[], failure: string|null }>}
+ *   `image` is the record to store; `reason` says why the illustration was
+ *   used, null when a photo was; `failure` is the category of a photo-check
+ *   request that failed, null when every request answered
  */
 async function pickArticleImage({
     article, usedImages = [], credentials = new Map(), fetchImpl, aiDeps = {}, now = Date.now(),
@@ -284,6 +286,7 @@ async function pickArticleImage({
         reason,
         candidateCount: photos.length,
         transactionIds: details.transactionIds || [],
+        failure: details.failure || null,
     });
 
     if (photos.length === 0) {
@@ -303,13 +306,13 @@ async function pickArticleImage({
     } = await checkPhotos(photos, brief, aiDeps);
 
     if (!chosen) {
-        if (!best) return fallback(`the photo check could not run (${failure})`, { transactionIds });
+        if (!best) return fallback(`the photo check could not run (${failure})`, { transactionIds, failure });
         const rest = failure
             ? `; then a check failed (${failure})`
             : (outOfTime ? '; the rest were not checked in time' : '');
         return fallback(
             `no photo scored ${MIN_FIT_SCORE} or more (best ${best.score}/10: ${best.reason || 'no reason given'})${rest}`,
-            { score: best.score, transactionIds },
+            { score: best.score, transactionIds, failure },
         );
     }
 
@@ -339,6 +342,7 @@ async function pickArticleImage({
         reason: null,
         candidateCount: photos.length,
         transactionIds,
+        failure: null,
     };
 }
 

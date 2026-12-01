@@ -30,6 +30,8 @@ const { extractMedicalCardFields } = require('../../ai/tasks/medicalCardExtracti
 const { analyzeDocumentPages } = require('../../ai/tasks/edocFieldPlacement');
 const { generateArticle, verifyArticleClaims } = require('../../ai/tasks/articleGeneration');
 const { chooseArticlePhoto, MAX_PHOTOS_PER_REQUEST } = require('../../ai/tasks/articleImageSelection');
+const { writePhotoSearches } = require('../../ai/tasks/articleImageQueries');
+const { chooseCoverFeature } = require('../../ai/tasks/articleCoverChoice');
 
 const PAGE = 'data:image/jpeg;base64,AAAA';
 const THEME = { name: 'Compliance', description: 'Rules.', editorialAngle: 'Plain.' };
@@ -72,6 +74,12 @@ const SENDERS = [
             article: { title: 'A rule' },
             photos: [{ id: 'p1', dataUrl: PAGE }, { id: 'p2', dataUrl: PAGE }, { id: 'p3', dataUrl: PAGE }],
         })],
+    [TASK_TYPES.ARTICLE_IMAGE_QUERIES,
+        () => writePhotoSearches({ article: { title: 'A rule' } }),
+        null],
+    [TASK_TYPES.ARTICLE_COVER_CHOICE,
+        () => chooseCoverFeature({ article: { title: 'A rule' }, features: [{ id: 'lead-intake', name: 'Leads', description: 'x' }] }),
+        null],
 ];
 
 async function taskSentBy(send) {
@@ -113,7 +121,8 @@ describe('which job each task type belongs to', () => {
             ['edoc_fields', ['edoc_field_placement']],
             ['blog', ['article_generation', 'article_fact_check', 'capability_claim_check', 'topic_selection']],
             // Its own job, so the blog's writing keeps its text-only services.
-            ['article_photos', ['article_image_selection']],
+            // Replacing an older article's picture asks its two text questions here.
+            ['article_photos', ['article_image_selection', 'article_image_queries', 'article_cover_choice']],
         ]);
         expect(getJob('article_photos')).toMatchObject({
             label: 'Choose article photos',
@@ -215,9 +224,21 @@ describe("what a job needs", () => {
             blog: 'text',
             article_photos: 'photos',
         });
-        // The photo check looks at photos; the blog's writing does not.
-        expect(getJob('article_photos').capabilities).toEqual([CAPABILITIES.VISION, CAPABILITIES.STRUCTURED_JSON]);
+        // The photo check looks at photos; the blog's writing does not. An older
+        // article's searches and capability are written as text.
+        expect(getJob('article_photos').capabilities)
+            .toEqual([CAPABILITIES.VISION, CAPABILITIES.STRUCTURED_JSON, CAPABILITIES.TEXT]);
         expect(getJob('blog').capabilities).not.toContain(CAPABILITIES.VISION);
+    });
+
+    it('lets the same services do the photo job now that it writes text too', () => {
+        // Every service that sees also writes text, so the text questions
+        // neither add a service to the photo job nor take one away.
+        const photoJob = getJob('article_photos');
+        const seeing = PROVIDERS.filter((provider) => provider.capabilities.includes(CAPABILITIES.VISION)
+            && provider.capabilities.includes(CAPABILITIES.STRUCTURED_JSON));
+        expect(PROVIDERS.filter((provider) => canDoJob(provider, photoJob)).map((provider) => provider.id))
+            .toEqual(seeing.map((provider) => provider.id));
     });
 });
 

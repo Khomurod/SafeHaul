@@ -154,6 +154,16 @@ const BLOG_IMAGE_SOURCES = Object.freeze({
 });
 
 /**
+ * `replaceArticleImages({ mode: 'check' })` as the server answers it: the older
+ * articles whose picture was chosen the old way, the SafeHaul ones apart, and
+ * which photo libraries have a key (Pexels, as `BLOG_IMAGE_SOURCES` says). Made up.
+ */
+const BLOG_OLD_PICTURES = Object.freeze({
+  mode: 'check', done: false, remaining: 42, covers: 12, photos: 30, total: 120,
+  libraries: { pexels: true, unsplash: false },
+});
+
+/**
  * Seven AI requests as `listAiTelemetry` returns them, for AI_PROVIDERS'
  * services and jobs: a licence read the first service answered; an article
  * Groq wrote while Google Gemini rested, and a PSP report it read after
@@ -526,6 +536,6 @@ const ENVIRONMENT_INVENTORY = Object.freeze({
 
 module.exports = {
   AI_JOB_ORDER_SAVED, AI_KEY_ACCESS_V1, AI_KEY_ACCESS_V2, AI_MODEL_NAMES, AI_MODEL_VERSIONS, AI_PROVIDERS, AI_TELEMETRY,
-  AI_TEST_RESULT, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY,
+  AI_TEST_RESULT, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_OLD_PICTURES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY,
   SMS_OPT_OUTS, TEAM_ROSTER, WEBSITE_LEADS, serveCallables,
 };

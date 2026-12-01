@@ -184,8 +184,14 @@ describe('the result: Done, Done by backup, Failed', () => {
             .toMatchObject({ tone: 'success', note: 'Found a photo that fits the article.' });
         expect(describeResult({ outcome: 'success', verdict: 'no_fit' }, nameOf))
             .toMatchObject({ label: 'Done', tone: 'warning', note: 'None of these photos fit the article.' });
+        // The photo job has three steps now: an older article's searches and
+        // SafeHaul screen are asked for as well.
         expect(describeWork({ taskType: 'article_image_selection' }, BY_TASK))
-            .toEqual({ job: 'Choose article photos', step: null });
+            .toEqual({ job: 'Choose article photos', step: 'Choosing a photo for an article' });
+        expect(describeWork({ taskType: 'article_image_queries' }, BY_TASK))
+            .toEqual({ job: 'Choose article photos', step: 'Writing photo searches for an older article' });
+        expect(describeWork({ taskType: 'article_cover_choice' }, BY_TASK))
+            .toEqual({ job: 'Choose article photos', step: 'Matching an older article to its SafeHaul screen' });
 
         const backupRefused = describeResult({
             outcome: 'success', providerId: 'groq', fallbackCount: 1, verdict: 'unsupported',
