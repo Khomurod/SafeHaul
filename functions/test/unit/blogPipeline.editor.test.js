@@ -331,20 +331,59 @@ describe('a revision that does not pass its checks', () => {
         expect(rowOf('skipped_validation')).toMatchObject({ stage: 'validation', detail: expect.stringMatching(/^revision: /) });
     });
 
-    it('records a revision that could not be written as a failed generation', async () => {
+    it('records a revision that could not be written as a failed generation, under its own transaction', async () => {
         reviewsInTurn(editorAnswer(6));
-        draftsInTurn(draftArticle(), Object.assign(new Error('x'), { category: 'all_providers_failed', detail: 'anthropic=timeout' }));
+        draftsInTurn(draftArticle(), Object.assign(new Error('x'), {
+            category: 'all_providers_failed', detail: 'anthropic=timeout', transactionId: 'txn-generate-failed',
+        }));
 
         await run();
 
         expect(mockPosts.size).toBe(0);
+        // The first draft's writing and fact-check stand apart; nothing of
+        // them is shown as the revision's.
         expect(rowOf('failed_generation')).toMatchObject({
             stage: 'generation',
             detail: 'revision: anthropic=timeout',
-            firstDraftTransactionIds: [],
-            generationTransactionId: 'txn-generate-1',
+            firstDraftTransactionIds: ['txn-generate-1', 'txn-verify-1'],
+            generationTransactionId: 'txn-generate-failed',
+            verificationTransactionId: null,
+            verificationSupported: null,
+            providerId: null,
+            model: null,
         });
         expect(mockDays.size).toBe(0);
+    });
+
+    it('is not fact-checked on the first draft\'s verdict when no time is left to check it', async () => {
+        let now = 0;
+        reviewsInTurn(editorAnswer(6));
+        let written = 0;
+        mockGenerateArticle.mockImplementation(async () => {
+            written += 1;
+            // The revision comes back with 25 seconds of the editor's time left.
+            if (written === 2) now = REVISION_ENDS_BY_MS - 25000;
+            return {
+                article: written === 1 ? draftArticle() : draftArticle({ title: REVISED_TITLE }),
+                providerId: 'anthropic', model: `writer-${written}`, fallbackCount: 0, transactionId: `txn-generate-${written}`,
+            };
+        });
+
+        const result = await generate.runSlot(
+            { themeId: 'industry-news', publicationDate: '2026-08-02', key: SLOT, slotIndex: 0 },
+            { store, fetchImpl: researchFetch(), now: Date.parse('2026-08-02T12:30:00Z'), clock: () => now },
+        );
+
+        expect(result).toMatchObject({
+            outcome: 'skipped_unsupported_claims',
+            detail: 'revision: no time was left to fact-check it',
+            verification: null,
+            transactions: {
+                generation: 'txn-generate-2', verification: null, firstDraft: ['txn-generate-1', 'txn-verify-1'], editor: ['txn-review-1'],
+            },
+        });
+        expect(mockVerifyArticleClaims).toHaveBeenCalledTimes(1);
+        expect(mockPosts.size).toBe(0);
     });
 });
 

@@ -58,7 +58,9 @@ const OUTCOME_COPY = Object.freeze({
     skipped_validation: { tone: 'warning', label: 'Draft failed validation' },
     skipped_prohibited_claim: { tone: 'danger', label: 'Prohibited SafeHaul claim' },
     skipped_unsupported_claims: { tone: 'danger', label: 'Unsupported factual claim' },
-    // The editor's verdict after one revision: the day then has no article.
+    // The editor scored the article below the bar: after its one revision the
+    // day has no article; with no time left for the revision, a later run
+    // tries again (the row's detail says which).
     skipped_quality: { tone: 'warning', label: 'Below the quality bar' },
     // No review could be had, so nothing published; a later run tries again.
     skipped_unreviewed: { tone: 'danger', label: 'Editor could not review' },
@@ -81,15 +83,6 @@ export function runPublished(run) {
 }
 
 /**
- * The fact-check verdict, which is NOT the same fact as the fact-check
- * transaction succeeding.
- *
- * A verdict of `supported: false` is a perfectly valid response, so the AI
- * transaction is recorded as a success and the article is correctly refused. In
- * the Logs tab that read as two green rows and no article; this is the line that
- * says which happened.
- */
-/**
  * The run's AI transactions, named by what each did, to find them in AI
  * Integrations → Log: the draft that decided the run and its fact-check, the
  * editor's reviews, and the first draft when the editor had it revised.
@@ -104,6 +97,15 @@ export function describeTransactions(run) {
     return parts.length ? parts.join(' · ') : null;
 }
 
+/**
+ * The fact-check verdict, which is NOT the same fact as the fact-check
+ * transaction succeeding.
+ *
+ * A verdict of `supported: false` is a perfectly valid response, so the AI
+ * transaction is recorded as a success and the article is correctly refused. In
+ * the Logs tab that read as two green rows and no article; this is the line that
+ * says which happened.
+ */
 export function describeVerdict(run) {
     if (run?.verificationSupported === null || run?.verificationSupported === undefined) {
         return null;

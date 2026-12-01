@@ -81,11 +81,20 @@ const MAX_RECENT_TITLES = 25;
 const MAX_BODY_CHARS = 12000;
 
 /**
- * A lesson becomes a standing note in every future author prompt, so it is a
- * rule about writing and never names a place to go: one that carries a link,
- * an address or a domain is dropped.
+ * A lesson becomes a standing note in every later author prompt, so it may only
+ * be about how to write. It is model output written after reading text built
+ * from outside sources, so one that names a place to go (a link, an address, a
+ * domain), names SafeHaul, asks to promote, endorse or sell anything, or to
+ * recommend something by name is dropped rather than kept for 20 reviews.
  */
 const LINK_LIKE = /https?:\/\/|www\.|\S@\S|\b[a-z0-9-]+\.(?:com|org|net|io|gov|us|co|info|biz)\b/i;
+const PROMOTION = /\bsafehaul\b|\bpromot|\bendors|\bsponsor|\badvertis|\bbuy\b|\bpurchas|\bdiscount|\bsubscrib|\bsign[ -]up\b|\bvendors?\b|\bbrands?\b/i;
+// Case matters here: "Recommend one next step" is about writing; "recommend Acme" names something.
+const RECOMMENDS_A_NAME = /\b[Rr]ecommend(?:s|ed|ing)?\s+(?:the\s+)?[A-Z][a-z]/;
+
+function isWritingRule(lesson) {
+    return !LINK_LIKE.test(lesson) && !PROMOTION.test(lesson) && !RECOMMENDS_A_NAME.test(lesson);
+}
 
 /**
  * A review's ceiling across every fallback, and one service's. The step gives
@@ -243,7 +252,7 @@ function readReview(output) {
         // arithmetic is not trusted where the code can do it.
         overall: overallOf(scores),
         remarks: textList(output?.remarks, MAX_REMARKS, MAX_REMARK_CHARS),
-        lessons: textList(output?.lessons, MAX_LESSONS, MAX_LESSON_CHARS).filter((lesson) => !LINK_LIKE.test(lesson)),
+        lessons: textList(output?.lessons, MAX_LESSONS, MAX_LESSON_CHARS).filter(isWritingRule),
     };
 }
 

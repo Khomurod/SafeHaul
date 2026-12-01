@@ -307,11 +307,13 @@ steps 7 to 10, before its image is chosen.
   `blog_settings/editorLessons` in a transaction: duplicates merge by their
   words (case, punctuation and contractions aside), the newest wording first,
   at most 20, the ones not repeated for longest dropped. The author gets them as
-  "Editor's standing notes", with the titles and first sentences of the two
-  highest-scored of the latest 10 scored articles as the standard expected. A
-  lesson that carries a link, an address or a domain is dropped, since every
-  later prompt carries it. A notes read or write that fails is logged and never
-  fails the run.
+  "Editor's standing notes", framed as writing guidance to apply where it fits,
+  never a source of claims, with the titles and first sentences of the two
+  highest-scored of the latest 10 scored articles as the standard expected.
+  Every later prompt carries a lesson, so one that carries a link, an address
+  or a domain, names SafeHaul, or asks to promote, endorse, sell or recommend
+  something by name is dropped. A notes read or write that fails is logged and
+  never fails the run.
 
 The editor's answer and its verdict reach the Log tab like the fact-check's:
 `meets_bar`, or `below_bar` in the warning tone. Nothing about the editor
@@ -804,7 +806,9 @@ after a provider outage without waiting for the next hour, and it offers the day
 to the theme that hour's scheduled run would. A run that publishes nothing is
 usually correct — the day's article is out, or not due before 07:00, or the
 editor closed the day (`daySkipped`) — and is reported as information, not as a
-failure.
+failure. Until a release is promoted, Production's older screen does not know
+`daySkipped` and calls a closed day's check "already published"; Publication
+runs says what happened.
 
 **Publication runs** reads the ledger: one row per slot per run, with the stage
 that refused, the safe detail, the trigger, and the fact-check's own verdict where

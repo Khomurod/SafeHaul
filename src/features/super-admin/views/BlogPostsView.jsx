@@ -206,11 +206,13 @@ export function BlogPostsView() {
             align: 'end',
             render: (post) => {
                 const note = describeScoreNote(post);
+                // One element: on a phone card a value sits beside its label in
+                // a grid, and a second child would wrap under the label.
                 return (
-                    <>
+                    <div>
                         <span className="block font-medium tabular-nums text-ds-content">{formatScore(post.score)}</span>
                         {note && <span className="block text-ds-xs text-ds-content-secondary">{note}</span>}
-                    </>
+                    </div>
                 );
             },
         },

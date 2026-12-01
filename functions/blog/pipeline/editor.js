@@ -160,6 +160,11 @@ async function runEditor({
     if (writing === null) {
         return refuse(OUTCOME.SKIPPED_QUALITY, `${below}, and no time was left for a revision; a later run tries again.`);
     }
+    // From here the trail is the revision's: the first draft's writing and
+    // fact-check move aside, and nothing of them stands in for the revision.
+    trail.transactions.firstDraft = [trail.transactions.generation, trail.transactions.verification].filter(Boolean);
+    noteGeneration(trail, {});
+    noteChecks(trail, {});
     let revised;
     try {
         revised = await generateArticle({
@@ -173,9 +178,10 @@ async function runEditor({
             deadlineMs: writing,
         }, aiDeps);
     } catch (error) {
+        // The failed request's own transaction, for the Logs tab.
+        if (error?.transactionId) trail.transactions.generation = String(error.transactionId);
         return refuse(OUTCOME.FAILED_GENERATION, `revision: ${why(error, 'generation failed')}`);
     }
-    trail.transactions.firstDraft = [trail.transactions.generation, trail.transactions.verification].filter(Boolean);
     noteGeneration(trail, revised);
 
     const checking = budget('verification', ['review']);
