@@ -1,10 +1,13 @@
 /**
  * Blog publication scheduler.
  *
- * Runs hourly rather than once a day, on purpose. Each run asks "does today have
- * its article yet" and, if not, offers the day to one theme, the next in the
- * rotation each hour (`dueSlots`). That single design choice gives four
- * properties the requirements ask for, without extra machinery:
+ * Runs hourly rather than once a day, on purpose. On a publication day
+ * (Monday, Wednesday and Friday, `PUBLICATION_DAYS` in `pipeline/themes.js`)
+ * each run asks "does today have its article yet" and, if not, offers the day
+ * to one theme, the next in the rotation each hour (`dueSlots`). On any other
+ * day nothing is due: a run returns at once, reads nothing and records nothing.
+ * That single design choice gives four properties the requirements ask for,
+ * without extra machinery:
  *
  *  - **Idempotent.** A day that holds an article is skipped, and the create is
  *    keyed on the document id, so a duplicate invocation cannot double-publish.
@@ -13,8 +16,8 @@
  *  - **Recovers from an outage.** If every AI provider was down at 07:00, the
  *    08:00 run publishes the day's article. The day stays open for the rest of
  *    the local day.
- *  - **One article a day.** A run does nothing once any of the day's slots holds
- *    an article, and makes one attempt at most.
+ *  - **One article a publication day.** A run does nothing once any of the
+ *    day's slots holds an article, and makes one attempt at most.
  *
  * A day also closes without an article when the editor scored the day's draft
  * below the bar after its one revision (`skipped_quality`): the run records
@@ -29,7 +32,9 @@
 
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 
-const { dueSlots, allSlotsFor, TIMEZONE, THEMES } = require('./pipeline/themes');
+const {
+    dueSlots, allSlotsFor, isPublicationDay, publicationDateFor, publicationDayAfter, TIMEZONE, THEMES,
+} = require('./pipeline/themes');
 const { runSlot, OUTCOME } = require('./pipeline/generate');
 const store = require('./store');
 const mediaStore = require('./media/credentials');
@@ -72,13 +77,26 @@ async function publishDueSlots({
     now = Date.now(), fetchImpl, aiDeps, mediaCredentials, trigger = 'scheduled',
 } = {}) {
     const slots = dueSlots(now);
-    const state = slots.length === 0 ? 'open' : await dayState(slots[0].publicationDate);
-    if (slots.length === 0 || state !== 'open') {
+    const today = publicationDateFor(now);
+    // Added for the console, which says when the next article is due: the
+    // first publication day after today.
+    const next = { nextPublicationDate: publicationDayAfter(today) };
+    if (slots.length === 0) {
+        // Before 07:00, or a day with no article at all (`notPublicationDay`,
+        // added for the console). Nothing is read and nothing is recorded.
+        return {
+            attempted: 0, published: 0, results: [], dueCount: 0, ...next,
+            ...(!isPublicationDay(today) && { notPublicationDay: true }),
+        };
+    }
+    const state = await dayState(slots[0].publicationDate);
+    if (state !== 'open') {
         return {
             attempted: 0,
             published: 0,
             results: [],
             dueCount: slots.length,
+            ...next,
             // Added for the console: nothing was attempted because the editor
             // closed the day, not because its article is out.
             ...(state === 'skipped' && { daySkipped: true }),
@@ -136,7 +154,7 @@ async function publishDueSlots({
         );
     }
 
-    return { attempted: results.length, published, results, dueCount: slots.length };
+    return { attempted: results.length, published, results, dueCount: slots.length, ...next };
 }
 
 /**

@@ -23,8 +23,8 @@
  *
  * Which photo an article gets, if any, is decided in `./pickImage.js`: several
  * results are looked at by an AI, and none is used unseen. When nothing fits,
- * an approved local SafeHaul image is used. The daily article count is never a
- * reason to publish an image we do not have the right to use.
+ * an approved local SafeHaul image is used. Filling a publication day is never
+ * a reason to publish an image we do not have the right to use.
  */
 
 const { cleanText: text, safeUrl } = require('../pipeline/sanitize');

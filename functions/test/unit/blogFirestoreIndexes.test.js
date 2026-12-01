@@ -161,6 +161,7 @@ describe('blog store — Firestore query extraction', () => {
                 'recentImages',
                 'recentScoredPosts',
                 'listPublishedSlugs',
+                'featureCoverage',
             ]),
         );
     });
@@ -222,6 +223,10 @@ describe('blog store — every composite query has a declared index', () => {
         // recentImages orders on publicationDate alone, with no filter.
         const images = chains.find((chain) => chain.name === 'recentImages');
         expect(requiredIndexFields(images)).toBeNull();
+        // So does featureCoverage, which reads three fields of the latest articles.
+        const coverage = chains.find((chain) => chain.name === 'featureCoverage');
+        expect(coverage.wheres).toEqual([]);
+        expect(requiredIndexFields(coverage)).toBeNull();
     });
 
     it('keeps every blog index scoped to the collection, not the group', () => {

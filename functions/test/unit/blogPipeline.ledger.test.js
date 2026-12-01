@@ -35,15 +35,15 @@ beforeEach(resetBlogState);
 describe('the run ledger records what happened', () => {
     const slotOf = (themeId = 'industry-news') => ({
         themeId,
-        publicationDate: '2026-08-02',
-        key: `2026-08-02_${themeId}`,
+        publicationDate: '2026-08-03',
+        key: `2026-08-03_${themeId}`,
         slotIndex: 0,
     });
 
     it('records a published run with the transactions that produced it', async () => {
         await publishDueSlots({
-            // 07:30 in Chicago: the day's first run, for its own theme.
-            now: Date.parse('2026-08-02T12:30:00Z'),
+            // 07:30 in Chicago on a Monday: the day's first run, for its own theme.
+            now: Date.parse('2026-08-03T12:30:00Z'),
             fetchImpl: researchFetch(),
             mediaCredentials: new Map(),
         });
@@ -57,7 +57,7 @@ describe('the run ledger records what happened', () => {
             stage: 'image',
             detail: expect.stringMatching(/^Photo: no usable photo from Openverse .*The SafeHaul illustration was used\.$/),
             themeId: 'industry-news',
-            publicationDate: '2026-08-02',
+            publicationDate: '2026-08-03',
             // The join key, in both directions. Without it a slot and its
             // provider timeline could not be connected by anything at all.
             generationTransactionId: 'txn-generate-1',
@@ -70,7 +70,7 @@ describe('the run ledger records what happened', () => {
     it('records a refusal, naming the stage that refused', async () => {
         // Thin sourcing: no feed answers, so no candidate can meet the bar.
         await publishDueSlots({
-            now: Date.parse('2026-08-02T13:00:00Z'),
+            now: Date.parse('2026-08-03T13:00:00Z'),
             fetchImpl: async () => ({ ok: false, status: 404, text: async () => '' }),
             mediaCredentials: new Map(),
         });
@@ -93,7 +93,7 @@ describe('the run ledger records what happened', () => {
         });
 
         await publishDueSlots({
-            now: Date.parse('2026-08-02T12:30:00Z'),
+            now: Date.parse('2026-08-03T12:30:00Z'),
             fetchImpl: researchFetch(),
             mediaCredentials: new Map(),
         });
@@ -125,7 +125,7 @@ describe('the run ledger records what happened', () => {
 
     it('writes no row for a run that finds the day\'s article already published', async () => {
         const run = (utc) => publishDueSlots({
-            now: Date.parse(`2026-08-02T${utc}Z`),
+            now: Date.parse(`2026-08-03T${utc}Z`),
             fetchImpl: researchFetch(),
             mediaCredentials: new Map(),
         });
@@ -139,7 +139,7 @@ describe('the run ledger records what happened', () => {
 
     it('never records article text, a source body or a prompt', async () => {
         await publishDueSlots({
-            now: Date.parse('2026-08-02T12:30:00Z'),
+            now: Date.parse('2026-08-03T12:30:00Z'),
             fetchImpl: researchFetch(),
             mediaCredentials: new Map(),
         });
@@ -151,7 +151,7 @@ describe('the run ledger records what happened', () => {
 
     it('stamps an expiry so the ledger cannot outlive its telemetry', async () => {
         await publishDueSlots({
-            now: Date.parse('2026-08-02T13:00:00Z'),
+            now: Date.parse('2026-08-03T13:00:00Z'),
             fetchImpl: researchFetch(),
             mediaCredentials: new Map(),
         });
@@ -266,7 +266,8 @@ describe('Super Admin blog callables', () => {
     });
 
     it("lists the runs with the editor's transactions, and none for a row from before it", async () => {
-        await publishDueSlots({ now: Date.parse('2026-08-04T12:30:00Z'), fetchImpl: researchFetch(), mediaCredentials: new Map() });
+        // 07:30 on Friday 7 August: the SafeHaul theme, which needs no feed.
+        await publishDueSlots({ now: Date.parse('2026-08-07T12:30:00Z'), fetchImpl: researchFetch(), mediaCredentials: new Map() });
         mockLedger.push({ outcome: 'skipped_no_sources', stage: 'sourcing', slotKey: 'older', createdAt: null });
 
         const response = await callables.listBlogRuns({ auth: SUPER_ADMIN, data: {} });

@@ -3,7 +3,7 @@
  * pictures spends them.
  *
  * Pexels allows 200 requests an hour per key; Unsplash, on a new (demo) key, 50,
- * its download events included. The daily article searches with the same keys,
+ * its download events included. A new article searches with the same keys,
  * so the job keeps to a budget well inside each limit (`HOURLY_BUDGET`, three
  * quarters of it or less), counted over the last hour from the articles it
  * changed: each records what it asked of each library

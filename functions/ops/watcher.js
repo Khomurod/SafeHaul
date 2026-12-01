@@ -11,9 +11,12 @@
  *   answers: the experience users get. Two small requests an hour, recorded in
  *   the Logs tab as connection tests and counted towards provider health like
  *   any other request. `testAiProvider` stays the tool for one provider.
- * - **The blog.** Down when neither yesterday nor today (Chicago) holds an
- *   article, a deleted one counting as published. A missed day raises it after
- *   midnight, and the next article clears it.
+ * - **The blog.** Articles publish on Monday, Wednesday and Friday (Chicago).
+ *   Down when the latest publication day whose runs are over has no article,
+ *   a deleted one counting as published. A missed publication day raises it at
+ *   that day's 23:40 check, after the scheduler's last run at 23:15, so the
+ *   alert comes on the publication day itself; the next article clears it. A
+ *   day with no article due is never counted as missed.
  *
  * ## When it speaks
  *
@@ -39,16 +42,23 @@ const { ALL_CATEGORIES } = require('../ai/router/errors');
 const { RED_PNG } = require('../ai/tasks/healthProbes');
 const { readFailures } = require('../ai/telemetry/record');
 const blogStore = require('../blog/store');
-const { TIMEZONE, allSlotsFor, publicationDateFor } = require('../blog/pipeline/themes');
+const {
+    TIMEZONE, allSlotsFor, isPublicationDay, localHourFor, publicationDateFor, publicationDayBefore, publicationDayOf,
+} = require('../blog/pipeline/themes');
 const runLedger = require('../blog/runLedger');
 const settings = require('./alertSettings');
 const telegram = require('./telegram');
-const { formatUsTime } = require('../shared/usDate');
+const { formatUsDate, formatUsTime } = require('../shared/usDate');
 
 /** Below the scheduled function's timeout with both probes and the blog read. */
 const PROBE_TOTAL_MS = 45000;
 const PROBE_PER_ATTEMPT_MS = 20000;
 const HOUR_MS = 60 * 60 * 1000;
+/**
+ * From this Chicago hour a publication day's runs are over: the scheduler's
+ * last one is at 23:15, so the 23:40 check is the first to know the day missed.
+ */
+const DAY_OVER_HOUR = 23;
 
 const ANSWER_SCHEMA = Object.freeze({
     type: 'object',
@@ -141,23 +151,38 @@ async function probeLane(lane, aiDeps) {
     }
 }
 
-function dayBefore(date) {
-    return new Date(Date.parse(`${date}T12:00:00Z`) - 24 * HOUR_MS).toISOString().slice(0, 10);
+/** Whether any of a date's slots holds an article, a deleted one included. */
+async function hasArticle(date) {
+    const slots = allSlotsFor(date);
+    return (await blogStore.unfilledSlots(slots)).length < slots.length;
 }
 
+/**
+ * The blog: is the latest publication day whose runs are over covered? That
+ * is today from 23:00 on a publication day, else the publication day before
+ * today. Today's article, once out, clears it at once.
+ */
 async function blogCheck(now) {
     const today = publicationDateFor(now);
-    const yesterday = dayBefore(today);
-    for (const date of [today, yesterday]) {
-        const slots = allSlotsFor(date);
-        if ((await blogStore.unfilledSlots(slots)).length < slots.length) return { ok: true };
-    }
+    const todayIsDue = isPublicationDay(today);
+    if (todayIsDue && await hasArticle(today)) return { ok: true };
+    const missed = todayIsDue && localHourFor(now) >= DAY_OVER_HOUR ? today : publicationDayBefore(today);
+    if (missed !== today && await hasArticle(missed)) return { ok: true };
+
     const { entries } = await runLedger.readRecentSlotRuns(60);
     const reasons = [...new Set(entries
-        .filter((run) => run.publicationDate === today || run.publicationDate === yesterday)
+        .filter((run) => run.publicationDate === missed)
         .map((run) => BLOG_REASONS[run.outcome] || run.outcome)
         .filter(Boolean))];
-    return { ok: false, detail: reasons.join(', ') || 'нет записей о попытках' };
+    return { ok: false, missed, detail: reasons.join(', ') || 'нет записей о попытках' };
+}
+
+/** A publication day as the message names it: "в понедельник (11/30/2026)". */
+const WEEKDAYS_RU = Object.freeze({ Monday: 'в понедельник', Wednesday: 'в среду', Friday: 'в пятницу' });
+
+function missedDay(date) {
+    const day = publicationDayOf(date);
+    return `${WEEKDAYS_RU[day?.name] || 'в день публикации'} (${formatUsDate(date)})`;
 }
 
 /**
@@ -190,7 +215,7 @@ function composeMessage(changes, results, { now, failures }) {
         if (id === 'blog') {
             return result.ok
                 ? '✅ SafeHaul: блог снова публикует статьи.'
-                : `⚠️ SafeHaul: блог не опубликовал статью ни вчера, ни сегодня.\nПричины: ${result.detail}.\n`
+                : `⚠️ SafeHaul: блог не опубликовал статью ${missedDay(result.missed)}.\nПричины: ${result.detail}.\n`
                     + 'Подробности: Super Admin → Blog Posts → Publication runs.';
         }
         if (result.ok) return `✅ SafeHaul: снова работает ${lane.label}. Ответил ${result.providerId}.`;

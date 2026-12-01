@@ -23,11 +23,11 @@
  *
  * Refusing to publish is a valid, recorded outcome. There is no path in this
  * file that fills a slot with a fabricated topic, an unsupported claim, an
- * unlicensed image or an article below the editor's bar because the daily
- * count would otherwise be short.
+ * unlicensed image or an article below the editor's bar because a publication
+ * day would otherwise have none.
  */
 
-const { getTheme, THEME_IDS } = require('./themes');
+const { getTheme } = require('./themes');
 const { gatherSourceItems, fetchDocumentText } = require('../research/fetchSources');
 const { isPrimary } = require('../research/sources');
 const dedupe = require('./dedupe');
@@ -43,6 +43,7 @@ const { PUBLIC_ORIGIN, buildSeo } = require('./seo');
 const { OUTCOME } = require('./outcomes');
 const { checkDraft, noteChecks, noteGeneration } = require('./checks');
 const { loadEditorial, runEditor } = require('./editor');
+const { capabilityTopic, chooseFeature } = require('./featureChoice');
 
 /*
  * `runSlot` is the pipeline's control-flow spine and is deliberately kept whole:
@@ -244,23 +245,19 @@ async function runSlot(slot, context) {
             return finish({ outcome: OUTCOME.SKIPPED_NO_SOURCES, slot, detail: sufficiency.reason });
         }
     } else {
-        // The SafeHaul theme is written from the approved capability package.
-        // Rotating by date keeps successive turns on different features without
-        // storing extra state. The theme's own day comes round every
-        // THEME_IDS.length days, so the count is of its turns, not of days:
-        // with 12 features and 3 themes, a day count reaches every third one.
-        const features = knowledgePackage.availableFeatures();
-        const dayNumber = Math.floor(Date.parse(`${slot.publicationDate}T00:00:00Z`) / 86400000);
-        feature = features[Math.floor(dayNumber / THEME_IDS.length) % features.length];
-        topic = {
-            title: `${feature.name}: what it does and where it stops`,
-            angle: `Explain the problem ${feature.name.toLowerCase()} addresses for a carrier, what SafeHaul actually does, and state its limitations honestly.`,
-        };
-
-        const repeat = dedupe.checkForDuplicate({ title: topic.title, sourceUrls: [] }, recentPosts);
-        if (repeat.duplicate) {
-            return finish({ outcome: OUTCOME.SKIPPED_ALL_DUPLICATES, slot, detail: `capability topic already covered (${repeat.reason})` });
-        }
+        // The SafeHaul theme is written from the approved capability package,
+        // about the capability covered least recently, never one covered in
+        // the last 30 days (`./featureChoice.js`). With none left, the theme
+        // has nothing to write and the day passes on, as with no sources.
+        const choice = chooseFeature({
+            features: knowledgePackage.availableFeatures(),
+            coverage: await store.featureCoverage(),
+            publicationDate: slot.publicationDate,
+        });
+        if (!choice.feature) return finish({ outcome: OUTCOME.SKIPPED_ALL_DUPLICATES, slot, detail: choice.reason });
+        ({ feature } = choice);
+        // The capability and an angle on it, never a headline to fill in.
+        topic = capabilityTopic(feature, choice.timesCovered);
     }
 
     // --- 6. Generate -----------------------------------------------------------

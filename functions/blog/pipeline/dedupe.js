@@ -1,11 +1,11 @@
 /**
  * Duplicate prevention.
  *
- * Three articles a day for a year is a thousand articles, and the same handful
- * of stories recur constantly in trade coverage. Without this, the blog would
- * publish the same hours-of-service explainer every few weeks in slightly
- * different words — which is worse than publishing nothing, because it looks
- * like padding to a reader and like doorway content to a search engine.
+ * Three articles a week is over 150 a year, and the same handful of stories
+ * recur constantly in trade coverage. Without this, the blog would publish the
+ * same hours-of-service explainer every few weeks in slightly different words
+ * — which is worse than publishing nothing, because it looks like padding to a
+ * reader and like doorway content to a search engine.
  *
  * Four independent checks, because each catches something the others miss:
  *  1. **Canonical source URL** — the strongest signal. The same underlying

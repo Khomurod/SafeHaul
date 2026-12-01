@@ -82,13 +82,18 @@ function firebaseAdminMock() {
                     where: (field, op, value) => makeQuery([...filters, { field, op, value }], order, limit),
                     orderBy: (field, direction) => makeQuery(filters, { field, direction }, limit),
                     limit: (count) => makeQuery(filters, order, count),
+                    // A projection reads fewer fields; the rows here are whole either way.
+                    select: () => makeQuery(filters, order, limit),
                     get: async () => {
                         let rows = [...docs.entries()].map(([id, data]) => ({ id, data }));
                         for (const filter of filters) {
                             rows = rows.filter(({ data }) => {
                                 const actual = data[filter.field];
                                 if (filter.op === '==') return actual === filter.value;
+                                // A range never matches a document without the field, as in Firestore.
+                                if (actual === undefined || actual === null) return false;
                                 if (filter.op === '>=') return String(actual) >= String(filter.value);
+                                if (filter.op === '>') return String(actual) > String(filter.value);
                                 return true;
                             });
                         }

@@ -1,11 +1,12 @@
 /**
- * Daily themes, publication slots and America/Chicago date handling.
+ * Publication days, themes, publication slots and America/Chicago date handling.
  *
- * One article publishes every calendar day. The day's theme rotates through the
- * three, so each comes round every third day; when the day's theme has nothing
- * it may publish (no current sources, only repeats, a refused draft), the next
- * run offers the day to the next theme. One a day, not one per theme, is the
- * owner's choice.
+ * Three articles publish a week, on Monday, Wednesday and Friday, the owner's
+ * choice: each of those days has a theme of its own (Monday industry news and
+ * regulation, Wednesday recruiting, Friday SafeHaul). When the day's theme has
+ * nothing it may publish (no current sources, only repeats, a refused draft),
+ * the next run offers the day to the next theme. On every other day nothing is
+ * due.
  *
  * The unique key for a publication is `${publicationDate}_${themeId}`, which is
  * what makes the whole pipeline idempotent: a scheduler retry, a duplicate
@@ -23,12 +24,14 @@
  *
  * `Intl.DateTimeFormat` with `timeZone: 'America/Chicago'` asks the platform's
  * own timezone database what the local wall-clock date and hour are at a given
- * instant, which is correct across both transitions by construction.
+ * instant, which is correct across both transitions by construction. The
+ * weekday is then read off that calendar date, never off the instant: 23:30 on
+ * a Chicago Sunday is already Monday in UTC.
  */
 
 const TIMEZONE = 'America/Chicago';
 
-/** Local hour at or after which the day's article may publish. */
+/** Local hour at or after which a publication day's article may publish. */
 const PUBLISH_HOUR = 7;
 
 /**
@@ -78,6 +81,64 @@ const THEMES_BY_ID = new Map(THEMES.map((theme) => [theme.id, theme]));
 
 function getTheme(themeId) {
     return THEMES_BY_ID.get(themeId) || null;
+}
+
+/**
+ * The publication days, by weekday (0 is Sunday), and the theme each opens
+ * with. Every other weekday has no article.
+ */
+const PUBLICATION_DAYS = Object.freeze([
+    Object.freeze({ weekday: 1, name: 'Monday', themeId: 'industry-news' }),
+    Object.freeze({ weekday: 3, name: 'Wednesday', themeId: 'recruitment' }),
+    Object.freeze({ weekday: 5, name: 'Friday', themeId: 'safehaul-education' }),
+]);
+
+const DAY_MS = 86400000;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A calendar date's noon in UTC: day arithmetic on it never meets a clock change. */
+function noonOf(publicationDate) {
+    return Date.parse(`${publicationDate}T12:00:00Z`);
+}
+
+/** The weekday of a `YYYY-MM-DD` calendar date, 0 (Sunday) to 6, or null. */
+function weekdayOf(publicationDate) {
+    if (!DATE_PATTERN.test(String(publicationDate))) return null;
+    const noon = noonOf(publicationDate);
+    return Number.isNaN(noon) ? null : new Date(noon).getUTCDay();
+}
+
+/** The publication day a date is, or null on a day with no article. */
+function publicationDayOf(publicationDate) {
+    const weekday = weekdayOf(publicationDate);
+    return PUBLICATION_DAYS.find((day) => day.weekday === weekday) || null;
+}
+
+function isPublicationDay(publicationDate) {
+    return publicationDayOf(publicationDate) !== null;
+}
+
+/** The calendar date `days` away from a date, as `YYYY-MM-DD`. */
+function shiftDate(publicationDate, days) {
+    return new Date(noonOf(publicationDate) + (days * DAY_MS)).toISOString().slice(0, 10);
+}
+
+/** The latest publication day before a date (never the date itself). */
+function publicationDayBefore(publicationDate) {
+    for (let back = 1; back <= 7; back += 1) {
+        const date = shiftDate(publicationDate, -back);
+        if (isPublicationDay(date)) return date;
+    }
+    return null;
+}
+
+/** The first publication day after a date (never the date itself). */
+function publicationDayAfter(publicationDate) {
+    for (let ahead = 1; ahead <= 7; ahead += 1) {
+        const date = shiftDate(publicationDate, ahead);
+        if (isPublicationDay(date)) return date;
+    }
+    return null;
 }
 
 const dateFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -135,24 +196,28 @@ function slotKey(publicationDate, themeId) {
     return `${publicationDate}_${themeId}`;
 }
 
-/** The day's themes in the order they are offered the day: its own first, then the rest. */
+/**
+ * A publication day's themes in the order they are offered the day: its own
+ * first, then the others in their usual order. None on any other day.
+ */
 function themesInOrderFor(publicationDate) {
-    // Days since the epoch, as the SafeHaul theme already counts them to rotate
-    // its features: stateless, and the same answer on every run of the day.
-    const day = Math.floor(Date.parse(`${publicationDate}T00:00:00Z`) / 86400000);
-    return THEMES.map((_, offset) => THEMES[(day + offset) % THEMES.length]);
+    const day = publicationDayOf(publicationDate);
+    if (!day) return [];
+    const first = THEMES.findIndex((theme) => theme.id === day.themeId);
+    return THEMES.map((_, offset) => THEMES[(first + offset) % THEMES.length]);
 }
 
 /**
- * Which slot is due at this instant: one, or none before `PUBLISH_HOUR`.
+ * Which slot is due at this instant: one on a publication day from
+ * `PUBLISH_HOUR`, none before it and none on any other day.
  *
  * Each hourly run from `PUBLISH_HOUR` offers the day to one theme: the first run
  * to the day's own, the next run to the next theme in the rotation, and so on.
  * A theme with nothing to publish passes the day on an hour later instead of
  * holding it, and a run makes one attempt at most, which fits the function's
  * timeout. The scheduler does nothing once any of the day's slots holds an
- * article. It never reaches into a previous day — yesterday's missed article is
- * not published today under today's date.
+ * article. It never reaches into a previous day — a missed Monday is not
+ * published on Tuesday, nor under Wednesday's date.
  *
  * @param {Date|number} [at]
  * @returns {Array<{ themeId: string, publicationDate: string, key: string, slotIndex: number }>}
@@ -161,7 +226,9 @@ function dueSlots(at = Date.now()) {
     const hour = localHourFor(at);
     if (hour < PUBLISH_HOUR) return [];
     const publicationDate = publicationDateFor(at);
-    const theme = themesInOrderFor(publicationDate)[(hour - PUBLISH_HOUR) % THEMES.length];
+    const order = themesInOrderFor(publicationDate);
+    if (order.length === 0) return [];
+    const theme = order[(hour - PUBLISH_HOUR) % order.length];
 
     return [{
         themeId: theme.id,
@@ -186,9 +253,15 @@ module.exports = {
     PUBLISH_HOUR,
     THEMES,
     THEME_IDS: Object.freeze(THEMES.map((theme) => theme.id)),
+    PUBLICATION_DAYS,
     getTheme,
     publicationDateFor,
     localHourFor,
+    weekdayOf,
+    publicationDayOf,
+    isPublicationDay,
+    publicationDayBefore,
+    publicationDayAfter,
     slotKey,
     themesInOrderFor,
     dueSlots,

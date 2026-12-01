@@ -106,7 +106,7 @@ describe('one article’s requests', () => {
 });
 
 describe('the hourly budget', () => {
-    it('is well inside each library’s own limit, with room for the daily article', () => {
+    it('is well inside each library’s own limit, with room for a new article', () => {
         expect(HOURLY_LIMITS).toEqual({ pexels: 200, unsplash: 50 });
         for (const library of ['pexels', 'unsplash']) {
             expect(HOURLY_BUDGET[library]).toBeLessThanOrEqual(HOURLY_LIMITS[library] * 0.75);

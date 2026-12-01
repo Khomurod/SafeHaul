@@ -26,7 +26,7 @@ const generate = require('../../blog/pipeline/generate');
 const store = require('../../blog/store');
 const knowledge = require('../../ai/knowledge/safehaulCapabilities');
 const {
-    mockGenerateArticle, researchFetch, resetBlogState,
+    draftArticle, mockGenerateArticle, researchFetch, resetBlogState,
 } = require('./blogPipeline.support');
 
 beforeEach(resetBlogState);
@@ -261,13 +261,19 @@ describe('item relevance — feed topics are not item topics', () => {
 });
 
 describe('SafeHaul theme topics', () => {
-    it('reach every available feature, one each time the theme comes round', async () => {
+    it('reach every available feature, one each time the theme comes round, as a subject and never a headline', async () => {
         const names = knowledge.availableFeatures().map((feature) => feature.name);
-        // The theme's own days: it opens every third calendar day.
+        // Heads each article after its capability, so none repeats another's title
+        // or its pattern (`blog/pipeline/standards.js`).
+        mockGenerateArticle.mockImplementation(async ({ topic }) => ({
+            article: draftArticle({ title: `How ${/"([^"]+)"/.exec(topic.title)[1]} Works` }),
+            providerId: 'groq', model: 'm', fallbackCount: 0, transactionId: 'txn-generate-1',
+        }));
+        // The theme's own days: Fridays.
         const ownDays = [];
         for (let ms = Date.parse('2026-08-01T00:00:00Z'); ownDays.length < names.length; ms += 86400000) {
             const date = new Date(ms).toISOString().slice(0, 10);
-            if (themes.themesInOrderFor(date)[0].id === 'safehaul-education') ownDays.push(date);
+            if (themes.themesInOrderFor(date)[0]?.id === 'safehaul-education') ownDays.push(date);
         }
 
         const written = [];
@@ -277,9 +283,15 @@ describe('SafeHaul theme topics', () => {
                 { themeId: 'safehaul-education', publicationDate: date, key: themes.slotKey(date, 'safehaul-education'), slotIndex: 2 },
                 { store, fetchImpl: researchFetch(), now: Date.parse(`${date}T13:00:00Z`) },
             );
-            written.push(mockGenerateArticle.mock.calls[0]?.[0].topic.title);
+            written.push(mockGenerateArticle.mock.calls[0]?.[0].topic);
         }
 
-        expect(written.sort()).toEqual(names.map((name) => `${name}: what it does and where it stops`).sort());
+        expect(written.map((topic) => topic.title).sort())
+            .toEqual(names.map((name) => `The SafeHaul capability "${name}"`).sort());
+        // An angle on the capability, in the package's terms: never a title to fill in.
+        for (const topic of written) {
+            expect(topic.title).not.toMatch(/what it does|where it stops|limits/i);
+            expect(topic.angle).toMatch(/state its limitations plainly\.$/);
+        }
     });
 });

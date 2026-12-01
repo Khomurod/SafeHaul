@@ -36,9 +36,9 @@ const {
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const PEXELS_KEY = new Map([['pexels', { apiKey: 'pexels-key' }]]);
-// 07:30 in Chicago on 2026-08-02: the day's first run, for industry news.
-const RUN_AT = Date.parse('2026-08-02T12:30:00Z');
-const SLOT = '2026-08-02_industry-news';
+// 07:30 in Chicago on Monday 2026-08-03: the day's first run, for industry news.
+const RUN_AT = Date.parse('2026-08-03T12:30:00Z');
+const SLOT = '2026-08-03_industry-news';
 
 const pexelsPhoto = (id) => ({
     id,

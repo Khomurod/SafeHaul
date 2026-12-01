@@ -298,7 +298,8 @@ exports.deleteMediaCredential = onCall({ cors: true }, async (request) => {
  *
  * The same idempotent code path the schedule uses, so this cannot double-publish
  * a slot. Useful when an operator wants to fill a slot missed during a provider
- * outage without waiting for the next hour.
+ * outage without waiting for the next hour. On a day with no article due it
+ * does nothing and says so.
  */
 exports.runBlogPublicationNow = onCall({
     cors: true,
@@ -331,6 +332,10 @@ exports.runBlogPublicationNow = onCall({
             published: summary.published,
             // Added: nothing was attempted because the editor closed the day.
             daySkipped: summary.daySkipped === true,
+            // Added: today has no article at all (articles publish on Monday,
+            // Wednesday and Friday), and the next publication day.
+            notPublicationDay: summary.notPublicationDay === true,
+            nextPublicationDate: summary.nextPublicationDate || null,
             // Outcomes and slot keys only — no article content.
             results: summary.results.map((entry) => ({
                 slot: entry.slot.key,

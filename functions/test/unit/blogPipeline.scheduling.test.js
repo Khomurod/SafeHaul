@@ -2,7 +2,10 @@
  * Blog pipeline: scheduling, idempotency and duplicate prevention.
  *
  * The slot machinery and the two things that must never happen twice — a retry
- * republishing, and two runs producing the same article.
+ * republishing, and two runs producing the same article. Articles publish on
+ * Monday, Wednesday and Friday: 3 August 2026 is a Monday, and its themes are
+ * offered in the order the old daily rotation gave 2 August, so the hours the
+ * suites below run at still meet the same themes.
  *
  * The mocks and fixtures live in `./blogPipeline.support`; the `jest.mock`
  * calls stay here because Jest hoists them per file and they cannot register
@@ -27,7 +30,7 @@ const generate = require('../../blog/pipeline/generate');
 const store = require('../../blog/store');
 const { publishDueSlots } = require('../../blog/scheduler');
 const {
-    NEWS_ITEM, mockGenerateArticle, mockPosts, researchFetch,
+    NEWS_ITEM, mockGenerateArticle, mockLedger, mockPosts, researchFetch,
     resetBlogState,
 } = require('./blogPipeline.support');
 
@@ -72,9 +75,25 @@ describe('themes and scheduling', () => {
             .toEqual(themes.allSlotsFor(themes.publicationDateFor(second)).map((slot) => slot.key));
     });
 
-    it('opens the day at 07:00 and offers it to one theme per hourly run, in rotation', () => {
-        // 2 August 2026 in Chicago, CDT. Its own theme is industry news.
-        const at = (utc) => themes.dueSlots(new Date(`2026-08-02T${utc}Z`)).map((slot) => slot.themeId);
+    it('publishes on Monday, Wednesday and Friday, each day opening with its own theme', () => {
+        expect(themes.PUBLICATION_DAYS.map((day) => [day.name, day.themeId])).toEqual([
+            ['Monday', 'industry-news'], ['Wednesday', 'recruitment'], ['Friday', 'safehaul-education'],
+        ]);
+        // 3 to 9 August 2026, Monday to Sunday, at 07:15 in Chicago (CDT).
+        const firstOf = (date) => themes.dueSlots(new Date(`${date}T12:15:00Z`)).map((slot) => slot.themeId);
+        expect(['03', '04', '05', '06', '07', '08', '09'].map((day) => firstOf(`2026-08-${day}`))).toEqual([
+            ['industry-news'], [], ['recruitment'], [], ['safehaul-education'], [], [],
+        ]);
+        expect(themes.themesInOrderFor('2026-08-05').map((theme) => theme.id))
+            .toEqual(['recruitment', 'safehaul-education', 'industry-news']);
+        expect(themes.themesInOrderFor('2026-08-07').map((theme) => theme.id))
+            .toEqual(['safehaul-education', 'industry-news', 'recruitment']);
+        expect(themes.themesInOrderFor('2026-08-04')).toEqual([]);
+    });
+
+    it('opens a publication day at 07:00 and offers it to one theme per hourly run, in rotation', () => {
+        // Monday 3 August 2026 in Chicago, CDT. Its own theme is industry news.
+        const at = (utc) => themes.dueSlots(new Date(`2026-08-03T${utc}Z`)).map((slot) => slot.themeId);
 
         expect(at('11:15:00')).toEqual([]); // 06:15, before the day opens
         expect(at('12:15:00')).toEqual(['industry-news']); // 07:15
@@ -82,13 +101,47 @@ describe('themes and scheduling', () => {
         expect(at('14:15:00')).toEqual(['safehaul-education']); // 09:15
         expect(at('15:15:00')).toEqual(['industry-news']); // 10:15, round again
         expect(at('23:30:00')).toHaveLength(1); // 18:30, still open, still one
+        // Wednesday's 08:15 run passes the day to the SafeHaul theme.
+        expect(themes.dueSlots(new Date('2026-08-05T13:15:00Z')).map((slot) => slot.themeId)).toEqual(['safehaul-education']);
     });
 
-    it('starts each day with the next theme, so each comes round every third day', () => {
-        const firstOf = (date) => themes.dueSlots(new Date(`${date}T12:15:00Z`))[0].themeId;
+    it('reads the weekday off the Chicago date, never the UTC one', () => {
+        // 23:30 on Sunday 2 August in Chicago is already Monday in UTC.
+        expect(themes.dueSlots(new Date('2026-08-03T04:30:00Z'))).toEqual([]);
+        // 23:30 on Monday 3 August is Tuesday in UTC: still Monday's, and due.
+        expect(themes.dueSlots(new Date('2026-08-04T04:30:00Z')).map((slot) => slot.key)).toEqual(['2026-08-03_recruitment']);
+        // 00:30 on Tuesday 4 August in Chicago: nothing, and nothing for Monday.
+        expect(themes.dueSlots(new Date('2026-08-04T05:30:00Z'))).toEqual([]);
+    });
 
-        expect(['2026-08-02', '2026-08-03', '2026-08-04', '2026-08-05'].map(firstOf))
-            .toEqual(['industry-news', 'recruitment', 'safehaul-education', 'industry-news']);
+    it('keeps the schedule across both 2026 clock changes, which fall on Sundays', () => {
+        // Spring forward, Sunday 8 March: nothing all day, either side of 02:00.
+        expect(themes.dueSlots(new Date('2026-03-08T07:30:00Z'))).toEqual([]); // 01:30 CST
+        expect(themes.dueSlots(new Date('2026-03-08T13:15:00Z'))).toEqual([]); // 08:15 CDT
+        // The Monday after opens at 07:00 CDT, which is 12:00 UTC.
+        expect(themes.dueSlots(new Date('2026-03-09T11:15:00Z'))).toEqual([]); // 06:15 CDT
+        expect(themes.dueSlots(new Date('2026-03-09T12:15:00Z')).map((slot) => slot.key)).toEqual(['2026-03-09_industry-news']);
+        // Fall back, Sunday 1 November: both 01:30s are Sunday's, and nothing is due.
+        expect(themes.dueSlots(new Date('2026-11-01T06:30:00Z'))).toEqual([]); // 01:30 CDT
+        expect(themes.dueSlots(new Date('2026-11-01T07:30:00Z'))).toEqual([]); // 01:30 CST
+        // 23:30 CST on that Sunday is Monday in UTC: still Sunday, still nothing.
+        expect(themes.dueSlots(new Date('2026-11-02T05:30:00Z'))).toEqual([]);
+        // The Monday after opens at 07:00 CST, which is now 13:00 UTC.
+        expect(themes.dueSlots(new Date('2026-11-02T12:15:00Z'))).toEqual([]); // 06:15 CST
+        expect(themes.dueSlots(new Date('2026-11-02T13:15:00Z')).map((slot) => slot.key)).toEqual(['2026-11-02_industry-news']);
+    });
+
+    it('finds the publication days either side of a date, whatever its weekday', () => {
+        expect(themes.publicationDayBefore('2026-08-03')).toBe('2026-07-31'); // Monday: the Friday before
+        expect(themes.publicationDayBefore('2026-08-04')).toBe('2026-08-03');
+        expect(themes.publicationDayBefore('2026-08-09')).toBe('2026-08-07'); // Sunday: Friday
+        expect(themes.publicationDayAfter('2026-08-07')).toBe('2026-08-10'); // Friday: the Monday after
+        expect(themes.publicationDayAfter('2026-08-03')).toBe('2026-08-05');
+        // Across the fall-back Sunday.
+        expect(themes.publicationDayAfter('2026-10-30')).toBe('2026-11-02');
+        expect(themes.weekdayOf('2026-11-01')).toBe(0);
+        expect(themes.isPublicationDay('2026-11-02')).toBe(true);
+        expect(themes.weekdayOf('not-a-date')).toBeNull();
     });
 
     it('keys a slot on publication date and theme', () => {
@@ -99,19 +152,19 @@ describe('themes and scheduling', () => {
 });
 
 describe('idempotency and retry safety', () => {
-    const slot = { themeId: 'industry-news', publicationDate: '2026-08-02', key: '2026-08-02_industry-news', slotIndex: 0 };
-    const context = () => ({ store, fetchImpl: researchFetch(), now: Date.parse('2026-08-02T13:00:00Z') });
+    const slot = { themeId: 'industry-news', publicationDate: '2026-08-03', key: '2026-08-03_industry-news', slotIndex: 0 };
+    const context = () => ({ store, fetchImpl: researchFetch(), now: Date.parse('2026-08-03T13:00:00Z') });
 
     it('publishes an article for an empty slot', async () => {
         const result = await generate.runSlot(slot, context());
 
         expect(result.outcome).toBe(generate.OUTCOME.PUBLISHED);
         expect(mockPosts.size).toBe(1);
-        expect(mockPosts.has('2026-08-02_industry-news')).toBe(true);
+        expect(mockPosts.has('2026-08-03_industry-news')).toBe(true);
 
         // The article keeps the ids of the AI transactions behind it, so it can
         // still be joined to the Logs tab after its ledger row has expired.
-        const stored = mockPosts.get('2026-08-02_industry-news');
+        const stored = mockPosts.get('2026-08-03_industry-news');
         expect(stored.generation.generationTransactionId).toBeTruthy();
         expect(stored.generation.verificationTransactionId).toBeTruthy();
     });
@@ -126,7 +179,7 @@ describe('idempotency and retry safety', () => {
 
     it('refuses a create that races another run for the same slot', async () => {
         // Simulate the slot being filled between the pre-check and the write.
-        const post = { title: 'Existing', slug: 'existing', theme: 'industry-news', publicationDate: '2026-08-02', status: 'published' };
+        const post = { title: 'Existing', slug: 'existing', theme: 'industry-news', publicationDate: '2026-08-03', status: 'published' };
         const first = await store.createPost(post);
         const second = await store.createPost(post);
 
@@ -138,21 +191,68 @@ describe('idempotency and retry safety', () => {
     it('refuses a second theme\'s article on a day that has one, even past the day check', async () => {
         // Two manual runs either side of an hour offer the day to different
         // themes, and both pass the scheduler's day check before either writes.
-        const first = { title: 'A', slug: 'a', theme: 'industry-news', publicationDate: '2026-08-02', status: 'published' };
+        const first = { title: 'A', slug: 'a', theme: 'industry-news', publicationDate: '2026-08-03', status: 'published' };
         const second = { ...first, title: 'B', slug: 'b', theme: 'recruitment' };
 
         expect((await store.createPost(first)).created).toBe(true);
         expect((await store.createPost(second)).created).toBe(false);
-        expect([...mockPosts.keys()]).toEqual(['2026-08-02_industry-news']);
+        expect([...mockPosts.keys()]).toEqual(['2026-08-03_industry-news']);
     });
 
-    it('publishes one article a day, and nothing more once it has', async () => {
-        const morning = await publishDueSlots({ now: Date.parse('2026-08-02T12:30:00Z'), fetchImpl: researchFetch() });
-        const evening = await publishDueSlots({ now: Date.parse('2026-08-02T23:30:00Z'), fetchImpl: researchFetch() });
+    it('publishes one article a publication day, and nothing more once it has', async () => {
+        const morning = await publishDueSlots({ now: Date.parse('2026-08-03T12:30:00Z'), fetchImpl: researchFetch() });
+        const evening = await publishDueSlots({ now: Date.parse('2026-08-03T23:30:00Z'), fetchImpl: researchFetch() });
 
         expect(morning).toMatchObject({ dueCount: 1, attempted: 1, published: 1 });
         expect(evening).toMatchObject({ attempted: 0, published: 0 });
-        expect([...mockPosts.keys()]).toEqual(['2026-08-02_industry-news']);
+        expect([...mockPosts.keys()]).toEqual(['2026-08-03_industry-news']);
+    });
+
+    it('does nothing on a day with no article and says so: nothing read, nothing recorded', async () => {
+        const read = jest.spyOn(store, 'unfilledSlots');
+        const closed = jest.spyOn(store, 'dayIsClosed');
+        try {
+            // 10:30 on Tuesday 4 August, and 07:30 on Sunday 9 August, in Chicago.
+            for (const at of ['2026-08-04T15:30:00Z', '2026-08-09T12:30:00Z']) {
+                expect(await publishDueSlots({ now: Date.parse(at), fetchImpl: researchFetch() })).toEqual({
+                    attempted: 0,
+                    published: 0,
+                    results: [],
+                    dueCount: 0,
+                    notPublicationDay: true,
+                    nextPublicationDate: at.startsWith('2026-08-04') ? '2026-08-05' : '2026-08-10',
+                });
+            }
+            expect(read).not.toHaveBeenCalled();
+            expect(closed).not.toHaveBeenCalled();
+        } finally {
+            read.mockRestore();
+            closed.mockRestore();
+        }
+        expect(mockGenerateArticle).not.toHaveBeenCalled();
+        expect(mockLedger).toHaveLength(0);
+        expect(mockPosts.size).toBe(0);
+    });
+
+    it('says only that nothing is due yet before 07:00 on a publication day', async () => {
+        // 06:30 on Monday 3 August in Chicago.
+        expect(await publishDueSlots({ now: Date.parse('2026-08-03T11:30:00Z'), fetchImpl: researchFetch() })).toEqual({
+            attempted: 0, published: 0, results: [], dueCount: 0, nextPublicationDate: '2026-08-05',
+        });
+        expect(mockLedger).toHaveLength(0);
+    });
+
+    it('never publishes a missed Monday on the Tuesday', async () => {
+        const noFeeds = async () => ({ ok: false, status: 404, text: async () => '' });
+        // Monday's sourced themes have nothing at 07:30 and 08:30.
+        await publishDueSlots({ now: Date.parse('2026-08-03T12:30:00Z'), fetchImpl: noFeeds });
+        await publishDueSlots({ now: Date.parse('2026-08-03T13:30:00Z'), fetchImpl: noFeeds });
+        // Tuesday, every hour from 07:30: nothing is due at all.
+        for (let hour = 12; hour <= 23; hour += 1) {
+            await publishDueSlots({ now: Date.parse(`2026-08-04T${hour}:30:00Z`), fetchImpl: researchFetch() });
+        }
+        expect(mockPosts.size).toBe(0);
+        expect(mockLedger.map((row) => row.publicationDate)).toEqual(['2026-08-03', '2026-08-03']);
     });
 
     it('passes the day to the next theme each hour until one publishes', async () => {
@@ -160,7 +260,7 @@ describe('idempotency and retry safety', () => {
         // theme, written from the capability package, can.
         const noFeeds = async () => ({ ok: false, status: 404, text: async () => '' });
         const run = async (utc) => (await publishDueSlots({
-            now: Date.parse(`2026-08-02T${utc}Z`),
+            now: Date.parse(`2026-08-03T${utc}Z`),
             fetchImpl: noFeeds,
         })).results.map((entry) => [entry.slot.themeId, entry.outcome]);
 
@@ -171,9 +271,9 @@ describe('idempotency and retry safety', () => {
     });
 
     it('does nothing once any of the day\'s slots holds an article, a deleted one included', async () => {
-        mockPosts.set('2026-08-02_recruitment', { title: 'Deleted', theme: 'recruitment', publicationDate: '2026-08-02', status: 'deleted' });
+        mockPosts.set('2026-08-03_recruitment', { title: 'Deleted', theme: 'recruitment', publicationDate: '2026-08-03', status: 'deleted' });
 
-        const summary = await publishDueSlots({ now: Date.parse('2026-08-02T12:30:00Z'), fetchImpl: researchFetch() });
+        const summary = await publishDueSlots({ now: Date.parse('2026-08-03T12:30:00Z'), fetchImpl: researchFetch() });
 
         expect(summary).toMatchObject({ attempted: 0, published: 0 });
         expect(mockGenerateArticle).not.toHaveBeenCalled();
@@ -182,26 +282,26 @@ describe('idempotency and retry safety', () => {
     it('publishes the day\'s article on a later run when the morning missed it', async () => {
         // Nothing published in the morning. A run at 13:00 still publishes.
         const summary = await publishDueSlots({
-            now: Date.parse('2026-08-02T18:00:00Z'),
+            now: Date.parse('2026-08-03T18:00:00Z'),
             fetchImpl: researchFetch(),
         });
 
         expect(summary.published).toBe(1);
-        expect(mockPosts.has('2026-08-02_industry-news')).toBe(true);
+        expect(mockPosts.has('2026-08-03_industry-news')).toBe(true);
     });
 
     it('never publishes for a previous calendar day', async () => {
-        await publishDueSlots({ now: Date.parse('2026-08-02T23:30:00Z'), fetchImpl: researchFetch() });
+        await publishDueSlots({ now: Date.parse('2026-08-03T23:30:00Z'), fetchImpl: researchFetch() });
         const ids = [...mockPosts.keys()];
 
-        expect(ids.every((id) => id.startsWith('2026-08-02_'))).toBe(true);
+        expect(ids.every((id) => id.startsWith('2026-08-03_'))).toBe(true);
     });
 
     it('publishes even when one publisher is unreachable', async () => {
         // researchFetch answers only the Federal Register; every other source
         // returns 503. Publication must still happen.
         const summary = await publishDueSlots({
-            now: Date.parse('2026-08-02T12:30:00Z'),
+            now: Date.parse('2026-08-03T12:30:00Z'),
             fetchImpl: researchFetch(),
         });
 

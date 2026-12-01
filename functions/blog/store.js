@@ -236,6 +236,27 @@ async function recentForDeduplication({ days = DUPLICATE_WINDOW_DAYS, now = Date
 }
 
 /**
+ * The capabilities the latest articles about SafeHaul explained, newest
+ * first: `{ featureId, publicationDate }` for each with a stored `featureId`,
+ * deleted ones included, since the capability was still covered. What picks
+ * the next one (`pipeline/featureChoice.js`). Counted in articles of every
+ * theme, `scan` of them, with no date cutoff, and only these three fields are
+ * read.
+ */
+async function featureCoverage({ scan = 200 } = {}) {
+    const snapshot = await collection()
+        .orderBy('publicationDate', 'desc')
+        .select('theme', 'featureId', 'publicationDate')
+        .limit(Math.max(1, Math.min(Number(scan) || 200, 400)))
+        .get();
+
+    return snapshot.docs
+        .map((doc) => doc.data() || {})
+        .filter((data) => data.theme === 'safehaul-education' && typeof data.featureId === 'string')
+        .map((data) => ({ featureId: data.featureId, publicationDate: data.publicationDate }));
+}
+
+/**
  * What identifies the photos of the latest posts, newest first, so a new
  * article does not repeat one (`media/pickImage.js`). Counted in posts, with
  * no date cutoff, so a quiet stretch cannot shorten the window; tombstoned
@@ -377,6 +398,7 @@ module.exports = {
     listForAdmin,
     softDeletePost,
     recentForDeduplication,
+    featureCoverage,
     recentImages,
     recentScoredPosts,
     readEditorLessons,
