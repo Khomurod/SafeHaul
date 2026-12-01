@@ -86,7 +86,30 @@ const isTestFile = (file) => /\.(test|spec)\.(js|jsx|mjs|cjs|ts|tsx)$/.test(file
 const read = (file) => fs.readFileSync(file, 'utf8');
 
 /**
- * Forward scan: every way SafeHaul names a configuration key.
+ * Every way one file names a configuration key.
+ *
+ * A `secrets: [...]` deploy binding lists secret names as strings. An array of
+ * objects under a field that happens to be called `secrets`, such as the AI
+ * key-access report a browser-test mock returns, is data and names no key, so
+ * that pattern refuses braces between the brackets.
+ */
+function keysNamedIn(source, file) {
+    const keys = [];
+    for (const match of source.matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) keys.push(match[1]);
+    for (const match of source.matchAll(/import\.meta\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) keys.push(match[1]);
+    for (const match of source.matchAll(/defineSecret\(\s*["']([A-Za-z0-9_]+)["']/g)) keys.push(match[1]);
+    for (const match of source.matchAll(/secrets:\s*\[([^\]{}]*)\]/g)) {
+        for (const quoted of match[1].matchAll(/["']([A-Za-z0-9_]+)["']/g)) keys.push(quoted[1]);
+    }
+    if (/\.ya?ml$/.test(file)) {
+        for (const match of source.matchAll(/secrets\.([A-Za-z0-9_]+)/g)) keys.push(match[1]);
+        for (const match of source.matchAll(/vars\.([A-Za-z0-9_]+)/g)) keys.push(match[1]);
+    }
+    return keys;
+}
+
+/**
+ * Forward scan: every configuration key SafeHaul names.
  * Test files are excluded — they stub existing keys and introduce none.
  */
 function referencedKeys() {
@@ -102,18 +125,7 @@ function referencedKeys() {
     for (const file of ALL_FILES) {
         if (isTestFile(file)) continue;
         if (file.includes(SELF_DESCRIBING)) continue;
-        const source = read(file);
-
-        for (const match of source.matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) record(match[1], file);
-        for (const match of source.matchAll(/import\.meta\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) record(match[1], file);
-        for (const match of source.matchAll(/defineSecret\(\s*["']([A-Za-z0-9_]+)["']/g)) record(match[1], file);
-        for (const match of source.matchAll(/secrets:\s*\[([^\]]*)\]/g)) {
-            for (const quoted of match[1].matchAll(/["']([A-Za-z0-9_]+)["']/g)) record(quoted[1], file);
-        }
-        if (/\.ya?ml$/.test(file)) {
-            for (const match of source.matchAll(/secrets\.([A-Za-z0-9_]+)/g)) record(match[1], file);
-            for (const match of source.matchAll(/vars\.([A-Za-z0-9_]+)/g)) record(match[1], file);
-        }
+        for (const key of keysNamedIn(read(file), file)) record(key, file);
     }
 
     return found;
@@ -121,6 +133,23 @@ function referencedKeys() {
 
 const REFERENCED = referencedKeys();
 const REGISTERED_KEYS = new Set(GLOBAL_ENTRIES.map((entry) => entry.key));
+
+describe('environment registry — what names a key', () => {
+    it('reads the secret names a deploy binding lists', () => {
+        const binding = "exports.f = onCall({ cors: true, secrets: ['SMS_ENCRYPTION_KEY', 'BULK_WORKER_SECRET'] }, handler);";
+        expect(keysNamedIn(binding, 'functions/f.js')).toEqual(['SMS_ENCRYPTION_KEY', 'BULK_WORKER_SECRET']);
+    });
+
+    it('ignores a data field called secrets that holds objects, as the AI key-access report does', () => {
+        const report = [
+            "secrets: [{",
+            "  field: 'apiKey', label: 'API key', secretId: 'SAFEHAUL_AI_OPENROUTER_APIKEY', exists: null, readable: false,",
+            "  reason: 'permission_denied',",
+            "}],",
+        ].join('\n');
+        expect(keysNamedIn(report, 'e2e/helpers/callables.cjs')).toEqual([]);
+    });
+});
 
 describe('environment registry — completeness', () => {
     it('scans a meaningful slice of the repository', () => {
