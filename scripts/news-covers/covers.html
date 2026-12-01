@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SafeHaul News &amp; Insights covers</title>
+<!--
+  The News & Insights covers: one drawn app screen per capability in
+  functions/ai/knowledge/safehaulCapabilities.js (available and partial only),
+  and `overview` for an article about SafeHaul with no single capability.
+  render.mjs screenshots each `.cover` (1600 x 1000) to
+  functions/blog/media/covers/<id>.png; functions/blog/media/productCovers.js
+  describes them, and the blog function serves them at /news/covers/<id>.png.
+  This page is not deployed: the PNGs are, with the functions.
+
+  Every label, column, status and button is the app's own, from the files the
+  note above each cover names (ca/ is src/features/company-admin/). What a user
+  would type is made up: people and companies (the landing page's, where it
+  draws the same screen), 555-01xx numbers, a note, a campaign, the carrier's
+  own document. No marketing text, and a partial feature shows nothing it
+  lacks. The rules: .claude/skills/landing-page/SKILL.md §2 and §4.
+-->
+<link rel="stylesheet" href="../../web/assets/css/home.css">
+<link rel="stylesheet" href="../../web/assets/css/home-screens.css">
+<link rel="stylesheet" href="covers.css">
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs>
+  <!-- From web/index.html, unchanged: the landing's drawn icons. -->
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><circle cx="8.5" cy="12" r="2"/><path d="M13 10.5h5M13 13.5h3.5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.500M16 4.800a3.5 3.5 0 010 6.400M18.5 15c1.7.8 2.7 2.5 3 5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M9 12h6M9 16h6"/></symbol>
+  <symbol id="i-hour" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/></symbol>
+  <symbol id="i-bldg" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="1.5"/><path d="M9 8V5h6v3M8 12v4M12 12v4M16 12v4"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.800l7.6-4.500M8.2 13.200l7.6 4.5"/></symbol>
+  <symbol id="i-mega" viewBox="0 0 24 24"><path d="M3 10v4l11 4V6zM14 9a3.5 3.5 0 010 6M7 15.500V19h3v-2.4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.500v3M12 18.500v3M2.5 12h3M18.5 12h3M5.3 5.300l2.1 2.100M16.6 16.600l2.1 2.100M5.3 18.700l2.1-2.100M16.6 7.400l2.1-2.1"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0112 0v5l1.5 2h-15zM10 20.500a2 2 0 004 0"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3.5 5h17L14 13v6l-4-2v-4z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M10 3l1.8 5.200L17 10l-5.2 1.800L10 17l-1.8-5.200L3 10l5.2-1.800zM18.5 15v5M16 17.500h5"/></symbol>
+  <symbol id="i-circ" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></symbol>
+  <symbol id="i-okc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.300l2.7 2.700L16 9.5"/></symbol>
+  <symbol id="i-xc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.500L12 4l4.5 4.500M4 15v4.500h16V15"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16.5 4a2.1 2.1 0 013 3L8 18.500zM14.5 6l3 3"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 3l18 18M5 12.500a10 10 0 014-2.400M19 12.500a10 10 0 00-5-2.800M8.5 16a5 5 0 017 0M2 9a14.5 14.5 0 014.5-2.900M22 9a14.5 14.5 0 00-9.5-3.600M12 19.500v.1"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.500V12l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.500c0 4.5-3 8-7.5 9.5-4.5-1.5-7.5-5-7.5-9.500V6z"/><path d="M9 12l2.2 2.2 4-4.2"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9.5 16h-19zM12 10v4.500M12 17.500v.1"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L3 10.500l7 3 3 7zM10 13.500L21 3"/></symbol>
+  <symbol id="i-hist" viewBox="0 0 24 24"><path d="M4 12a8 8 0 108-8 8.5 8.5 0 00-6 2.700L4 8.500M4 4v4.500h4.500M12 8v4.500l3 1.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.5 4.500L19 7.5"/></symbol>
+  <!-- Drawn here in the same hand, for the app glyphs the landing has no use for. -->
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M16 3.500l4 4-4 4M20 7.500H4M8 20.500l-4-4 4-4M4 16.500h16"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M9.5 20.500H5a1.5 1.5 0 01-1.5-1.500V5A1.5 1.5 0 015 3.500h4.5M15.5 16.500L20 12l-4.5-4.500M20 12H9.5"/></symbol>
+  <symbol id="i-brief" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="13.5" rx="2"/><path d="M8.5 7V5a1.5 1.5 0 011.5-1.500h4A1.5 1.5 0 0115.5 5v2M2.5 13h19"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5.5 3.500H9l1.8 4.600-2.300 1.400a11 11 0 005.500 5.500l1.4-2.300 4.600 1.800V18a2 2 0 01-2 2A16.5 16.5 0 013.5 5.500a2 2 0 012-2z"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4.500" width="14" height="16.5" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M20.5 15a1.5 1.5 0 01-1.500 1.500H8l-4.500 4V5A1.5 1.5 0 015 3.500h14A1.5 1.5 0 0120.5 5z"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2.500L4 13.500h7l-1 8 9-11h-7z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M16 3v4M8 3v4M3.5 10h17"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-chevl" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-chevd" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chevs" viewBox="0 0 24 24"><path d="M6 7l5 5-5 5M13 7l5 5-5 5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 5.500v.1M12 12v.1M12 18.500v.1" stroke-width="3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.500L12 15l4.5-4.500M4 15v4.500h16V15"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.500h5V7M6 7l1 13.500h10L18 7M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 3.500h14v10l-6 6H5zM13 19.500v-6h6"/></symbol>
+  <symbol id="i-act" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+  <symbol id="i-dotc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.500M12 16v.1"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/></symbol>
+  <symbol id="i-fchk" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M9 13.500l2 2 4-4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.500 12 5.500 21.5 12 21.5 12 18 18.500 12 18.500 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3.500h11l3.5 3.500v13.500h-15zM8 3.500v5h7.5M7.5 20.500V14h9v6.5"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-4"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9a5 5 0 000 10h4"/></symbol>
+  <symbol id="i-zin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.500M8 11h6M11 8v6"/></symbol>
+  <symbol id="i-zout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.500M8 11h6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-mouse" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M4 16v4h4M11 11l9 3.500-4 1.500-1.500 4z"/></symbol>
+  <symbol id="i-tiles" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-redo2" viewBox="0 0 24 24"><path d="M20 11a8 8 0 00-14.500-4.500L3.5 9M3.5 4.500V9H8M4 13a8 8 0 0014.500 4.500L20.5 15M20.5 19.500V15H16"/></symbol>
+</defs></svg>
+
+<!-- OVERVIEW: the Applications list, the screen a SafeHaul team opens most.
+     Menu: src/app/routes/companyRouteManifest.js, ca/layout/CompanySidebar.jsx,
+     ca/layout/CompanyTopbar.jsx; list: ca/views/CompanyCandidatesListPage.jsx,
+     ca/views/candidateListColumns.jsx; statuses: src/shared/components/badges/
+     StatusBadge.jsx. People and rows: the landing's hero. -->
+<section class="cover" id="overview"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app" style="--z:1.75"><div class="cv-shell">
+  <div class="pv-side">
+    <div class="co"><i>C</i><div><b>Cedar Line Carriers</b><span>Company Admin</span></div></div>
+    <div class="it"><svg class="ic"><use href="#i-grid"/></svg>Dashboard</div>
+    <div class="it grp"><svg class="ic"><use href="#i-users"/></svg>Driver Applications &amp; Leads</div>
+    <div class="it sub on"><svg class="ic"><use href="#i-file"/></svg>Applications</div>
+    <div class="it sub"><svg class="ic"><use href="#i-hour"/></svg>Unfinished applications</div>
+    <div class="it sub"><svg class="ic"><use href="#i-bldg"/></svg>Leads</div>
+    <div class="it sub"><svg class="ic"><use href="#i-share"/></svg>Referral Links</div>
+    <hr>
+    <div class="it"><svg class="ic"><use href="#i-mega"/></svg>Campaigns</div>
+    <div class="it"><svg class="ic"><use href="#i-file"/></svg>E-Docs</div>
+    <hr>
+    <div class="it"><svg class="ic"><use href="#i-user"/></svg>Profile</div>
+    <div class="it"><svg class="ic"><use href="#i-gear"/></svg>Settings</div>
+  </div>
+  <div class="pv-main">
+    <div class="pv-top"><b>Cedar Line Carriers</b><span class="sp"></span><svg class="ic"><use href="#i-bell"/></svg><i class="cv-vr"></i><span class="usr"><span><b>Dana Cole</b>Company Admin</span><i class="dc">DC</i></span><i class="cv-vr"></i><svg class="ic"><use href="#i-swap"/></svg><svg class="ic"><use href="#i-out"/></svg></div>
+    <div class="pv-body">
+      <div class="a-kick">Driver Applications &amp; Leads</div>
+      <div class="a-title">Applications <span class="a-cnt">9</span></div>
+      <div class="a-tools cv-wrap">
+        <div class="a-seg"><span class="on">All Applications</span><span>New</span><span>In process</span><span>Hired</span><span>Terminated</span><span>Declined</span></div><i class="cv-br"></i>
+        <div class="a-box grow"><svg class="ic"><use href="#i-search"/></svg>Search name, phone, email...</div>
+        <div class="a-box dark"><i class="a-tog"></i>Assigned to me</div>
+        <div class="a-box dark"><svg class="ic"><use href="#i-filter"/></svg>Filters</div>
+      </div>
+      <div class="a-tbl">
+        <div class="a-tr a-th cols5"><span>Driver</span><span>Status</span><span>Freight · State</span><span>Applied ↓</span><span>Assignee</span></div>
+        <div class="a-tr cols5"><div class="a-drv"><span class="a-av">MR</span><div><b>Marcus Reed</b><small>(214) 555-0164</small></div></div><span class="st new"><svg class="ic"><use href="#i-spark"/></svg>New</span><span class="a-cell">Dry Van · TX</span><span class="a-cell">Nov 25, 2026</span><span class="a-as"><i></i>Unassigned</span></div>
+        <div class="a-tr cols5"><div class="a-drv"><span class="a-av">JT</span><div><b>Jake Turner</b><small>(469) 555-0142</small></div></div><span class="st new"><svg class="ic"><use href="#i-spark"/></svg>New</span><span class="a-cell">Dry Van · TX</span><span class="a-cell">Nov 18, 2026</span><span class="a-as"><i></i>Unassigned</span></div>
+        <div class="a-tr cols5"><div class="a-drv"><span class="a-av">SK</span><div><b>Sara Kim</b><small>(615) 555-0117</small></div></div><span class="st new"><svg class="ic"><use href="#i-spark"/></svg>New</span><span class="a-cell">Reefer · TN</span><span class="a-cell">Nov 17, 2026</span><span class="a-as"><i class="p">DC</i>Dana Cole</span></div>
+        <div class="a-tr cols5"><div class="a-drv"><span class="a-av">TB</span><div><b>Tom Becker</b><small>(405) 555-0193</small></div></div><span class="st proc"><svg class="ic"><use href="#i-circ"/></svg>In Process</span><span class="a-cell">Flatbed · OK</span><span class="a-cell">Nov 12, 2026</span><span class="a-as"><i class="p">DC</i>Dana Cole</span></div>
+        <div class="a-tr cols5"><div class="a-drv"><span class="a-av">AD</span><div><b>Ana Delgado</b><small>(713) 555-0126</small></div></div><span class="st ok"><svg class="ic"><use href="#i-okc"/></svg>Hired</span><span class="a-cell">Dry Van · TX</span><span class="a-cell">Nov 5, 2026</span><span class="a-as"><i></i>Unassigned</span></div>
+        <div class="a-tr cols5"><div class="a-drv"><span class="a-av">LO</span><div><b>Lena Ortiz</b><small>(504) 555-0158</small></div></div><span class="st ok"><svg class="ic"><use href="#i-okc"/></svg>Hired</span><span class="a-cell">Tanker · LA</span><span class="a-cell">Oct 29, 2026</span><span class="a-as"><i class="p">DC</i>Dana Cole</span></div>
+        <div class="a-tr cols5"><div class="a-drv"><span class="a-av">CH</span><div><b>Chris Hall</b><small>(501) 555-0171</small></div></div><span class="st bad"><svg class="ic"><use href="#i-xc"/></svg>Declined</span><span class="a-cell">Reefer · AR</span><span class="a-cell">Oct 21, 2026</span><span class="a-as"><i></i>Unassigned</span></div>
+      </div>
+    </div>
+  </div>
+</div></div></div></section>
+
+<!-- APPLICANT TRACKING: one driver's application as a record the team moves
+     through its stages. ca/components/modals/driver-dossier/: DossierSidebar.jsx,
+     DossierHeader.jsx, dossierSections.js, DossierKeyFacts.jsx, dossierFacts.js,
+     tabs/ApplicationTab.jsx, tabs/applicationTabCards.jsx; the stages
+     src/shared/constants/atsStatus.js. -->
+<section class="cover" id="applicant-tracking"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app white" style="--z:1.9"><div class="cv-dos">
+  <div class="cv-dos-side">
+    <div class="cv-id">
+      <div class="cv-id-who"><span class="a-av">SK</span><div><b>Sara Kim</b><span class="st new"><svg class="ic"><use href="#i-spark"/></svg>New</span></div></div>
+      <div class="cv-id-btns"><span class="cv-btn pri"><svg class="ic"><use href="#i-phone"/></svg>Call</span><span class="cv-btn"><svg class="ic"><use href="#i-clip"/></svg>Log call</span><span class="cv-btn"><svg class="ic"><use href="#i-mail"/></svg>Email</span></div>
+    </div>
+    <div class="cv-tabs"><div class="cv-tab on"><svg class="ic"><use href="#i-grid"/></svg>Application</div><div class="cv-tab"><svg class="ic"><use href="#i-file"/></svg>Documents to sign</div><div class="cv-tab"><svg class="ic"><use href="#i-shield"/></svg>DQ File</div><div class="cv-tab"><svg class="ic"><use href="#i-hist"/></svg>Previous Employment</div><div class="cv-tab"><svg class="ic"><use href="#i-act"/></svg>Activity</div><div class="cv-tab"><svg class="ic"><use href="#i-note"/></svg>Notes</div></div>
+  </div>
+  <div class="cv-dos-main">
+    <div class="cv-dos-head">
+      <div class="cv-dos-title"><div><h3>Application</h3><p>Confirmation Number: SAF-2026-K8PQ3</p></div><div class="tools"><svg class="ic"><use href="#i-down"/></svg><svg class="ic del"><use href="#i-trash"/></svg><i class="cv-vr"></i><svg class="ic"><use href="#i-x"/></svg></div></div>
+      <div class="cv-dos-pick"><div><span class="cv-lab">Status</span><span class="cv-sel">New<svg class="ic"><use href="#i-chevd"/></svg></span></div><div><span class="cv-lab">Assigned to</span><span class="cv-sel">Dana Cole<svg class="ic"><use href="#i-chevd"/></svg></span></div></div>
+    </div>
+    <div class="cv-dos-body">
+      <div class="cv-split"><div class="cv-opts"><span class="on"><svg class="ic"><use href="#i-tiles"/></svg>Summary View</span><span><svg class="ic"><use href="#i-shield"/></svg>As Submitted</span><span><svg class="ic"><use href="#i-file"/></svg>Full Application</span></div><span class="cv-btn"><svg class="ic"><use href="#i-pen"/></svg>Edit application</span></div>
+      <div class="cv-card cv-pad"><div class="cv-card-h"><span class="cv-tone info"><svg class="ic"><use href="#i-phone"/></svg></span>Contact</div>
+        <dl class="cv-facts"><div><dt>Phone</dt><dd>(615) 555-0117</dd></div><div><dt>Applied</dt><dd>Nov 17, 2026</dd></div><div class="wide"><dt>Email</dt><dd>sara.kim@example.com</dd></div><div class="wide"><dt>Last call</dt><dd class="t-grey">None logged</dd></div></dl></div>
+      <div class="cv-card cv-pad"><div class="cv-card-h"><span class="cv-tone info"><svg class="ic"><use href="#i-user"/></svg></span>Personal Information</div>
+        <div class="cv-row"><span>Full Name</span><span>Sara Kim</span></div><div class="cv-row"><span>Date of Birth</span><span>Apr 9, 1990</span></div><div class="cv-row"><span>Address</span><span>123 Main St, Anytown, TN, 12345</span></div></div>
+    </div>
+  </div>
+</div></div></div></section>
+
+<!-- DOCUMENT MANAGEMENT: what a driver's DQ file holds and what is missing.
+     ca/components/tabs/DQFileTab.jsx and DQChecklist.jsx, ca/utils/dqChecklist.js
+     and dqExpiry.js; the Incomplete mark ca/hooks/useApplicationView.js. Driver
+     and file: the landing's DQ card, in the dossier it belongs to. -->
+<section class="cover" id="document-management"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app white" style="--z:1.9"><div class="cv-dos">
+  <div class="cv-dos-side">
+    <div class="cv-id">
+      <div class="cv-id-who"><span class="a-av">TB</span><div><b>Tom Becker</b><span class="st ok"><svg class="ic"><use href="#i-okc"/></svg>Hired</span></div></div>
+      <div class="cv-id-btns"><span class="cv-btn pri"><svg class="ic"><use href="#i-phone"/></svg>Call</span><span class="cv-btn"><svg class="ic"><use href="#i-clip"/></svg>Log call</span><span class="cv-btn"><svg class="ic"><use href="#i-mail"/></svg>Email</span></div>
+    </div>
+    <div class="cv-tabs"><div class="cv-tab"><svg class="ic"><use href="#i-grid"/></svg>Application</div><div class="cv-tab"><svg class="ic"><use href="#i-file"/></svg>Documents to sign</div><div class="cv-tab on"><svg class="ic"><use href="#i-shield"/></svg>DQ File<span class="st bad">Incomplete</span></div><div class="cv-tab"><svg class="ic"><use href="#i-hist"/></svg>Previous Employment</div><div class="cv-tab"><svg class="ic"><use href="#i-act"/></svg>Activity</div><div class="cv-tab"><svg class="ic"><use href="#i-note"/></svg>Notes</div></div>
+  </div>
+  <div class="cv-dos-main">
+    <div class="cv-dos-head">
+      <div class="cv-dos-title"><div><h3>DQ File</h3></div><div class="tools"><svg class="ic"><use href="#i-down"/></svg><svg class="ic del"><use href="#i-trash"/></svg><i class="cv-vr"></i><svg class="ic"><use href="#i-x"/></svg></div></div>
+      <div class="cv-dos-pick"><div><span class="cv-lab">Status</span><span class="cv-sel">Hired<svg class="ic"><use href="#i-chevd"/></svg></span></div><div><span class="cv-lab">Assigned to</span><span class="cv-sel">Dana Cole<svg class="ic"><use href="#i-chevd"/></svg></span></div></div>
+    </div>
+    <div class="cv-dos-body">
+      <div class="cv-card cv-dq">
+        <div class="dq-h"><b>What's in the file</b><span>1 missing.</span></div>
+        <div class="dq"><div><b>Application for employment</b></div><div class="r"><span class="st ok"><svg class="ic"><use href="#i-okc"/></svg>In file</span></div></div>
+        <div class="dq"><div><b>CDL</b><small>Valid until Mar 14, 2028</small></div><div class="r"><span class="st ok"><svg class="ic"><use href="#i-okc"/></svg>In file</span></div></div>
+        <div class="dq"><div><b>Medical card</b><small>Expires on Dec 7, 2026, in 12 days</small></div><div class="r"><span class="st warn"><svg class="ic"><use href="#i-clock"/></svg>Expiring soon</span></div></div>
+        <div class="dq"><div><b>MVR</b></div><div class="r"><span class="st warn"><svg class="ic"><use href="#i-warn"/></svg>Missing</span><span class="up">Upload</span></div></div>
+        <div class="dq"><div><b>Previous employers, last 3 years</b><small>Gulf Coast Haulers: answered</small></div><div class="r"><span class="st ok"><svg class="ic"><use href="#i-okc"/></svg>All done</span><span class="up">Open Previous Employment</span></div></div>
+        <div class="dq"><div><b>Road test certificate</b></div><div class="r"><span class="st ok"><svg class="ic"><use href="#i-okc"/></svg>In file</span></div></div>
+        <div class="dq"><div><b>Clearinghouse report (full)</b></div><div class="r"><span class="st ok"><svg class="ic"><use href="#i-okc"/></svg>In file</span></div></div>
+      </div>
+    </div>
+  </div>
+</div></div></div></section>
+
+<!-- EDOC SIGNING: a driver signs in the browser, with no account.
+     src/features/signing/SigningRoom.jsx (header, progress, zoom, Finish & Submit),
+     its components/signing-room/SignerField.jsx (a filled field) and
+     utils/signerFieldStyle.js (the date). Document and signature: the landing's
+     card 03. -->
+<section class="cover" id="edoc-signing"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app" style="--z:2.15">
+  <div class="cv-sign-top"><div><h1>Driver Employment Agreement</h1><p>Signing as: Marcus Reed</p></div><div><span class="st proc">All done</span><span class="cv-zoom"><svg class="ic"><use href="#i-zout"/></svg>100%<svg class="ic"><use href="#i-zin"/></svg></span><span class="cv-btn go"><svg class="ic"><use href="#i-okc"/></svg>Finish &amp; Submit</span></div></div>
+  <div class="cv-paper" style="width:520px">
+    <div class="t">DRIVER EMPLOYMENT AGREEMENT</div><div class="s">Cedar Line Carriers</div>
+    <div class="l" style="width:96%"></div><div class="l" style="width:88%"></div><div class="l" style="width:93%"></div><div class="l" style="width:64%"></div>
+    <div class="l gap" style="width:91%"></div><div class="l" style="width:84%"></div><div class="l" style="width:70%"></div>
+    <div class="cv-sigs">
+      <div><div class="cv-fld"><svg viewBox="0 0 170 56" fill="none"><path d="M6 40c10-22 18-30 22-20s-8 26 2 20 12-28 20-22-4 24 6 20 12-16 18-14 0 14 10 11 16-16 26-13 8 9 16 7 22-6 36-8" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round"/></svg></div><div class="rule"></div><div class="cv-cap">Driver signature</div></div>
+      <div><div class="cv-fld dt">11/25/2026</div><div class="rule"></div><div class="cv-cap">Date</div></div>
+    </div>
+  </div>
+</div></div></section>
+
+<!-- AI FIELD ASSISTANT: suggested signer fields, which a person accepts before
+     they take effect. src/features/signing/components/envelope-creator/:
+     EditorTopBar.jsx, EditorCanvasToolbar.jsx, AiSuggestionOverlay.jsx,
+     EditorInspector.jsx, AiSuggestionReviewPanel.jsx; its utils/editorSaveState.js
+     and aiFieldSuggestions.js. The editor's two left rails (setup and field
+     palette, page thumbnails) are left out to give the page room. -->
+<section class="cover" id="ai-field-assistant"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app" style="--z:1.55">
+  <div class="cv-ed-top"><span class="cv-btn ghost"><svg class="ic"><use href="#i-back"/></svg>Back to E-Docs</span><span class="ttl">Driver Employment Agreement</span><span class="st proc">Reusable template</span><span class="st proc">1 page</span><span class="st proc">0 fields</span><span class="sp"></span><svg class="ic"><use href="#i-undo"/></svg><svg class="ic"><use href="#i-redo"/></svg><span class="cv-btn"><svg class="ic"><use href="#i-eye"/></svg>Preview as signer</span><span class="cv-btn pri"><svg class="ic"><use href="#i-save"/></svg>Save Template</span></div>
+  <div class="cv-ed">
+    <div class="cv-ed-canvas">
+      <div class="cv-ed-bar"><svg class="ic"><use href="#i-chevl"/></svg>Page 1 / 1<svg class="ic"><use href="#i-chev"/></svg><i class="cv-vr"></i><svg class="ic"><use href="#i-zout"/></svg><span class="cv-btn" style="height:24px;font-family:var(--mono)">100%</span><svg class="ic"><use href="#i-zin"/></svg><span>Fit Width</span><span>Fit Page</span></div>
+      <div class="cv-paper" style="width:400px">
+        <div class="t">DRIVER EMPLOYMENT AGREEMENT</div><div class="s">Cedar Line Carriers</div>
+        <div class="l" style="width:96%"></div><div class="l" style="width:88%"></div><div class="l" style="width:93%"></div><div class="l" style="width:64%"></div>
+        <div class="l gap" style="width:91%"></div><div class="l" style="width:84%"></div>
+        <div class="cv-sigs" style="margin-top:30px">
+          <div style="padding-top:50px"><div class="cv-ai ok" style="left:0;right:0;top:8px;height:38px"><svg class="ic"><use href="#i-check"/></svg>Signature<i class="acc"><svg class="ic"><use href="#i-check"/></svg></i><i class="rej"><svg class="ic"><use href="#i-x"/></svg></i></div><div class="rule"></div><div class="cv-cap">Driver signature</div></div>
+          <div style="padding-top:50px"><div class="cv-ai ok" style="left:0;right:0;top:20px;height:26px"><svg class="ic"><use href="#i-check"/></svg>Date signed<i class="acc"><svg class="ic"><use href="#i-check"/></svg></i><i class="rej"><svg class="ic"><use href="#i-x"/></svg></i></div><div class="rule"></div><div class="cv-cap">Date</div></div>
+          <div style="padding-top:36px"><div class="cv-ai" style="left:0;right:0;top:6px;height:26px"><svg class="ic"><use href="#i-spark"/></svg>Full name<i class="acc"><svg class="ic"><use href="#i-check"/></svg></i><i class="rej"><svg class="ic"><use href="#i-x"/></svg></i></div><div class="rule"></div><div class="cv-cap">Printed name</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="cv-insp">
+      <div class="cv-insp-tabs"><span><svg class="ic"><use href="#i-mouse"/></svg>Properties</span><span class="on"><svg class="ic"><use href="#i-spark"/></svg>AI Suggestions <span class="st acc">3</span></span></div>
+      <div class="cv-ai-h"><div><b><svg class="ic"><use href="#i-spark"/></svg>AI Field Assistant</b><p>Suggestions are not part of your document until you apply them.</p></div><span class="cv-btn ghost">Close</span></div>
+      <div class="cv-ai-list"><p>3 suggestions.</p><h4>Page 1 · 3 suggestions</h4>
+        <div class="cv-sug"><span class="cv-box on"><svg class="ic"><use href="#i-check"/></svg></span><b>Signature</b><span class="st proc">signature</span><span class="st ok">94%</span><span class="st ok">Accepted</span></div>
+        <div class="cv-sug"><span class="cv-box on"><svg class="ic"><use href="#i-check"/></svg></span><b>Date signed</b><span class="st proc">date</span><span class="st ok">91%</span><span class="st ok">Accepted</span></div>
+        <div class="cv-sug"><span class="cv-box"></span><b>Full name</b><span class="st proc">text</span><span class="st warn">62%</span><span class="st proc">Pending</span></div>
+      </div>
+      <div class="cv-ai-foot"><span class="cv-btn pri"><svg class="ic"><use href="#i-check"/></svg>Apply selected (2)</span><span class="cv-btn">Apply high-confidence (2)</span><div class="two"><span class="cv-btn"><svg class="ic"><use href="#i-redo2"/></svg>Rescan</span><span class="cv-btn off"><svg class="ic"><use href="#i-undo"/></svg>Undo apply</span></div><span class="cv-btn ghost"><svg class="ic"><use href="#i-x"/></svg>Discard all suggestions</span></div>
+    </div>
+  </div>
+</div></div></section>
+
+<!-- EMPLOYMENT VERIFICATION: a request to each previous employer, and its status.
+     ca/components/tabs/PEVTab.jsx (counts line, the FMCSA note), PEVTabParts.jsx
+     (card, statuses, actions) and PEVRecordAttempt.jsx. Each card's list of
+     attempts (PEVAttemptList.jsx) is left out. Driver and employers: the
+     landing's card 04. -->
+<section class="cover" id="employment-verification"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app white" style="--z:1.75"><div class="cv-dos">
+  <div class="cv-dos-side">
+    <div class="cv-id">
+      <div class="cv-id-who"><span class="a-av">MR</span><div><b>Marcus Reed</b><span class="st new"><svg class="ic"><use href="#i-spark"/></svg>New</span></div></div>
+      <div class="cv-id-btns"><span class="cv-btn pri"><svg class="ic"><use href="#i-phone"/></svg>Call</span><span class="cv-btn"><svg class="ic"><use href="#i-clip"/></svg>Log call</span><span class="cv-btn"><svg class="ic"><use href="#i-mail"/></svg>Email</span></div>
+    </div>
+    <div class="cv-tabs"><div class="cv-tab"><svg class="ic"><use href="#i-grid"/></svg>Application</div><div class="cv-tab"><svg class="ic"><use href="#i-file"/></svg>Documents to sign</div><div class="cv-tab"><svg class="ic"><use href="#i-shield"/></svg>DQ File</div><div class="cv-tab on"><svg class="ic"><use href="#i-hist"/></svg>Previous Employment</div><div class="cv-tab"><svg class="ic"><use href="#i-act"/></svg>Activity</div><div class="cv-tab"><svg class="ic"><use href="#i-note"/></svg>Notes</div></div>
+  </div>
+  <div class="cv-dos-main">
+    <div class="cv-dos-head">
+      <div class="cv-dos-title"><div><h3>Previous Employment</h3></div><div class="tools"><svg class="ic"><use href="#i-down"/></svg><svg class="ic del"><use href="#i-trash"/></svg><i class="cv-vr"></i><svg class="ic"><use href="#i-x"/></svg></div></div>
+      <div class="cv-dos-pick"><div><span class="cv-lab">Status</span><span class="cv-sel">New<svg class="ic"><use href="#i-chevd"/></svg></span></div><div><span class="cv-lab">Assigned to</span><span class="cv-sel">Dana Cole<svg class="ic"><use href="#i-chevd"/></svg></span></div></div>
+    </div>
+    <div class="cv-dos-body"><div class="cv-card cv-pev-top">
+      <p>3 employers, 1 completed, 1 in progress</p>
+      <p class="cv-note"><svg class="ic"><use href="#i-info"/></svg>FMCSA 391.23(a)(2) requires investigation of employment history for the previous 3 years from the date of the application.</p>
+      <div class="cv-pev">
+        <div class="cv-card cv-emp"><span class="cv-tone ok"><svg class="ic"><use href="#i-brief"/></svg></span><div>
+          <div class="cv-emp-l"><b>Lone Star Freight</b><span class="st ok"><svg class="ic"><use href="#i-okc"/></svg>Completed</span></div>
+          <div class="cv-emp-m"><span><svg class="ic"><use href="#i-clock"/></svg>Mar 2021 to Aug 2024</span><span>Dallas, TX</span><span class="lk"><svg class="ic"><use href="#i-send"/></svg>Sent via Email</span></div>
+          <div class="cv-emp-a"><span class="cv-btn"><svg class="ic"><use href="#i-file"/></svg>View Result</span><span class="cv-btn"><svg class="ic"><use href="#i-file"/></svg>View History</span><span class="cv-btn ghost icon"><svg class="ic"><use href="#i-redo2"/></svg></span></div></div></div>
+        <div class="cv-card cv-emp"><span class="cv-tone grey"><svg class="ic"><use href="#i-brief"/></svg></span><div>
+          <div class="cv-emp-l"><b>Gulf Coast Haulers</b><span class="st info"><svg class="ic"><use href="#i-clock"/></svg>Sent</span></div>
+          <div class="cv-emp-m"><span><svg class="ic"><use href="#i-clock"/></svg>Jan 2019 to Feb 2021</span><span>Houston, TX</span><span class="lk"><svg class="ic"><use href="#i-send"/></svg>Sent via Email</span></div>
+          <div class="cv-emp-a"><span class="cv-btn"><svg class="ic"><use href="#i-plus"/></svg>Upload Result</span><span class="cv-btn"><svg class="ic"><use href="#i-phone"/></svg>Record attempt</span><span class="cv-btn"><svg class="ic"><use href="#i-file"/></svg>View History</span><span class="cv-btn ghost icon"><svg class="ic"><use href="#i-redo2"/></svg></span></div></div></div>
+        <div class="cv-card cv-emp"><span class="cv-tone grey"><svg class="ic"><use href="#i-brief"/></svg></span><div>
+          <div class="cv-emp-l"><b>Red River Transport</b><span class="st warn"><svg class="ic"><use href="#i-warn"/></svg>No Response (Good Faith Documented)</span></div>
+          <div class="cv-emp-m"><span><svg class="ic"><use href="#i-clock"/></svg>May 2016 to Dec 2018</span><span>Shreveport, LA</span><span class="lk"><svg class="ic"><use href="#i-send"/></svg>Sent via Email</span></div></div></div>
+      </div>
+    </div></div>
+  </div>
+</div></div></div></section>
+
+<!-- AUDIT LOGGING: the record of who did what on a driver.
+     ca/components/tabs/ActivityHistoryTab.jsx (filter, day groups, glyphs, cards);
+     the entries' words src/shared/hooks/useCallOutcome.js ('Call Logged', the
+     outcomes), src/features/applications/hooks/useAppActions.js ('Status Changed'),
+     ca/components/tabs/NotesTab.jsx ('Note Added'). -->
+<section class="cover" id="audit-logging"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app white" style="--z:1.9"><div class="cv-dos">
+  <div class="cv-dos-side">
+    <div class="cv-id">
+      <div class="cv-id-who"><span class="a-av">LO</span><div><b>Lena Ortiz</b><span class="st ok"><svg class="ic"><use href="#i-okc"/></svg>Hired</span></div></div>
+      <div class="cv-id-btns"><span class="cv-btn pri"><svg class="ic"><use href="#i-phone"/></svg>Call</span><span class="cv-btn"><svg class="ic"><use href="#i-clip"/></svg>Log call</span><span class="cv-btn"><svg class="ic"><use href="#i-mail"/></svg>Email</span></div>
+    </div>
+    <div class="cv-tabs"><div class="cv-tab"><svg class="ic"><use href="#i-grid"/></svg>Application</div><div class="cv-tab"><svg class="ic"><use href="#i-file"/></svg>Documents to sign</div><div class="cv-tab"><svg class="ic"><use href="#i-shield"/></svg>DQ File</div><div class="cv-tab"><svg class="ic"><use href="#i-hist"/></svg>Previous Employment</div><div class="cv-tab on"><svg class="ic"><use href="#i-act"/></svg>Activity</div><div class="cv-tab"><svg class="ic"><use href="#i-note"/></svg>Notes</div></div>
+  </div>
+  <div class="cv-dos-main">
+    <div class="cv-dos-head">
+      <div class="cv-dos-title"><div><h3>Activity</h3></div><div class="tools"><svg class="ic"><use href="#i-down"/></svg><svg class="ic del"><use href="#i-trash"/></svg><i class="cv-vr"></i><svg class="ic"><use href="#i-x"/></svg></div></div>
+      <div class="cv-dos-pick"><div><span class="cv-lab">Status</span><span class="cv-sel">Hired<svg class="ic"><use href="#i-chevd"/></svg></span></div><div><span class="cv-lab">Assigned to</span><span class="cv-sel">Dana Cole<svg class="ic"><use href="#i-chevd"/></svg></span></div></div>
+    </div>
+    <div class="cv-dos-body"><div class="cv-card cv-act">
+      <div class="cv-act-f"><svg class="ic"><use href="#i-filter"/></svg><div><span class="cv-lab">Filter activities</span><span class="cv-sel">All Activities<svg class="ic"><use href="#i-chevd"/></svg></span></div></div>
+      <div class="cv-act-list">
+        <div class="cv-act-g">Nov 3, 2026</div>
+        <div class="cv-act-e"><i class="t-info"><svg class="ic"><use href="#i-dotc"/></svg></i><div class="cv-act-c"><header><b>Status Changed</b><time>03:12 PM</time></header><p>Transitioned from Interested to Hired</p><footer><i>D</i>Dana Cole</footer></div></div>
+        <div class="cv-act-e"><i class="t-ok"><svg class="ic"><use href="#i-phone"/></svg></i><div class="cv-act-c"><header><b>Call Logged <span class="st info">Connected / Interested</span></b><time>10:05 AM</time></header><p>Connected / Interested: Ready to start Monday.</p><footer><i>D</i>Dana Cole</footer></div></div>
+        <div class="cv-act-g">Oct 30, 2026</div>
+        <div class="cv-act-e"><i class="t-grey"><svg class="ic"><use href="#i-msg"/></svg></i><div class="cv-act-c"><header><b>Note Added</b><time>10:44 AM</time></header><p>Prefers regional routes, home on weekends.</p><footer><i>D</i>Dana Cole</footer></div></div>
+      </div>
+    </div></div>
+  </div>
+</div></div></div></section>
+
+<!-- DQ EXPIRY MONITORING (partial): the daily notice in the team's bell. In the app
+     only: no email or text, and the driver is not told. The bell and its list
+     ca/components/NotificationDropdown.jsx; the notices' words
+     functions/notifyDqExpiry.js, functions/sealNotifications.js and
+     functions/employmentVerification/notifications.js; the dashboard behind
+     ca/components/CompanyAdminDashboard.jsx, NeedsAttentionCard.jsx and
+     ca/utils/dashboardAttention.js. -->
+<section class="cover" id="dq-expiry-monitoring"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app" style="--z:2"><div class="cv-shell">
+  <div class="cv-rail"><span class="co">C</span><span class="it on"><svg class="ic"><use href="#i-grid"/></svg></span><span class="it"><svg class="ic"><use href="#i-users"/></svg></span><hr><span class="it"><svg class="ic"><use href="#i-mega"/></svg></span><span class="it"><svg class="ic"><use href="#i-file"/></svg></span><hr><span class="it"><svg class="ic"><use href="#i-user"/></svg></span><span class="it"><svg class="ic"><use href="#i-gear"/></svg></span></div>
+  <div class="pv-main" style="position:relative">
+    <div class="pv-top"><b>Cedar Line Carriers</b><span class="sp"></span><span class="cv-bell open"><svg class="ic"><use href="#i-bell"/></svg><b>2</b></span><i class="cv-vr"></i><span class="usr"><span><b>Dana Cole</b>Company Admin</span><i class="dc">DC</i></span><i class="cv-vr"></i><svg class="ic"><use href="#i-swap"/></svg><svg class="ic"><use href="#i-out"/></svg></div>
+    <div class="pv-body">
+      <div class="a-title">Welcome back, Dana Cole</div><p class="cv-desc">Here's what's happening at Cedar Line Carriers.</p>
+      <div class="cv-metrics" style="margin-top:14px"><div class="cv-metric" style="--bar:#004C68"><span>Applications</span><b>48</b><svg class="ic"><use href="#i-file"/></svg></div><div class="cv-metric" style="--bar:#92400E"><span>Company Leads</span><b>126</b><svg class="ic"><use href="#i-brief"/></svg></div><div class="cv-metric" style="--bar:#6D28D9"><span>My Leads</span><b>17</b><svg class="ic"><use href="#i-user"/></svg></div><div class="cv-metric" style="--bar:#15803D"><span>Hired</span><b>12</b><svg class="ic"><use href="#i-okc"/></svg></div></div>
+      <div class="cv-card cv-att" style="margin-top:18px"><div class="cv-att-h"><b>Needs attention</b><p>1 thing to look at.</p></div><div class="cv-att-i"><i><svg class="ic"><use href="#i-alert"/></svg></i><div><b>1 hired driver has DQ documents that expire within 30 days or have expired</b><p>Open a driver to see the DQ file.</p><ul><li><a>Tom Becker</a><span class="t-grey">expires Dec 7, 2026</span></li></ul></div><span class="cv-btn">Open hired drivers<svg class="ic"><use href="#i-arrow"/></svg></span></div></div>
+    </div>
+    <div class="cv-drop" style="right:178px;top:48px">
+      <div class="cv-drop-h"><b>Notifications <span class="st new">2 new</span></b><span><svg class="ic"><use href="#i-check"/></svg>Mark all read</span></div>
+      <div class="cv-note-r new"><i class="t-warn"><svg class="ic"><use href="#i-warn"/></svg></i><div><b>DQ document expires soon</b><small>Tom Becker's medical card is valid until Dec 7, 2026</small><em><svg class="ic"><use href="#i-clock"/></svg>2h ago</em></div><span class="dot"></span></div>
+      <div class="cv-note-r new"><i class="t-ok"><svg class="ic"><use href="#i-fchk"/></svg></i><div><b>Document signed</b><small>Marcus Reed signed Driver Employment Agreement</small><em><svg class="ic"><use href="#i-clock"/></svg>5h ago</em></div><span class="dot"></span></div>
+      <div class="cv-note-r"><i class="t-grey"><svg class="ic"><use href="#i-bell"/></svg></i><div><b>Verification answered</b><small>Lone Star Freight answered the employment verification for Marcus Reed</small><em><svg class="ic"><use href="#i-clock"/></svg>1d ago</em></div></div>
+    </div>
+  </div>
+</div></div></div></section>
+
+<!-- ANALYTICS: the dashboard's counts, kept by the server and recounted daily.
+     ca/components/CompanyAdminDashboard.jsx (greeting, the four tiles and their
+     tones), NeedsAttentionCard.jsx and CompanyReadinessCard.jsx (their calm lines),
+     HiringBrief.jsx and src/features/companies/hooks/dashboardPeriods.js. The
+     tiles' grid is ResponsiveGrid's (src/design-system/layouts/page/). -->
+<section class="cover" id="analytics"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app" style="--z:2.3"><div class="cv-shell">
+  <div class="cv-rail"><span class="co">C</span><span class="it on"><svg class="ic"><use href="#i-grid"/></svg></span><span class="it"><svg class="ic"><use href="#i-users"/></svg></span><hr><span class="it"><svg class="ic"><use href="#i-mega"/></svg></span><span class="it"><svg class="ic"><use href="#i-file"/></svg></span><hr><span class="it"><svg class="ic"><use href="#i-user"/></svg></span><span class="it"><svg class="ic"><use href="#i-gear"/></svg></span></div>
+  <div class="pv-main">
+    <div class="pv-top"><b>Cedar Line Carriers</b><span class="sp"></span><svg class="ic"><use href="#i-bell"/></svg><i class="cv-vr"></i><span class="usr"><span><b>Dana Cole</b>Company Admin</span><i class="dc">DC</i></span><i class="cv-vr"></i><svg class="ic"><use href="#i-swap"/></svg><svg class="ic"><use href="#i-out"/></svg></div>
+    <div class="pv-body cv-stack">
+      <div><div class="a-title">Welcome back, Dana Cole</div><p class="cv-desc">Here's what's happening at Cedar Line Carriers.</p></div>
+      <div class="cv-metrics"><div class="cv-metric" style="--bar:#004C68"><span>Applications</span><b>48</b><svg class="ic"><use href="#i-file"/></svg></div><div class="cv-metric" style="--bar:#92400E"><span>Company Leads</span><b>126</b><svg class="ic"><use href="#i-brief"/></svg></div><div class="cv-metric" style="--bar:#6D28D9"><span>My Leads</span><b>17</b><svg class="ic"><use href="#i-user"/></svg></div><div class="cv-metric" style="--bar:#15803D"><span>Hired</span><b>12</b><svg class="ic"><use href="#i-okc"/></svg></div></div>
+      <p class="cv-line"><svg class="ic t-ok"><use href="#i-okc"/></svg>Nothing needs attention right now.</p>
+      <p class="cv-line"><svg class="ic t-ok"><use href="#i-okc"/></svg>Company setup is complete.</p>
+      <p class="cv-line"><b>This month:</b> <a><b>9</b> applications</a> · <a><b>14</b> in process</a> · <a><b>3</b> hired this month</a></p>
+    </div>
+  </div>
+</div></div></div></section>
+
+<!-- BULK MESSAGING (partial): one message to a filtered list, by SMS or email.
+     No conversation and no sequence is drawn, because the app has none.
+     src/features/campaigns/: CampaignsDashboard.jsx (header, tiles, tabs),
+     components/CampaignCard.jsx (status, progress, facts),
+     constants/campaignConstants.js (status names and tones),
+     components/ContentComposer.jsx (the [Driver Name] placeholders). -->
+<section class="cover" id="bulk-messaging"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app" style="--z:1.9"><div class="cv-shell">
+  <div class="cv-rail"><span class="co">C</span><span class="it"><svg class="ic"><use href="#i-grid"/></svg></span><span class="it"><svg class="ic"><use href="#i-users"/></svg></span><hr><span class="it on"><svg class="ic"><use href="#i-mega"/></svg></span><span class="it"><svg class="ic"><use href="#i-file"/></svg></span><hr><span class="it"><svg class="ic"><use href="#i-user"/></svg></span><span class="it"><svg class="ic"><use href="#i-gear"/></svg></span></div>
+  <div class="pv-main">
+    <div class="pv-top"><b>Cedar Line Carriers</b><span class="sp"></span><svg class="ic"><use href="#i-bell"/></svg><i class="cv-vr"></i><span class="usr"><span><b>Dana Cole</b>Company Admin</span><i class="dc">DC</i></span><i class="cv-vr"></i><svg class="ic"><use href="#i-swap"/></svg><svg class="ic"><use href="#i-out"/></svg></div>
+    <div class="pv-body cv-stack">
+      <div class="cv-head"><div><div class="a-kick">Outreach</div><div class="a-title">Campaigns</div><p class="cv-desc">Text or email a group of your leads at once.</p></div><span class="cv-btn pri"><svg class="ic"><use href="#i-plus"/></svg>Create campaign</span></div>
+      <div class="cv-metrics"><div class="cv-metric" style="--bar:#004C68"><span>Live campaigns</span><b>1</b><small>Sending right now</small><svg class="ic"><use href="#i-zap"/></svg></div><div class="cv-metric" style="--bar:#15803D"><span>Total outreach</span><b>1284</b><small>Messages across all campaigns</small><svg class="ic"><use href="#i-users"/></svg></div></div>
+      <div><div class="a-seg" style="display:inline-flex"><span><svg class="ic"><use href="#i-tiles"/></svg> Drafts</span><span class="on"><svg class="ic"><use href="#i-hist"/></svg> Sent &amp; live</span></div></div>
+      <div class="cv-camps">
+        <div class="cv-camp"><div class="cv-camp-t"><span class="st ok">Active</span><svg class="ic"><use href="#i-more"/></svg></div><h4>Flatbed drivers, Texas</h4><p>Hi [Driver Name], [Company Name] is hiring regional flatbed drivers out of Dallas. Apply from your phone: [Application Link]</p>
+          <div class="cv-prog"><div><span>Progress</span><b>124 / 180 · 69%</b></div><i style="--p:69%"></i></div>
+          <div class="cv-camp-f"><span><span><svg class="ic"><use href="#i-users"/></svg>180 leads</span><span><svg class="ic"><use href="#i-msg"/></svg>SMS</span><span><svg class="ic"><use href="#i-cal"/></svg>Nov 24, 2026</span></span><a>Details<svg class="ic"><use href="#i-chev"/></svg></a></div></div>
+        <div class="cv-camp"><div class="cv-camp-t"><span class="st info">Completed</span><svg class="ic"><use href="#i-more"/></svg></div><h4>Reefer leads, Tennessee</h4><p>Hello [Driver Name], [Company Name] has reefer runs out of Memphis with weekly home time. Apply here: [Application Link]</p>
+          <div class="cv-prog"><div><span>Progress</span><b>96 / 96 · 100%</b></div><i style="--p:100%;--c:#15803D"></i></div>
+          <div class="cv-camp-f"><span><span><svg class="ic"><use href="#i-users"/></svg>96 leads</span><span><svg class="ic"><use href="#i-msg"/></svg>Email</span><span><svg class="ic"><use href="#i-cal"/></svg>Nov 18, 2026</span></span><a>Details<svg class="ic"><use href="#i-chev"/></svg></a></div></div>
+      </div>
+    </div>
+  </div>
+</div></div></div></section>
+
+<!-- LEAD INTAKE: leads added by hand or imported from a spreadsheet, in one list.
+     ca/views/: CompanyCandidatesListPage.jsx, LeadsHeaderActions.jsx ("Import
+     leads", "Add lead"), leadLists.js (the tabs), candidateListColumns.jsx (the
+     status chips and "Added"). People and rows: the landing's card 01. -->
+<section class="cover" id="lead-intake"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app" style="--z:1.9"><div class="cv-shell">
+  <div class="cv-rail"><span class="co">C</span><span class="it"><svg class="ic"><use href="#i-grid"/></svg></span><span class="it grp"><svg class="ic"><use href="#i-users"/></svg></span><hr><span class="it"><svg class="ic"><use href="#i-mega"/></svg></span><span class="it"><svg class="ic"><use href="#i-file"/></svg></span><hr><span class="it"><svg class="ic"><use href="#i-user"/></svg></span><span class="it"><svg class="ic"><use href="#i-gear"/></svg></span></div>
+  <div class="pv-main">
+    <div class="pv-top"><b>Cedar Line Carriers</b><span class="sp"></span><svg class="ic"><use href="#i-bell"/></svg><i class="cv-vr"></i><span class="usr"><span><b>Dana Cole</b>Company Admin</span><i class="dc">DC</i></span><i class="cv-vr"></i><svg class="ic"><use href="#i-swap"/></svg><svg class="ic"><use href="#i-out"/></svg></div>
+    <div class="pv-body">
+      <div class="a-head"><div><div class="a-kick">Driver Applications &amp; Leads</div><div class="a-title">Leads <span class="a-cnt">5</span></div></div><div class="a-btns"><span class="a-btn"><svg class="ic"><use href="#i-up"/></svg>Import leads</span><span class="a-btn pri"><svg class="ic"><use href="#i-plus"/></svg>Add lead</span></div></div>
+      <div class="a-tools"><div class="a-seg"><span class="on">All</span><span>Assigned to me</span><span>Unassigned</span></div></div>
+      <div class="a-tbl">
+        <div class="a-chips"><span class="on">All Leads</span><span>New</span><span>Attempting to Contact</span><span>In Process</span><span>Interested</span><span>Declined</span></div>
+        <div class="a-tr a-th cols5l"><span>Driver</span><span>Status</span><span>Freight · State</span><span>Added ↓</span><span>Assignee</span></div>
+        <div class="a-tr cols5l"><div class="a-drv"><span class="a-av">NB</span><div><b>Nate Brooks</b><small>(918) 555-0136</small></div></div><span class="st new"><svg class="ic"><use href="#i-spark"/></svg>New</span><span class="a-cell">Flatbed · OK</span><span class="a-cell">Nov 25, 2026</span><span class="a-as"><i></i>Unassigned</span></div>
+        <div class="a-tr cols5l"><div class="a-drv"><span class="a-av">PN</span><div><b>Priya Nair</b><small>(404) 555-0122</small></div></div><span class="st proc"><svg class="ic"><use href="#i-circ"/></svg>Contact Attempt 1</span><span class="a-cell">Reefer · GA</span><span class="a-cell">Nov 23, 2026</span><span class="a-as"><i class="p">DC</i>Dana Cole</span></div>
+        <div class="a-tr cols5l"><div class="a-drv"><span class="a-av">SW</span><div><b>Sam Whitaker</b><small>(806) 555-0109</small></div></div><span class="st new"><svg class="ic"><use href="#i-spark"/></svg>New</span><span class="a-cell">Dry Van · TX</span><span class="a-cell">Nov 21, 2026</span><span class="a-as"><i></i>Unassigned</span></div>
+        <div class="a-tr cols5l"><div class="a-drv"><span class="a-av">RG</span><div><b>Rosa Guzman</b><small>(915) 555-0147</small></div></div><span class="st proc"><svg class="ic"><use href="#i-circ"/></svg>In Process</span><span class="a-cell">Tanker · TX</span><span class="a-cell">Nov 19, 2026</span><span class="a-as"><i class="p">DC</i>Dana Cole</span></div>
+        <div class="a-tr cols5l"><div class="a-drv"><span class="a-av">DW</span><div><b>Darnell Webb</b><small>(901) 555-0118</small></div></div><span class="st proc"><svg class="ic"><use href="#i-circ"/></svg>Interested</span><span class="a-cell">Reefer · TN</span><span class="a-cell">Nov 16, 2026</span><span class="a-as"><i class="p">DC</i>Dana Cole</span></div>
+      </div>
+    </div>
+  </div>
+</div></div></div></section>
+
+<!-- MULTI-TENANT: one person on several companies' teams picks which to open;
+     each company's records stay its own.
+     src/shared/components/modals/CompanyChooserModal.jsx (words, role display,
+     Select and Logout), src/design-system/patterns/modal/ (the overlay). Company
+     names: the landing's "Your records" section. -->
+<section class="cover" id="multi-tenant"><div class="cv-win"><div class="win-bar"><i></i><i></i><i></i><span>app.safehaul.io</span></div>
+<div class="cv-page app" style="--z:2.2"><div class="cv-veil"><div class="cv-modal">
+  <h2>Choose Company</h2>
+  <p>You have access to multiple companies. Please pick one to continue.</p>
+  <div class="cv-pick">
+    <div class="cv-co"><span class="cv-tone info"><svg class="ic"><use href="#i-brief"/></svg></span><div><b>Cedar Line Carriers</b><small>Your Role: Company Admin</small></div><span>Select →</span></div>
+    <div class="cv-co"><span class="cv-tone info"><svg class="ic"><use href="#i-brief"/></svg></span><div><b>Bluewater</b><small>Your Role: Company Admin</small></div><span>Select →</span></div>
+    <div class="cv-co"><span class="cv-tone info"><svg class="ic"><use href="#i-brief"/></svg></span><div><b>Northfork</b><small>Your Role: Recruiter</small></div><span>Select →</span></div>
+  </div>
+  <span class="cv-btn"><svg class="ic"><use href="#i-out"/></svg>Logout</span>
+</div></div></div></div></section>
+
+<!-- OFFLINE APPLICATION: the phone has no signal; the application waits on the
+     device and goes when the connection is back. src/features/driver-app/components/
+     application/PublicApplyScreens.jsx (SubmissionQueuedScreen),
+     src/shared/components/feedback/QueueStatusIndicator.jsx ("You're offline", the
+     pending count). The landing's phone. -->
+<section class="cover" id="offline-application">
+  <div class="phone" data-v="wait" data-net="off"><div class="notch"></div><div class="scr app"><div class="scr-in">
+    <div class="ph-top"><span>9:41</span><span class="sig"><i></i><i></i><i></i><i></i></span></div>
+    <div class="v v-c v-wait"><div class="p-card">
+      <div class="p-ico warn"><svg class="ic"><use href="#i-bldg"/></svg></div>
+      <b class="p-t">Not sent yet</b>
+      <p class="p-d">Your application is saved on this device and will be sent as soon as the connection is back. Keep this page open: your confirmation number will appear here.</p>
+      <p class="p-m">If you close it, open this page again on this device to finish sending.</p>
+      <span class="p-ghost">Go to home</span>
+    </div></div>
+    <div class="p-off"><svg class="ic"><use href="#i-wifi"/></svg>You're offline • 1 pending</div>
+  </div></div></div>
+</section>
+
+<!-- CDL AUTOFILL: the application filled from one photo of the CDL, for the driver
+     to check. src/features/driver-app/hooks/useCdlAutoFill.js (the notice),
+     src/shared/components/layout/Stepper.jsx and wizardSteps.js (the step title),
+     src/features/driver-app/components/application/steps/Step1_Contact.jsx (labels,
+     placeholders). The landing's phone, with its made-up driver. -->
+<section class="cover" id="cdl-autofill">
+  <div class="phone" data-v="form" data-toast="1"><div class="notch"></div><div class="scr app"><div class="scr-in">
+    <div class="ph-top"><span>9:41</span><span class="sig"><i></i><i></i><i></i><i></i></span></div>
+    <div class="v v-form">
+      <div class="p-bar">Cedar Line Carriers</div>
+      <div class="p-step"><b>Step 1 of 9: Personal Information</b><i></i></div>
+      <div class="p-form">
+        <div class="p-h">Personal Information</div>
+        <span class="lab">First Name <em>*</em></span><div class="fld done"><b>MARCUS</b></div>
+        <span class="lab">Middle Name</span><div class="fld"><b data-ph="M"></b></div>
+        <span class="lab">Last Name <em>*</em></span><div class="fld done"><b>REED</b></div>
+        <span class="lab">Suffix</span><div class="fld"><b data-ph="Jr."></b></div>
+        <div class="p-ck"><i></i>Known by other name(s)?</div>
+        <span class="lab">Social Security Number (SSN) <em>*</em></span><div class="fld"><b data-ph="XXX-XX-XXXX"></b></div>
+        <span class="lab">Date of Birth <em>*</em></span>
+        <div class="p-dob"><div><span>Month</span><div class="fld done"><b>6</b></div></div><div><span>Day</span><div class="fld done"><b>21</b></div></div><div><span>Year</span><div class="fld done"><b>1987</b></div></div></div>
+      </div>
+      <div class="p-toast"><svg class="ic"><use href="#i-okc"/></svg>CDL auto-fill complete. Please review your information.<span>×</span></div>
+    </div>
+  </div></div></div>
+</section>
+
+</body>
+</html>

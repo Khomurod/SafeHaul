@@ -576,6 +576,13 @@ privacy pages. Rewrites on **both** `landing-testing` and `landing-production`
 4. `/api/news/**` -> `serveBlogPublic`
 5. `/sitemap.xml` -> `serveBlogPublic`
 
+Rule 3 also serves `/news/covers/{id}.png`, the drawn cover of an article about
+SafeHaul. The PNGs ship with the functions (`functions/blog/media/covers/`), not
+`web/`, so a new cover is live on both sites once the merge deploys the
+functions, with no promotion. A cover is cached a day in browsers and a week at
+the CDN, so a redrawn one can take that long to reach every visitor. An id the
+blog does not know gets its 404 page.
+
 `/` is the static `web/index.html`, and **there must be no redirect for `/`**:
 Hosting applies redirects before static files, so one would hide the home page.
 While `web/` had no `index.html`, a `/` -> `/news` redirect kept the apex from
@@ -608,6 +615,8 @@ Verification after a production deploy:
   before the first article publishes).
 - `https://safehaul.io/sitemap.xml` and `/news/feed.xml` return XML, not HTML.
 - `https://safehaul.io/api/news/latest?limit=3` returns JSON.
+- `https://safehaul.io/news/covers/overview.png` returns a PNG (`image/png`), and
+  `/news/covers/nothing.png` the blog's 404 page.
 - `https://safehaul.io/` shows the home page, and its contact form sends: the
   request appears in Super Admin → Website Leads.
 - `https://www.safehaul.io/news` behaves identically.

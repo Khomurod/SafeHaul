@@ -14,7 +14,8 @@
  *   8. verify claims against the sources (a separate AI request)
  *   9. verify SafeHaul claims against the approved capability package
  *  10. check originality against recent articles
- *  11. choose a licensed photo that fits, or the SafeHaul illustration
+ *  11. choose the image: a SafeHaul article's drawn cover, or a licensed
+ *      photo that fits, or the SafeHaul illustration
  *  12. sanitize
  *  13. save
  *
@@ -30,6 +31,7 @@ const dedupe = require('./dedupe');
 const sanitize = require('./sanitize');
 const { isLicenceComplete } = require('../media/imageProviders');
 const { IMAGE_REPEAT_WINDOW, keyFactsFor, pickArticleImage } = require('../media/pickImage');
+const { productCoverFor } = require('../media/productCovers');
 const knowledgePackage = require('../../ai/knowledge/safehaulCapabilities');
 const { generateArticle, verifyArticleClaims } = require('../../ai/tasks/articleGeneration');
 const { MAX_CANDIDATES, isRoadFreightRelevant, buildCandidates } = require('./candidates');
@@ -56,7 +58,7 @@ const OUTCOME = Object.freeze({
  * site that records why a slot was refused, and `runLedger` documents itself
  * against those return sites. The helpers it decides with live in
  * `candidates.js`, `evidence.js`, `validation.js`, `seo.js` and, for the
- * photo, `../media/pickImage.js`; decomposing
+ * image, `../media/pickImage.js` and `../media/productCovers.js`; decomposing
  * the loop itself is a behaviour-risk refactor that deserves its own unit and
  * its own evidence, not a side effect of a size campaign.
  */
@@ -107,6 +109,8 @@ async function runSlot(slot, context) {
     // --- 1 & 2. Gather and clean source items ---------------------------------
     let sources = [];
     let topic = null;
+    // The capability a SafeHaul article explains; null for the other themes.
+    let feature = null;
 
     if (theme.requiresSources) {
         const { items } = await gatherSourceItems({
@@ -227,7 +231,7 @@ async function runSlot(slot, context) {
         // with 12 features and 3 themes, a day count reaches every third one.
         const features = knowledgePackage.availableFeatures();
         const dayNumber = Math.floor(Date.parse(`${slot.publicationDate}T00:00:00Z`) / 86400000);
-        const feature = features[Math.floor(dayNumber / THEME_IDS.length) % features.length];
+        feature = features[Math.floor(dayNumber / THEME_IDS.length) % features.length];
         topic = {
             title: `${feature.name}: what it does and where it stops`,
             angle: `Explain the problem ${feature.name.toLowerCase()} addresses for a carrier, what SafeHaul actually does, and state its limitations honestly.`,
@@ -350,12 +354,16 @@ async function runSlot(slot, context) {
         });
     }
 
-    // --- 11. A licensed photo that fits, or the illustration -----------------
-    // Several results for the draft's own photo searches, none a recent
-    // article's, each looked at by the AI photo check; nothing unseen is used.
-    // When no photo fits, the article gets the SafeHaul illustration and its
-    // ledger row says why, under the image stage.
-    const picked = await pickArticleImage({
+    // --- 11. The image --------------------------------------------------------
+    // An article about SafeHaul gets the drawing of the screen its capability
+    // lives on (`../media/productCovers.js`): SafeHaul's own picture, so there
+    // is no photo search and no photo check. Any other article: several results
+    // for the draft's own photo searches, none a recent article's, each looked
+    // at by the AI photo check; nothing unseen is used. When no photo fits, the
+    // article gets the SafeHaul illustration and its ledger row says why, under
+    // the image stage.
+    const cover = feature ? productCoverFor(feature.id) : null;
+    const picked = cover ? null : await pickArticleImage({
         article: {
             title: validated.title,
             excerpt: validated.excerpt,
@@ -364,14 +372,14 @@ async function runSlot(slot, context) {
             queries: generated.article.imageQueries,
             query: generated.article.imageQuery,
         },
-        usedImages: recentPosts.slice(0, IMAGE_REPEAT_WINDOW).map((post) => post.image),
+        usedImages: await store.recentImages({ limit: IMAGE_REPEAT_WINDOW }),
         credentials: mediaCredentials,
         fetchImpl,
         aiDeps,
         now,
     });
-    const { image } = picked;
-    const imageNote = picked.chosen
+    const image = cover || picked.image;
+    const imageNote = cover || picked.chosen
         ? {}
         : { stage: 'image', detail: `Photo: ${picked.reason}. The SafeHaul illustration was used.` };
 
@@ -389,6 +397,8 @@ async function runSlot(slot, context) {
         excerpt: validated.excerpt,
         contentBlocks: validated.blocks,
         theme: theme.id,
+        // The capability a SafeHaul article explains, which chose its cover.
+        ...(feature && { featureId: feature.id }),
         publicationDate: slot.publicationDate,
         sources,
         image,

@@ -12,6 +12,8 @@
  *    indistinguishable from one that never existed;
  *  - slugs from the URL are validated against the pattern the generator can
  *    produce, then used only for an equality query;
+ *  - a product cover is served only for an id `media/productCovers.js` names,
+ *    compared exactly; any other path gets the same 404 as an unknown page;
  *  - all text is escaped at render time — the article body is rebuilt from
  *    sanitized structured blocks, never from stored HTML;
  *  - no generation metadata, provider name, model or validation detail is
@@ -24,6 +26,7 @@ const { onRequest } = require('firebase-functions/v2/https');
 
 const store = require('./store');
 const { isValidSlug } = require('./pipeline/sanitize');
+const { productCoverBytes } = require('./media/productCovers');
 const {
     ORIGIN,
     SECTION_NAME,
@@ -32,6 +35,7 @@ const {
     INDEX_LIMIT,
     CACHE_CONTROL,
     NO_STORE,
+    COVER_CACHE_CONTROL,
     renderJsonLd,
     toCard,
 } = require('./publicApi/rendering');
@@ -42,6 +46,9 @@ const {
     renderNotFoundPage,
 } = require('./publicApi/pages');
 const { renderAtomFeed, renderSitemap } = require('./publicApi/feeds');
+
+/** A product cover's address: a cover id is lower-case letters, digits and hyphens. */
+const COVER_PATH = /^\/news\/covers\/([a-z0-9-]+)\.png$/;
 
 function applyCommonHeaders(res, { contentType, cacheControl = CACHE_CONTROL }) {
     res.set('Content-Type', contentType);
@@ -122,6 +129,19 @@ async function handlePublicBlogRequest(req, res) {
             return;
         }
 
+        // A SafeHaul article's drawn cover. Served here rather than from the
+        // site's `web/`, because functions deploy at the merge and `web/`
+        // reaches safehaul.io only when a release is promoted. The URL as
+        // requested, not trimmed: an id the descriptor names, exactly, or the
+        // 404 below (two segments, so no slug matches).
+        const cover = COVER_PATH.exec(String(req.path || ''));
+        const coverBytes = cover ? productCoverBytes(cover[1]) : null;
+        if (coverBytes) {
+            applyCommonHeaders(res, { contentType: 'image/png', cacheControl: COVER_CACHE_CONTROL });
+            res.status(200).send(coverBytes);
+            return;
+        }
+
         const match = /^\/news\/([^/]+)$/.exec(path);
         if (match) {
             const slug = decodeURIComponent(match[1]);
@@ -183,4 +203,5 @@ exports.__test = {
     SECTION_NAME,
     AUTHOR,
     CACHE_CONTROL,
+    COVER_CACHE_CONTROL,
 };

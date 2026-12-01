@@ -93,26 +93,30 @@ function keyFactsFor({ blocks = [], sources = [] } = {}) {
     return [...new Set(facts.filter(Boolean))].slice(0, MAX_KEY_FACTS);
 }
 
+/** Image hosts whose queries only choose a size or format of one photo. */
+const SIZING_QUERY_HOSTS = new Set(['images.pexels.com', 'images.unsplash.com']);
+
 /**
- * An address reduced to what names it. An image file is its host and path:
- * the libraries' queries only pick a size, so two sizes of one photo match. A
- * photo's page keeps its query without tracking parameters: Wikimedia's pages
- * differ only there (`?curid=…`), and an Unsplash page with or without its
- * referral parameters is one page.
+ * An address reduced to what names it: host, path and the query without
+ * tracking parameters. A query can be the identity: Wikimedia's photo pages
+ * (`?curid=…`) and some museums' image files (`deliveryService?id=…`) differ
+ * only there. On Pexels' and Unsplash's image hosts it only picks a size, so it
+ * is dropped there and two sizes of one photo match.
  */
-function urlKey(value, { page = false } = {}) {
+function urlKey(value) {
     const safe = safeUrl(value);
     if (!safe) return null;
     const url = new URL(safe);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
     const path = url.pathname.replace(/\/+$/, '');
-    const query = page
-        ? [...url.searchParams.entries()]
+    const query = SIZING_QUERY_HOSTS.has(host)
+        ? ''
+        : [...url.searchParams.entries()]
             .filter(([name]) => !/^utm_/i.test(name))
             .map(([name, val]) => `${name}=${val}`)
             .sort()
-            .join('&')
-        : '';
-    return `url:${url.hostname.toLowerCase().replace(/^www\./, '')}${path}${query ? `?${query}` : ''}`;
+            .join('&');
+    return `url:${host}${path}${query ? `?${query}` : ''}`;
 }
 
 /**
@@ -124,7 +128,7 @@ function imageKeys(image) {
     if (!image || typeof image !== 'object' || image.provider === FALLBACK_IMAGE.provider) return [];
     const keys = [];
     if (image.provider && image.photoId) keys.push(`id:${image.provider}:${image.photoId}`);
-    for (const key of [urlKey(image.sourceUrl, { page: true }), urlKey(image.imageUrl)]) {
+    for (const key of [urlKey(image.sourceUrl), urlKey(image.imageUrl)]) {
         if (key) keys.push(key);
     }
     return keys;

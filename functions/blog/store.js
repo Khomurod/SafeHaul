@@ -178,9 +178,7 @@ async function softDeletePost(id) {
  * Recent posts for duplicate prevention, newest first.
  *
  * Includes tombstoned posts on purpose: a deleted post still means "we covered
- * this", so the generator does not immediately rewrite it. Each row carries
- * what identifies its photo too, so a new article does not repeat a recent
- * one's (`media/pickImage.js`), a deleted one's included.
+ * this", so the generator does not immediately rewrite it.
  */
 async function recentForDeduplication({ days = DUPLICATE_WINDOW_DAYS, now = Date.now() } = {}) {
     const cutoff = new Date(now - (days * 24 * 60 * 60 * 1000));
@@ -203,15 +201,32 @@ async function recentForDeduplication({ days = DUPLICATE_WINDOW_DAYS, now = Date
             sourceUrls: (data.sources || []).map((source) => source.url).filter(Boolean),
             topicTokens: data.topicTokens || [],
             publicationDate: data.publicationDate,
-            image: data.image
-                ? {
-                    provider: data.image.provider || null,
-                    photoId: data.image.photoId || null,
-                    sourceUrl: data.image.sourceUrl || null,
-                    imageUrl: data.image.imageUrl || null,
-                }
-                : null,
         };
+    });
+}
+
+/**
+ * What identifies the photos of the latest posts, newest first, so a new
+ * article does not repeat one (`media/pickImage.js`). Counted in posts, with
+ * no date cutoff, so a quiet stretch cannot shorten the window; tombstoned
+ * posts are included, as a deleted article's photo was still shown.
+ */
+async function recentImages({ limit = 30 } = {}) {
+    const snapshot = await collection()
+        .orderBy('publicationDate', 'desc')
+        .limit(limit)
+        .get();
+
+    return snapshot.docs.map((doc) => {
+        const image = (doc.data() || {}).image;
+        return image
+            ? {
+                provider: image.provider || null,
+                photoId: image.photoId || null,
+                sourceUrl: image.sourceUrl || null,
+                imageUrl: image.imageUrl || null,
+            }
+            : null;
     });
 }
 
@@ -246,6 +261,7 @@ module.exports = {
     listForAdmin,
     softDeletePost,
     recentForDeduplication,
+    recentImages,
     listPublishedSlugs,
     toPublicPost,
 };

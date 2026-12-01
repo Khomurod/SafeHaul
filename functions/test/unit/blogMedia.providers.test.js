@@ -259,6 +259,8 @@ describe('the Unsplash download event', () => {
         expect(calls[0].init.method).toBeUndefined();
         expect(calls[0].init.headers.Authorization).toBe('Client-ID unsplash-key');
         expect(calls[0].init.redirect).toBe('error');
+        // Only the status matters: the body is released, not left unread.
+        expect(calls[0].init.signal.aborted).toBe(true);
     });
 
     it('goes nowhere but Unsplash’s API, needs the key, and never throws', async () => {

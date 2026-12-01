@@ -194,8 +194,9 @@ recorded refusal out:
 9. Verify factual claims against the sources — a **separate** AI request, because
    a model asked to check its own work in the same breath tends to approve it.
 10. Check originality against recent articles.
-11. Choose a licensed photo that fits, checked by an AI, or use the SafeHaul
-    illustration ([Image licensing](#image-licensing)).
+11. Choose the image: an article about SafeHaul gets its capability's drawn
+    cover; any other, a licensed photo that fits, checked by an AI, or the
+    SafeHaul illustration ([Image licensing](#image-licensing)).
 12. Sanitize.
 13. Save.
 
@@ -279,6 +280,28 @@ never publishes a photo nobody looked at.
 | Unsplash | Unsplash License | **Hotlink only**, per API terms | **Required**: photographer and Unsplash, linked with `utm_source=safehaul&utm_medium=referral` | Access key |
 | Openverse | Per item (CC0, PDM, CC BY, CC BY-SA) | Hotlink | **Required** | Optional token |
 
+### Articles about SafeHaul: a drawn cover
+
+An article in the SafeHaul theme explains one capability, and its image is a
+drawing of the app screen that capability lives on: drawn like the home page's
+product screens, with made-up people, one per capability the theme may write
+about plus `overview` (`functions/blog/media/productCovers.js`). SafeHaul owns
+them, so that theme runs no photo search and no photo check, and its ledger row
+notes nothing about the image. The record has the illustration's fields plus the
+drawing's size, 1600×1000, and the article keeps `featureId`, the capability it
+explains. `functions/test/unit/blogProductCovers.test.js` fails while a
+capability the theme can write about has no drawing, or one it no longer can
+still has one.
+
+The blog function serves them at `/news/covers/{id}.png` from the PNGs bundled
+with it (`functions/blog/media/covers/`), not from `web/`: functions deploy at
+the merge, while `web/` reaches safehaul.io only when a release is promoted, so
+a stored address under `web/` would show a broken image on the live news page
+until then. To redraw one, change `scripts/news-covers/covers.html` and run
+`node scripts/news-covers/render.mjs {id}` (it uses Playwright's Chromium); the
+new PNG ships with the functions at the next merge and reaches visitors as cached
+copies expire: a day in browsers, a week at the CDN.
+
 ### How a photo is chosen
 
 `pickArticleImage` (`functions/blog/media/pickImage.js`) takes an article (title,
@@ -298,9 +321,12 @@ be run over old articles too.
    Results are merged rank by rank, duplicates dropped, at most six kept.
    Openverse (Flickr, Wikimedia) is searched only when Pexels and Unsplash leave
    nothing to look at, and its photos go through the same check.
-3. **No repeats.** A photo used by any of the 30 most recent articles in the
-   60-day duplicate window, deleted ones included, is never offered: matched by
-   library and photo id, or by page or image address for older records.
+3. **No repeats.** A photo used by any of the 30 most recent articles, deleted
+   ones included, is never offered. They are counted in articles with no date
+   cutoff (`recentImages`), so a quiet stretch cannot shorten the window. A
+   photo is matched by library and photo id, or by page or image address for
+   older records; an address keeps its query, except on Pexels' and Unsplash's
+   image hosts, where the query only picks a size.
 4. **An AI looks at them.** A small copy of each photo goes to the
    `article_image_selection` task, in its own AI job, *Choose article photos*
    ([`ai-platform.md`](./ai-platform.md#a-job-can-have-its-own-order)), three to a
@@ -380,8 +406,9 @@ client including Super Admins.
 | `id`, `title`, `slug`, `excerpt` | `slug` is lowercase ASCII with single hyphens |
 | `contentBlocks` | Sanitized structured blocks. Never raw model HTML |
 | `theme`, `publicationDate`, `status` | `published` or `deleted` |
+| `featureId` | The capability a SafeHaul-theme article explains, which chose its cover. Only on that theme's articles; older ones have none |
 | `sources[]` | title, publisher, url, summary, publishedAt, sourceId, tier, retrievedAt |
-| `image` | Full licence metadata and the credit's links (see above); `selection` holds the photo check's verdict (chosen or not, score, reason, transaction ids), internal. Older records have neither |
+| `image` | Full licence metadata and the credit's links (see above); a drawn cover adds its `width` and `height`; `selection` holds the photo check's verdict (chosen or not, score, reason, transaction ids), internal. Older records have neither |
 | `seo` | canonicalUrl, metaDescription, openGraph, twitter, author, publicationDate |
 | `generation` | provider, model, fallbackCount, wordCount, verification summary, claim-check result, originality similarity, source count, hasPrimarySource, and the generation/verification `transactionId`s |
 | `knowledgeVersion` | Which knowledge package authorised the SafeHaul claims |
@@ -415,6 +442,7 @@ Hosting rewrites:
 | --- | --- |
 | `/news` | Index of the latest 30 published articles |
 | `/news/{slug}` | Full article HTML with metadata and JSON-LD |
+| `/news/covers/{id}.png` | A SafeHaul article's drawn cover, only for an id in `productCovers.js` ([Image licensing](#articles-about-safehaul-a-drawn-cover)) |
 | `/news/feed.xml` | Atom feed (latest 20) |
 | `/sitemap.xml` | Static pages plus every published article |
 | `/api/news/latest?limit=3` | JSON cards. Its consumer was the removed landing strip; kept for a rebuild |
@@ -442,6 +470,10 @@ Open Graph title/description/image, Twitter card, published and modified times,
 `SafeHaul Editorial Team` as author, `BlogPosting` JSON-LD, linked sources,
 descriptive image alt text, a clean h1→h2 heading structure, an internal link to
 the product, and a plain statement that the article is not legal advice.
+Open Graph, the Twitter card and JSON-LD give the image's whole address: a stored
+path, such as a cover's or the illustration's, gets `https://safehaul.io` in
+front, because a crawler fetches it from elsewhere. The page itself and the JSON
+cards keep the path.
 
 ### Rewrite ordering
 
@@ -480,9 +512,9 @@ closes the gap statically — it parses the query chains out of
 each is declared. A new query with a new filter/order combination fails there
 rather than in production.
 
-`recentForDeduplication` filters and orders on `publicationDate` alone, so it
-needs no composite index; the guard asserts that too, so nobody adds dead
-configuration for it.
+`recentForDeduplication` filters and orders on `publicationDate` alone, and
+`recentImages` only orders on it, so neither needs a composite index; the guard
+asserts that too, so nobody adds dead configuration for them.
 
 ### Public security
 
@@ -493,7 +525,11 @@ query; an invalid slug gets the same 404 as an unknown one, so probing tells an
 attacker nothing. A 404 is `noindex, follow` so a removed article is not indexed
 at its old URL. Non-GET methods get 405. No generation metadata, provider name or
 model is ever exposed. Responses set an explicit content type, a short cache
-policy and the same hardening headers as the rest of the public site.
+policy (a cover's is a day in browsers and a week at the CDN: it changes only
+when redrawn) and the same hardening headers as the rest of the public site. A
+cover is served only for an id `productCovers.js` names, compared exactly; any
+other address under `/news/covers/`, traversal and encodings included, gets the
+same 404 as an unknown page.
 
 ## Presentation
 
@@ -610,9 +646,16 @@ They are not AI providers, so AI Integrations does not show them.
 ## Testing
 
 The `functions/test/unit/blogPipeline.*.test.js` suites, `claimScope.test.js`,
-`articleFactCheck.test.js`, and for photos `blogMedia.*.test.js` and
-`articleImageSelection.test.js`. No test contacts a real feed, AI provider or
-image provider.
+`articleFactCheck.test.js`, for photos `blogMedia.*.test.js` and
+`articleImageSelection.test.js`, and for covers `blogProductCovers.test.js`. No
+test contacts a real feed, AI provider or image provider.
+
+Covers: a drawing for each capability the SafeHaul theme can write about and no
+other, each a 1600×1000 PNG of at most 200 KB with complete licence fields; the
+route serving exactly those ids, to GET and HEAD, and the same 404 for anything
+else, traversal and encodings included; a SafeHaul article given its
+capability's cover with no photo search or check, the other themes unchanged;
+and whole image addresses in Open Graph, the Twitter card and JSON-LD.
 
 Photos: each library's results normalised with their credit and licence; the
 searches' parameters; Openverse only when Pexels and Unsplash leave nothing; no
@@ -693,6 +736,7 @@ Stated honestly rather than omitted:
 
 - [`functions/blog/`](../functions/blog/)
 - [`functions/ai/knowledge/safehaulCapabilities.js`](../functions/ai/knowledge/safehaulCapabilities.js)
+- [`scripts/news-covers/`](../scripts/news-covers/), where the covers are drawn
 - [`docs/ai-platform.md`](./ai-platform.md)
 - [`docs/FIREBASE_HOSTING_RUNBOOK.md`](./FIREBASE_HOSTING_RUNBOOK.md)
 - [`docs/firestore-data-model.md`](./firestore-data-model.md)
