@@ -888,9 +888,11 @@ publication date to disambiguate similar titles, the editor's score ("8.2 / 10",
 with the bar it met and "revised"; "—" for an article from before the editor),
 and Delete. Above the list, two tiles say the bar a new article must
 reach (to two decimals when a step down needs them, with "Lowered by 0.5 after
-2 days without an article. It goes back to 8.3 when one publishes." while it is
-lowered) and the average of the last 10 scored articles, with how the latest
-moved it, and **Editor's standing notes** opens the standing notes, read-only. No editor, no
+2 days without an article. The step-down ends when an article publishes, and
+the bar is worked out again from the latest scores." while it is lowered; no
+figure for after, as that article's score moves the average too) and the
+average of the last 10 scored articles, with how the latest moved it, and
+**Editor's standing notes** opens the standing notes, read-only. No editor, no
 approval queue, no status workflow — publishing is automatic and the articles are
 not meant to be hand-edited, so every one of those additions would be surface
 area with no user.

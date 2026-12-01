@@ -153,12 +153,14 @@ describe('above the list', () => {
         expect(await screen.findByText(/The editor has not set any yet\./)).toBeTruthy();
     });
 
-    it('says how far days without an article brought the bar down, and where it goes back to', async () => {
+    it('says how far days without an article brought the bar down, and when the step-down ends', async () => {
         stubCallables(withQuality({ ...QUALITY, bar: 7.35, baseBar: 7.6, barReduction: 0.25, closedDays: 1 }));
         await renderView();
 
         expect(screen.getByText('7.35 / 10')).toBeTruthy();
-        expect(screen.getByText('Lowered by 0.25 after 1 day without an article. It goes back to 7.6 when one publishes.')).toBeTruthy();
+        expect(screen.getByText(
+            'Lowered by 0.25 after 1 day without an article. The step-down ends when an article publishes, and the bar is worked out again from the latest scores.',
+        )).toBeTruthy();
         // The average is the average's own.
         expect(screen.getByText('7.6 / 10')).toBeTruthy();
     });
