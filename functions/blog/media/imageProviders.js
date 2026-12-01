@@ -375,6 +375,8 @@ async function trackUnsplashDownload(downloadLocation, credentials, { fetchImpl,
         return false;
     } finally {
         clearTimeout(timer);
+        // Only the status matters; the body is released, not left unread.
+        controller.abort();
     }
 }
 

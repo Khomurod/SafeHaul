@@ -372,7 +372,7 @@ async function runSlot(slot, context) {
             queries: generated.article.imageQueries,
             query: generated.article.imageQuery,
         },
-        usedImages: recentPosts.slice(0, IMAGE_REPEAT_WINDOW).map((post) => post.image),
+        usedImages: await store.recentImages({ limit: IMAGE_REPEAT_WINDOW }),
         credentials: mediaCredentials,
         fetchImpl,
         aiDeps,

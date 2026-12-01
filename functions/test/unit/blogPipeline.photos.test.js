@@ -28,6 +28,7 @@ jest.mock('../../ai/tasks/articleImageSelection', () => ({
 
 const { publishDueSlots } = require('../../blog/scheduler');
 const { isLicenceComplete } = require('../../blog/media/imageProviders');
+const store = require('../../blog/store');
 const {
     NEWS_ITEM, draftArticle, mockGenerateArticle, mockLedger, mockPosts, researchFetch, resetBlogState,
 } = require('./blogPipeline.support');
@@ -175,6 +176,42 @@ describe('the photo a run publishes', () => {
         const [{ photos }] = mockChooseArticlePhoto.mock.calls[0];
         expect(photos.map((photo) => photo.caption)).toEqual(['pexels 12']);
         expect(mockPosts.get(SLOT).image.photoId).toBe('12');
+    });
+});
+
+describe('the last 30 articles', () => {
+    it('are counted in articles, not days, so an older one inside them still keeps its photo', async () => {
+        // Three months before the run: outside the 60-day window the text
+        // checks read, still among the last 30 articles.
+        mockPosts.set('2026-05-01_recruitment', {
+            title: 'Regional Fleets Raise Driver Pay to Hold On to Experienced Drivers',
+            normalizedTitle: 'regional fleets raise driver pay to hold on to experienced drivers',
+            theme: 'recruitment',
+            status: 'published',
+            publicationDate: '2026-05-01',
+            sources: [],
+            topicTokens: ['regional', 'pay', 'drivers'],
+            image: { provider: 'pexels', photoId: '11', sourceUrl: 'https://www.pexels.com/photo/truck-11/' },
+        });
+        const { fetchImpl } = feedsAndPhotos();
+
+        await run(fetchImpl);
+
+        const [{ photos }] = mockChooseArticlePhoto.mock.calls[0];
+        expect(photos.map((photo) => photo.caption)).toEqual(['pexels 12']);
+    });
+
+    it('are read newest first, at most as many as asked, deleted ones included', async () => {
+        const post = (date, status, photoId) => [`${date}_recruitment`, {
+            status, publicationDate: date, image: { provider: 'pexels', photoId },
+        }];
+        for (const [id, data] of [post('2026-07-01', 'published', 'a'), post('2026-07-03', 'deleted', 'b'), post('2026-07-02', 'published', 'c')]) {
+            mockPosts.set(id, data);
+        }
+
+        const images = await store.recentImages({ limit: 2 });
+
+        expect(images.map((image) => image.photoId)).toEqual(['b', 'c']);
     });
 });
 

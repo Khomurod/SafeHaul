@@ -158,6 +158,7 @@ describe('blog store — Firestore query extraction', () => {
                 'findPublishedBySlug',
                 'listForAdmin',
                 'recentForDeduplication',
+                'recentImages',
                 'listPublishedSlugs',
             ]),
         );
@@ -211,6 +212,9 @@ describe('blog store — every composite query has a declared index', () => {
         // Declaring a composite index for that would be dead configuration.
         const dedup = chains.find((chain) => chain.name === 'recentForDeduplication');
         expect(requiredIndexFields(dedup)).toBeNull();
+        // recentImages orders on publicationDate alone, with no filter.
+        const images = chains.find((chain) => chain.name === 'recentImages');
+        expect(requiredIndexFields(images)).toBeNull();
     });
 
     it('keeps every blog index scoped to the collection, not the group', () => {

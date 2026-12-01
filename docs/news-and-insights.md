@@ -321,9 +321,12 @@ be run over old articles too.
    Results are merged rank by rank, duplicates dropped, at most six kept.
    Openverse (Flickr, Wikimedia) is searched only when Pexels and Unsplash leave
    nothing to look at, and its photos go through the same check.
-3. **No repeats.** A photo used by any of the 30 most recent articles in the
-   60-day duplicate window, deleted ones included, is never offered: matched by
-   library and photo id, or by page or image address for older records.
+3. **No repeats.** A photo used by any of the 30 most recent articles, deleted
+   ones included, is never offered. They are counted in articles with no date
+   cutoff (`recentImages`), so a quiet stretch cannot shorten the window. A
+   photo is matched by library and photo id, or by page or image address for
+   older records; an address keeps its query, except on Pexels' and Unsplash's
+   image hosts, where the query only picks a size.
 4. **An AI looks at them.** A small copy of each photo goes to the
    `article_image_selection` task, in its own AI job, *Choose article photos*
    ([`ai-platform.md`](./ai-platform.md#a-job-can-have-its-own-order)), three to a
@@ -509,9 +512,9 @@ closes the gap statically — it parses the query chains out of
 each is declared. A new query with a new filter/order combination fails there
 rather than in production.
 
-`recentForDeduplication` filters and orders on `publicationDate` alone, so it
-needs no composite index; the guard asserts that too, so nobody adds dead
-configuration for it.
+`recentForDeduplication` filters and orders on `publicationDate` alone, and
+`recentImages` only orders on it, so neither needs a composite index; the guard
+asserts that too, so nobody adds dead configuration for them.
 
 ### Public security
 

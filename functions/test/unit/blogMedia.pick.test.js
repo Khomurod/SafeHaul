@@ -502,6 +502,13 @@ describe('the helpers a later step reuses', () => {
         expect(curid(101)).not.toEqual(curid(202));
         expect(imageKeys({ provider: 'unsplash', sourceUrl: 'https://unsplash.com/photos/abc?utm_source=safehaul&utm_medium=referral' }))
             .toEqual(imageKeys({ provider: 'unsplash', sourceUrl: 'https://unsplash.com/photos/abc' }));
+        // An image file whose query names it, as some museums' do, keeps it;
+        // only Pexels' and Unsplash's image hosts use the query for a size.
+        const museum = (id) => imageKeys({ provider: 'openverse', imageUrl: `https://ids.si.edu/ids/deliveryService?id=${id}` });
+        expect(museum('A')).toEqual(['url:ids.si.edu/ids/deliveryService?id=A']);
+        expect(museum('A')).not.toEqual(museum('B'));
+        expect(imageKeys({ provider: 'unsplash', imageUrl: 'https://images.unsplash.com/photo-1?w=1080&q=80' }))
+            .toEqual(imageKeys({ provider: 'unsplash', imageUrl: 'https://images.unsplash.com/photo-1?w=400' }));
         expect(imageKeys(FALLBACK_IMAGE)).toEqual([]);
         expect(imageKeys(null)).toEqual([]);
         expect(interleave([[1, 2, 3], [], [10]])).toEqual([1, 10, 2, 3]);

@@ -122,6 +122,24 @@ describe('what counts as a thumbnail', () => {
         expect(await fetchThumbnail(PEXELS_THUMB, { fetchImpl, maxBytes: 192 })).toMatchObject({ ok: true, bytes: 192 });
     });
 
+    it('releases a download it refuses instead of leaving it open', async () => {
+        const signals = [];
+        const answer = (status, headers) => async (_url, init) => {
+            signals.push(init.signal);
+            return { ok: status < 400, status, headers: new Headers(headers), body: streamedBody([JPEG_BYTES]) };
+        };
+        // An error status, another type, a body declared over the cap.
+        expect(await fetchThumbnail(PEXELS_THUMB, { fetchImpl: answer(404, { 'content-type': 'image/jpeg' }) }))
+            .toEqual({ ok: false, reason: 'http_error' });
+        expect(await fetchThumbnail(PEXELS_THUMB, { fetchImpl: answer(200, { 'content-type': 'text/html' }) }))
+            .toEqual({ ok: false, reason: 'not_an_image' });
+        expect(await fetchThumbnail(PEXELS_THUMB, {
+            fetchImpl: answer(200, { 'content-type': 'image/jpeg', 'content-length': String(MAX_THUMBNAIL_BYTES + 1) }),
+        })).toEqual({ ok: false, reason: 'too_large' });
+        expect(signals).toHaveLength(3);
+        expect(signals.every((signal) => signal.aborted)).toBe(true);
+    });
+
     it('is nothing when the host answers an error, the request fails, or it takes too long', async () => {
         expect(await fetchThumbnail(PEXELS_THUMB, imageFetch(JPEG_BYTES, { 'content-type': 'image/jpeg' }, 404)))
             .toEqual({ ok: false, reason: 'http_error' });

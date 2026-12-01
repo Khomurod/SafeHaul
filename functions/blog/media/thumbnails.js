@@ -122,6 +122,10 @@ async function fetchThumbnail(url, {
         return { ok: false, reason: controller.signal.aborted ? 'timeout' : 'fetch_failed' };
     } finally {
         clearTimeout(timer);
+        // A refused download (an error status, another type, a body over the
+        // cap) is released now, not left to garbage collection; after a body
+        // read to the end this does nothing.
+        controller.abort();
     }
 }
 
