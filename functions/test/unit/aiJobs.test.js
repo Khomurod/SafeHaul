@@ -275,9 +275,12 @@ describe("a job's largest request", () => {
         ];
         expect(MAX_PHOTOS_PER_REQUEST).toBeLessThanOrEqual(PHOTO_JOB_MAX_PAGES);
         expect(Math.max(...limits)).toBe(PHOTO_JOB_MAX_PAGES);
-        for (const job of JOBS.filter((entry) => entry.needs === 'photos')) {
+        for (const job of JOBS.filter((entry) => entry.needs === 'photos' && entry.id !== 'article_photos')) {
             expect(job.maxPages).toBe(PHOTO_JOB_MAX_PAGES);
         }
+        // The article photo job sends no more than its own requests carry, so
+        // a service that reads three photos serves it.
+        expect(getJob('article_photos').maxPages).toBe(MAX_PHOTOS_PER_REQUEST);
         expect(getJob('blog').maxPages).toBe(0);
     });
 
@@ -285,6 +288,8 @@ describe("a job's largest request", () => {
         const reads = (id, jobId) => readsLargestRequest(PROVIDERS.find((provider) => provider.id === id), getJob(jobId));
         // Groq takes three images at once, Hugging Face one.
         expect(reads('groq', 'edoc_fields')).toBe(false);
+        // The article photo check sends three at most, which Groq reads.
+        expect(reads('groq', 'article_photos')).toBe(true);
         expect(reads('huggingface', 'reports')).toBe(false);
         for (const id of ['gemini', 'mistral', 'openrouter']) expect(reads(id, 'licence_photo')).toBe(true);
         // A job that reads no pages asks nothing of the kind.

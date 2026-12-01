@@ -217,7 +217,10 @@ describe("the draft's photo searches (`articleGeneration.js`)", () => {
         expect(validateAgainstSchema(draft({ imageQueries: ['US school bus driver skills test'] }), ARTICLE_SCHEMA).valid).toBe(true);
         // An older draft's shape, alt text included, still validates.
         expect(validateAgainstSchema(draft({ imageAltText: 'A school bus at a stop.' }), ARTICLE_SCHEMA).valid).toBe(true);
-        expect(validateAgainstSchema(draft({ imageQueries: [] }), ARTICLE_SCHEMA).valid).toBe(false);
+        // An empty list or a short search is cleaned away by the picker, never
+        // a reason to refuse the draft.
+        expect(validateAgainstSchema(draft({ imageQueries: [] }), ARTICLE_SCHEMA).valid).toBe(true);
+        expect(validateAgainstSchema(draft({ imageQueries: ['US', ''] }), ARTICLE_SCHEMA).valid).toBe(true);
         const { imageQuery, ...withoutQuery } = draft();
         expect(imageQuery).toBeTruthy();
         expect(validateAgainstSchema(withoutQuery, ARTICLE_SCHEMA).valid).toBe(false);

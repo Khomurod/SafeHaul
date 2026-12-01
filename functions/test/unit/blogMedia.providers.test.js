@@ -222,6 +222,14 @@ describe('Openverse results', () => {
         expect(candidate.record.licenceUrl).toBe('https://creativecommons.org/licenses/by-sa/4.0/');
     });
 
+    it("links a versioned licence's own deed when the item states none", () => {
+        const [candidate] = media.normalizeOpenverse({
+            results: [openverseItem('a1', { license: 'by', license_version: '2.0', license_url: '' })],
+        }, openverse);
+        expect(candidate.record.licenceName).toBe('CC BY 2.0');
+        expect(candidate.record.licenceUrl).toBe('https://creativecommons.org/licenses/by/2.0/');
+    });
+
     it('rejects an unknown licence and work marked mature, rather than guessing', () => {
         expect(media.normalizeOpenverse({
             results: [openverseItem('a1', { license: 'by-nc' }), openverseItem('a2', { mature: true })],

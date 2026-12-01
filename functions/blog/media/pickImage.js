@@ -93,13 +93,26 @@ function keyFactsFor({ blocks = [], sources = [] } = {}) {
     return [...new Set(facts.filter(Boolean))].slice(0, MAX_KEY_FACTS);
 }
 
-/** An address reduced to host and path, so two sizes of one photo match. */
-function urlKey(value) {
+/**
+ * An address reduced to what names it. An image file is its host and path:
+ * the libraries' queries only pick a size, so two sizes of one photo match. A
+ * photo's page keeps its query without tracking parameters: Wikimedia's pages
+ * differ only there (`?curid=…`), and an Unsplash page with or without its
+ * referral parameters is one page.
+ */
+function urlKey(value, { page = false } = {}) {
     const safe = safeUrl(value);
     if (!safe) return null;
     const url = new URL(safe);
     const path = url.pathname.replace(/\/+$/, '');
-    return `url:${url.hostname.toLowerCase().replace(/^www\./, '')}${path}`;
+    const query = page
+        ? [...url.searchParams.entries()]
+            .filter(([name]) => !/^utm_/i.test(name))
+            .map(([name, val]) => `${name}=${val}`)
+            .sort()
+            .join('&')
+        : '';
+    return `url:${url.hostname.toLowerCase().replace(/^www\./, '')}${path}${query ? `?${query}` : ''}`;
 }
 
 /**
@@ -111,8 +124,7 @@ function imageKeys(image) {
     if (!image || typeof image !== 'object' || image.provider === FALLBACK_IMAGE.provider) return [];
     const keys = [];
     if (image.provider && image.photoId) keys.push(`id:${image.provider}:${image.photoId}`);
-    for (const value of [image.sourceUrl, image.imageUrl]) {
-        const key = urlKey(value);
+    for (const key of [urlKey(image.sourceUrl, { page: true }), urlKey(image.imageUrl)]) {
         if (key) keys.push(key);
     }
     return keys;

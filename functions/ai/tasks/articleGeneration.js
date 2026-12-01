@@ -60,9 +60,8 @@ const ARTICLE_SCHEMA = Object.freeze({
         // check writes the alt text of the photo it chose) and stays allowed.
         imageQueries: {
             type: 'array',
-            minItems: 1,
             maxItems: 6,
-            items: { type: 'string', minLength: 3, maxLength: 300 },
+            items: { type: 'string', maxLength: 300 },
         },
         imageQuery: { type: 'string', minLength: 3, maxLength: 300 },
         imageAltText: { type: 'string', minLength: 10, maxLength: 600 },

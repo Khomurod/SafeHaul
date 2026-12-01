@@ -495,6 +495,13 @@ describe('the helpers a later step reuses', () => {
     it('recognises a stored photo by id and by address, and never the illustration', () => {
         expect(imageKeys({ provider: 'pexels', photoId: '7', sourceUrl: 'https://www.pexels.com/photo/x-7/', imageUrl: 'https://images.pexels.com/photos/7/a.jpeg?h=1' }))
             .toEqual(['id:pexels:7', 'url:pexels.com/photo/x-7', 'url:images.pexels.com/photos/7/a.jpeg']);
+        // Photo pages that differ only in their query are different photos,
+        // and referral parameters do not make a page new.
+        const curid = (id) => imageKeys({ provider: 'openverse', sourceUrl: `https://commons.wikimedia.org/w/index.php?curid=${id}` });
+        expect(curid(101)).toEqual(['url:commons.wikimedia.org/w/index.php?curid=101']);
+        expect(curid(101)).not.toEqual(curid(202));
+        expect(imageKeys({ provider: 'unsplash', sourceUrl: 'https://unsplash.com/photos/abc?utm_source=safehaul&utm_medium=referral' }))
+            .toEqual(imageKeys({ provider: 'unsplash', sourceUrl: 'https://unsplash.com/photos/abc' }));
         expect(imageKeys(FALLBACK_IMAGE)).toEqual([]);
         expect(imageKeys(null)).toEqual([]);
         expect(interleave([[1, 2, 3], [], [10]])).toEqual([1, 10, 2, 3]);

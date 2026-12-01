@@ -36,8 +36,8 @@ const {
  * The most page images one request of a photo job can carry: the limit the
  * photo callers enforce (the report import's `MAX_PAGES`, the carrier reader's
  * `MAX_PAGES_PER_DOCUMENT`, E-Doc's `MAX_PAGES_PER_REQUEST`; a driver's own
- * licence photo is one; the article photo check sends at most
- * `MAX_PHOTOS_PER_REQUEST`, three), pinned to them by `aiJobs.test.js`.
+ * licence photo is one), pinned to them by `aiJobs.test.js`. The article
+ * photo job declares its own, smaller limit.
  */
 const PHOTO_JOB_MAX_PAGES = 5;
 
@@ -65,7 +65,7 @@ const TASK_NEEDS = Object.freeze({
  * One job: its capabilities are every capability its task types need, and a
  * job that reads pages can be sent up to `PHOTO_JOB_MAX_PAGES` at once.
  */
-function defineJob(id, label, description, taskTypes) {
+function defineJob(id, label, description, taskTypes, { maxPages = PHOTO_JOB_MAX_PAGES } = {}) {
     const capabilities = [];
     for (const taskType of taskTypes) {
         for (const capability of TASK_NEEDS[taskType]) {
@@ -82,7 +82,7 @@ function defineJob(id, label, description, taskTypes) {
         // The plain word the console shows. Photos decide it, as they decide
         // the model: a job that reads any page needs a provider that sees.
         needs: readsPages ? 'photos' : 'text',
-        maxPages: readsPages ? PHOTO_JOB_MAX_PAGES : 0,
+        maxPages: readsPages ? maxPages : 0,
     });
 }
 
@@ -109,9 +109,11 @@ const JOBS = Object.freeze([
         ]),
     // Its own job, so the blog's writing keeps its text-only services: this one
     // looks at photos, so it needs services that see.
+    // It sends at most `MAX_PHOTOS_PER_REQUEST` photos (three) per request, so
+    // a service that reads three serves it; `aiJobs.test.js` pins the two.
     defineJob('article_photos', 'Choose article photos',
         'Picking a photo that fits each News & Insights article.',
-        [TASK_TYPES.ARTICLE_IMAGE_SELECTION]),
+        [TASK_TYPES.ARTICLE_IMAGE_SELECTION], { maxPages: 3 }),
 ]);
 
 const JOBS_BY_ID = new Map(JOBS.map((job) => [job.id, job]));

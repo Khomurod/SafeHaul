@@ -228,10 +228,14 @@ function unsplashPhoto(photo, provider) {
 function openverseLicence(item) {
     const known = OPENVERSE_LICENCES[String(item?.license || '').toLowerCase()];
     if (!known) return null;
-    const stated = safeUrl(item.license_url);
-    const deed = stated && stated.startsWith('https://creativecommons.org/') ? stated : known.url;
+    const code = String(item.license).toLowerCase();
     const version = text(item.license_version, 8);
-    const versioned = ['by', 'by-sa'].includes(String(item.license).toLowerCase()) && /^\d\.\d$/.test(version);
+    const versioned = ['by', 'by-sa'].includes(code) && /^\d\.\d$/.test(version);
+    // Without a stated deed, a versioned licence links its own version's deed,
+    // so the name and the link never disagree.
+    const ownDeed = versioned ? `https://creativecommons.org/licenses/${code}/${version}/` : known.url;
+    const stated = safeUrl(item.license_url);
+    const deed = stated && stated.startsWith('https://creativecommons.org/') ? stated : ownDeed;
     return { name: versioned ? `${known.name} ${version}` : known.name, url: deed };
 }
 

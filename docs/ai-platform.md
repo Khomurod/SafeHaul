@@ -488,7 +488,7 @@ belongs to exactly one:
 | `company_documents` | Read company documents | `application_document_extraction`, `medical_card_extraction` | photos | up to 5 |
 | `edoc_fields` | Place fields in E-Docs | `edoc_field_placement` | photos | up to 5 |
 | `blog` | Write daily blog articles | `article_generation`, `article_fact_check`, `capability_claim_check`, `topic_selection` | text | — |
-| `article_photos` | Choose article photos | `article_image_selection` | photos | up to 5 (it sends 3) |
+| `article_photos` | Choose article photos | `article_image_selection` | photos | up to 3 |
 
 The job follows the task type, not the screen that asked: a licence, PSP report
 or MVR that a carrier sends as photos is read by the licence or report task, so
@@ -503,13 +503,14 @@ request (`TASK_NEEDS`, pinned by `aiJobs.test.js` to what the task modules
 actually send): image understanding and structured JSON for a photo job (plus
 text and long context for `company_documents`, whose text reading is in it), and
 article writing, text, structured JSON and long context for the blog, which
-Cloudflare lacks today. Every photo caller takes up to five pages in one request
-(`PHOTO_JOB_MAX_PAGES`, pinned to the callers' own limits), so a photo job's own
-order must also hold a provider that reads five at once: Gemini, Mistral,
-OpenRouter or Anthropic Claude today. Groq (three at once) and Hugging Face (one)
-may stand beside one; the router skips them for a longer request, as it always
-has. The article photo check sends at most three photos a request
-(`MAX_PHOTOS_PER_REQUEST`), so Groq can answer every one of its requests.
+Cloudflare lacks today. Every document photo caller takes up to five pages in
+one request (`PHOTO_JOB_MAX_PAGES`, pinned to the callers' own limits), so such a
+job's own order must also hold a provider that reads five at once: Gemini,
+Mistral, OpenRouter or Anthropic Claude today. Groq (three at once) and Hugging
+Face (one) may stand beside one; the router skips them for a longer request, as
+it always has. The article photo check sends at most three photos a request
+(`MAX_PHOTOS_PER_REQUEST`), so its job declares three and Groq can serve it
+alone.
 
 **Storage.** The same server-only document gains an optional map
 `byJob: { <jobId>: [providerId, …] }`. Both writes merge and touch only their own
@@ -1124,7 +1125,8 @@ never as empty or as zeros.
   tries for it and can be reordered, shortened and added to from the services
   that can do the job and have a key; the services that cannot are named. Only
   the services listed are tried for that job. An empty list, or a photo job's
-  list with no service that reads five pages at once, is refused before it is
+  list with no service that reads its pages at once (five; three for article
+  photos), is refused before it is
   sent; anything the server refuses is shown in place, in its own words. One
   editor is open at a time: opening another while one holds a change asks
   first, a draft survives a look at another tab, and closing or reloading the
