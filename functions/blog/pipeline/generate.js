@@ -72,6 +72,8 @@ const { TITLE_PATTERN_WINDOW } = require('./standards');
  * @param {Function} [context.fetchImpl]
  * @param {object} [context.aiDeps]
  * @param {Function} [context.clock] the wall clock, for the editor's time budget
+ * @param {number} [context.startedAt] when the run started, by `clock`: the
+ *   scheduler's start, so its own reads count; by default, now
  * @returns {Promise<{ outcome: string, slot: object, detail?: string, post?: object,
  *   closesDay?: boolean }>} `closesDay` when the editor refused the article
  *   after its revision: the scheduler closes the day
@@ -80,7 +82,7 @@ async function runSlot(slot, context) {
     const {
         store, mediaCredentials = new Map(), fetchImpl, aiDeps = {}, now = Date.now(), clock = Date.now,
     } = context;
-    const startedAt = clock();
+    const startedAt = Number.isFinite(context.startedAt) ? context.startedAt : clock();
     const theme = getTheme(slot.themeId);
     if (!theme) throw new Error(`Unknown theme "${slot.themeId}".`);
 
@@ -298,6 +300,9 @@ async function runSlot(slot, context) {
         lastTitles,
         standingNotes: editorial.notes,
         examples: editorial.examples,
+        // For the editor: the package's own entry for the capability an
+        // article about SafeHaul explains, never the whole package.
+        capability: feature ? knowledge.features.find((entry) => entry.name === feature.name) || null : null,
     };
 
     let generated;

@@ -267,7 +267,7 @@ manual:
 | `slotKey`, `themeId`, `publicationDate`, `trigger` | which slot, and whether the schedule or an operator started it |
 | `detail` | the safe reason, bounded. On an article published with the SafeHaul illustration, why no photo was used (stage `image`) |
 | `slug` | present when something published |
-| `generationTransactionId`, `verificationTransactionId` | join keys into AI Integrations' Log tab: the draft that decided the run and its fact-check, so a revision's once there is one |
+| `generationTransactionId`, `verificationTransactionId` | join keys into AI Integrations' Log tab: the draft that decided the run and its fact-check, so a revision's once there is one; a fact-check that could not run keeps its own |
 | `editorTransactionIds`, `firstDraftTransactionIds` | the editor's reviews, and the draft it sent back for revision (its generation and fact-check); empty on rows from before the editor |
 | `verificationSupported`, `unsupportedClaimCount` | the latest fact-check's own answer, separate from its transaction succeeding |
 | `providerId`, `model`, `fallbackCount` | who served the generation |
@@ -326,7 +326,10 @@ steps 7 to 10, before its image is chosen.
   citations); clarity; novelty against the recently published titles; the
   headline; sources. 7 is a solid article a carrier would be glad to read; 9 and
   10 are rare. An article about SafeHaul, written from the capability package,
-  is told not to lose points for citing no outside source. Temperature 0. The
+  is told not to lose points for citing no outside source, and is given the
+  package's description of its own capability (not the whole package) to score
+  "sources" against; without one, the editor is not asked for that fidelity,
+  which the claim check and the fact-check hold it to. Temperature 0. The
   answer also holds up to five concrete remarks and up to three short standing
   rules for the author ("lessons"). The overall score is the mean of the six, to
   one decimal, worked out in code: the schema allows no overall, and the bar is
@@ -379,11 +382,12 @@ steps 7 to 10, before its image is chosen.
   request), or no time was left. Never published unreviewed. The day stays open,
   as after a failed generation, so a later run tries again.
 - **Time.** A run has the function's 540 seconds and the image step may take
-  about 100. A review is capped at 60 s (30 s a service); a revision's three
-  requests each get what is left before 420 s, up to their own ceilings (180,
-  120, 60 s), less the least the later ones need. A revision there is no time
-  for is not started: `skipped_quality`, or the broken rule's outcome, with the
-  day left open.
+  about 100. The run's time counts from the scheduler's start, or the manual
+  check's, so their own reads count too. A review is capped at 60 s (30 s a
+  service); a revision's three requests each get what is left before 420 s, up
+  to their own ceilings (180, 120, 60 s), less the least the later ones need. A
+  revision there is no time for is not started: `skipped_quality`, or the broken
+  rule's outcome, with the day left open.
 - **Standing notes.** Each review's lessons are merged into
   `blog_settings/editorLessons` in a transaction: duplicates merge by their
   words (case, punctuation and contractions aside), the newest wording first,

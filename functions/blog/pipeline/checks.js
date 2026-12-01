@@ -79,10 +79,13 @@ async function checkDraft(article, {
             }, aiDeps);
             verification = checked.verification;
             record.verificationTransactionId = checked.transactionId || null;
-        } catch {
+        } catch (error) {
             // A verification step that cannot run must not silently pass an
             // article. Publishing unverified factual claims is the failure mode
-            // this whole pipeline exists to avoid.
+            // this whole pipeline exists to avoid. The failed request keeps its
+            // transaction, which the router puts on its error, so the ledger
+            // row can be joined to the Logs tab.
+            record.verificationTransactionId = error?.transactionId ? String(error.transactionId) : null;
             return refuse(OUTCOME.SKIPPED_UNSUPPORTED_CLAIMS, 'verification step unavailable');
         }
 

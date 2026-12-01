@@ -312,6 +312,9 @@ exports.runBlogPublicationNow = onCall({
     timeoutSeconds: 540,
     memory: '512MiB',
 }, async (request) => {
+    // The function's 540 s start with the request, so the run's time budget
+    // does too: the guard's reads count, as the scheduler's own reads do.
+    const startedAt = Date.now();
     await guardPrivileged(request, 'mutate', ACTIONS.UPDATE, { integration: 'Blog publication' });
 
     try {
@@ -319,7 +322,7 @@ exports.runBlogPublicationNow = onCall({
         // catch-up check from the hourly schedule. Everything else about the run
         // is identical — it shares `publishDueSlots`, so it cannot double-publish
         // and cannot bypass a single safeguard.
-        const summary = await publishDueSlots({ trigger: 'manual' });
+        const summary = await publishDueSlots({ trigger: 'manual', startedAt });
 
         await recordAuditEvent({
             auth: request.auth,

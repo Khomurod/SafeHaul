@@ -136,6 +136,36 @@ const SAFEHAUL_SOURCES = 'This article explains a SafeHaul capability and is wri
     + ' description of it, not from outside sources. For sources, score how faithfully it keeps to that description,'
     + ' states the capability\'s limits plainly and claims nothing more; do not mark it down for citing no outside source.';
 
+/**
+ * The same, for a review given no description to judge against: the claim
+ * check and the fact-check held its claims to the package before this review,
+ * so the editor is not asked for a fidelity it cannot see.
+ */
+const SAFEHAUL_SOURCES_UNSEEN = 'This article explains a SafeHaul capability and is written from SafeHaul\'s own approved'
+    + ' description of it, not from outside sources; its claims were checked against that description before this review.'
+    + ' For sources, score whether it states plainly what the capability does not do; do not mark it down for citing no'
+    + ' outside source.';
+
+/**
+ * The approved description the article was written from: only its own
+ * capability, a few lines, rather than the whole package the fact-check reads.
+ */
+function renderCapability(capability) {
+    const limitations = (Array.isArray(capability.limitations) ? capability.limitations : [])
+        .map((limitation) => clipText(limitation, 400)).filter(Boolean);
+    return [
+        'THE APPROVED DESCRIPTION IT WAS WRITTEN FROM',
+        `- ${clipText(capability.name, 120)} (${clipText(capability.status, 20)}): ${clipText(capability.description, 800)}`,
+        capability.who ? `  Who uses it: ${clipText(capability.who, 200)}` : null,
+        `  Limitations it must state: ${limitations.length ? limitations.join(' ') : 'none recorded.'}`,
+    ].filter((line) => line !== null).join('\n');
+}
+
+/** What the editor is told about an article written from the package, and the description when it has one. */
+function knowledgeLines(capability) {
+    return capability?.name ? [SAFEHAUL_SOURCES, renderCapability(capability)] : [SAFEHAUL_SOURCES_UNSEEN];
+}
+
 /** The draft as plain text: headings marked, list items dashed, bounded. */
 function renderBody(blocks) {
     const lines = [];
@@ -172,7 +202,7 @@ function renderSources(sources) {
  * @returns {string}
  */
 function buildPrompt({
-    article, theme, format = null, sources = [], recentTitles = [], writtenFromKnowledge = false,
+    article, theme, format = null, sources = [], recentTitles = [], writtenFromKnowledge = false, capability = null,
 }) {
     const titles = (Array.isArray(recentTitles) ? recentTitles : [])
         .map((title) => clipText(title, 200))
@@ -185,7 +215,7 @@ function buildPrompt({
         '',
         'THE SIX POINTS',
         ...POINTS.map((point) => `- ${point.id} (${point.label}): ${point.measures}`),
-        writtenFromKnowledge ? SAFEHAUL_SOURCES : null,
+        ...(writtenFromKnowledge ? knowledgeLines(capability) : []),
         '',
         'THE SCALE, the same for every point',
         ...RUBRIC,
@@ -278,6 +308,9 @@ function readReview(output) {
  * @param {string[]} [params.recentTitles] recently published titles, for novelty
  * @param {boolean} [params.writtenFromKnowledge] an article about SafeHaul,
  *   written from the capability package rather than outside sources
+ * @param {object} [params.capability] for such an article, the capability it
+ *   explains as the package describes it (`name`, `status`, `description`,
+ *   `who`, `limitations`), which the editor judges it against
  * @param {number} [params.bar] the bar it is judged against, for the Logs
  *   tab's verdict only
  * @param {number} [params.deadlineMs] at most `REVIEW_DEADLINE_MS`
@@ -286,7 +319,8 @@ function readReview(output) {
  *   transactionId: string, providerId: string, model: string }>}
  */
 async function reviewArticle({
-    article, theme, format = null, sources = [], recentTitles = [], writtenFromKnowledge = false, bar, deadlineMs,
+    article, theme, format = null, sources = [], recentTitles = [], writtenFromKnowledge = false, capability = null, bar,
+    deadlineMs,
 }, deps = {}) {
     const totalDeadlineMs = Number.isInteger(deadlineMs) && deadlineMs > 0
         ? Math.min(REVIEW_DEADLINE_MS, deadlineMs)
@@ -297,7 +331,7 @@ async function reviewArticle({
         capabilities: [CAPABILITIES.TEXT, CAPABILITIES.STRUCTURED_JSON, CAPABILITIES.LONG_CONTEXT],
         systemInstructions: SYSTEM_INSTRUCTIONS,
         inputText: buildPrompt({
-            article, theme, format, sources, recentTitles, writtenFromKnowledge,
+            article, theme, format, sources, recentTitles, writtenFromKnowledge, capability,
         }),
         outputSchema: REVIEW_SCHEMA,
         schemaName: 'safehaul_article_editor_review',

@@ -1112,7 +1112,8 @@ account runs on prepaid credit.
 Blog generation receives public internet material plus the approved SafeHaul
 knowledge package, and never driver, applicant, employee or company-private data.
 The editor receives the draft, the titles of published articles and the names of
-the public sources the draft was written from.
+the public sources the draft was written from; for an article about SafeHaul, the
+approved package's description of the capability it explains.
 The photo check receives small copies of stock photos from public photo libraries
 and the article's own public text; an older article's searches and capability
 are asked from its public text and SafeHaul's approved capability names.

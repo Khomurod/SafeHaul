@@ -143,6 +143,37 @@ describe('what the editor is asked', () => {
         expect(news).not.toMatch(/SafeHaul's own approved description/);
     });
 
+    it('gives the editor the approved description of the capability a SafeHaul article explains, to judge it against', () => {
+        const capability = {
+            name: 'Driver qualification document storage',
+            status: 'available',
+            description: 'Per-driver document storage with tenant-isolated access rules.',
+            who: 'safety teams, compliance staff',
+            limitations: ['It does not monitor expiry dates or send renewal reminders.', 'It does not decide whether a driver is qualified.'],
+        };
+        const prompt = buildPrompt({
+            article: ARTICLE, theme: getTheme('safehaul-education'), writtenFromKnowledge: true, capability,
+        });
+
+        expect(prompt).toContain('score how faithfully it keeps to that description');
+        expect(prompt).toContain('THE APPROVED DESCRIPTION IT WAS WRITTEN FROM\n'
+            + '- Driver qualification document storage (available): Per-driver document storage with tenant-isolated access rules.\n'
+            + '  Who uses it: safety teams, compliance staff\n'
+            + '  Limitations it must state: It does not monitor expiry dates or send renewal reminders. '
+            + 'It does not decide whether a driver is qualified.');
+        // An outside-source review is as it was.
+        expect(buildPrompt({ article: ARTICLE, theme: getTheme('industry-news'), sources: SOURCES, capability }))
+            .not.toMatch(/APPROVED DESCRIPTION|faithfully/);
+    });
+
+    it('never asks for fidelity to a description the editor was not given', () => {
+        const prompt = buildPrompt({ article: ARTICLE, theme: getTheme('safehaul-education'), writtenFromKnowledge: true });
+
+        expect(prompt).not.toMatch(/how faithfully|APPROVED DESCRIPTION/);
+        expect(prompt).toContain('its claims were checked against that description before this review');
+        expect(prompt).toMatch(/do not mark it down for citing no outside source/);
+    });
+
     it('allows six whole scores from 1 to 10, five remarks, three lessons and nothing else, no overall among them', () => {
         const valid = (output) => validateAgainstSchema(output, REVIEW_SCHEMA).valid;
 

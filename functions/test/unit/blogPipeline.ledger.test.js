@@ -110,6 +110,26 @@ describe('the run ledger records what happened', () => {
         expect(mockPosts.size).toBe(0);
     });
 
+    it('keeps the transaction of a fact-check that could not run, so the Logs tab can be joined to the row', async () => {
+        mockVerifyArticleClaims.mockRejectedValue(Object.assign(new Error('all providers failed'), {
+            category: 'all_providers_failed', transactionId: 'txn-verify-failed',
+        }));
+
+        await publishDueSlots({
+            now: Date.parse('2026-08-03T12:30:00Z'),
+            fetchImpl: researchFetch(),
+            mediaCredentials: new Map(),
+        });
+
+        expect(mockLedger.find((entry) => entry.outcome === 'skipped_unsupported_claims')).toMatchObject({
+            stage: 'verification',
+            detail: 'verification step unavailable',
+            verificationTransactionId: 'txn-verify-failed',
+            verificationSupported: null,
+        });
+        expect(mockPosts.size).toBe(0);
+    });
+
     it('distinguishes a prohibited SafeHaul claim from an unsupported factual one', () => {
         // Both are "the draft said something it should not have", and the
         // operator's next step differs completely.

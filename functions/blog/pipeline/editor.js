@@ -158,6 +158,9 @@ async function runEditor({
                 sources: brief.sources,
                 recentTitles: brief.recentTitles,
                 writtenFromKnowledge: checks.usesKnowledge,
+                // The capability an article about SafeHaul explains, as the
+                // package describes it, so "sources" is scored against it.
+                capability: brief.capability || null,
                 bar,
                 deadlineMs,
             }, aiDeps);

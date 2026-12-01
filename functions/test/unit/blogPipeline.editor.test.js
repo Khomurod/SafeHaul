@@ -30,6 +30,7 @@ const store = require('../../blog/store');
 const runLedger = require('../../blog/runLedger');
 const { publishDueSlots } = require('../../blog/scheduler');
 const { REVISION_ENDS_BY_MS } = require('../../blog/pipeline/editor');
+const { availableFeatures } = require('../../ai/knowledge/safehaulCapabilities');
 const {
     NEWS_ITEM, draftArticle, editorAnswer, mockDays, mockGenerateArticle, mockLedger, mockPosts, mockReviewArticle,
     mockSettings, mockVerifyArticleClaims, researchFetch, resetBlogState,
@@ -141,12 +142,23 @@ describe('a draft at or above the bar', () => {
         expect(mockPosts.get(SLOT).editorReview).toMatchObject({ overall: 7, bar: 7, revised: false });
     });
 
-    it('tells the editor an article about SafeHaul is written from the capability package', async () => {
+    it('tells the editor an article about SafeHaul is written from the capability package, and gives it that capability', async () => {
         // 09:30 in Chicago: the day passes to the SafeHaul theme.
         await run('14:30:00');
 
-        expect(mockReviewArticle.mock.calls[0][0]).toMatchObject({ writtenFromKnowledge: true, sources: [] });
-        expect(mockPosts.get('2026-08-03_safehaul-education').editorReview.overall).toBe(8);
+        const post = mockPosts.get('2026-08-03_safehaul-education');
+        const feature = availableFeatures().find((each) => each.id === post.featureId);
+        expect(mockReviewArticle.mock.calls[0][0]).toMatchObject({
+            writtenFromKnowledge: true,
+            sources: [],
+            capability: { name: feature.name, status: feature.status, description: feature.description, limitations: feature.limitations },
+        });
+        expect(post.editorReview.overall).toBe(8);
+    });
+
+    it('gives the editor no capability for an article from outside sources', async () => {
+        await run();
+        expect(mockReviewArticle.mock.calls[0][0].capability).toBeNull();
     });
 });
 
@@ -276,6 +288,51 @@ describe('a draft below the bar', () => {
 
         expect(rowOf('skipped_quality').detail).toMatch(/The day could not be closed, so a later run may try another theme\.$/);
         expect(mockDays.size).toBe(0);
+    });
+
+    it('counts the run\'s time from the scheduler\'s start, its own reads included', async () => {
+        let now = 0;
+        // Reading the day's state takes 405 of the run's seconds: 15 are left
+        // before the editor's 420, under the 20 a review needs.
+        const closed = jest.spyOn(store, 'dayIsClosed').mockImplementation(async () => {
+            now += 405000;
+            return false;
+        });
+        try {
+            const summary = await publishDueSlots({
+                now: Date.parse('2026-08-03T12:30:00Z'), clock: () => now, fetchImpl: researchFetch(), mediaCredentials: new Map(),
+            });
+            expect(summary.results.map((entry) => [entry.outcome, entry.detail]))
+                .toEqual([['skipped_unreviewed', 'No time was left to review the article.']]);
+        } finally {
+            closed.mockRestore();
+        }
+        expect(mockReviewArticle).not.toHaveBeenCalled();
+        expect(mockPosts.size).toBe(0);
+    });
+
+    it('counts a manual check\'s time from the callable\'s start, its guard included', async () => {
+        const callables = require('../../blog/callables');
+        const at = Date.parse('2026-08-03T12:30:00Z');
+        // The callable's first reading of the clock is its start; every later
+        // one, from the guard on, is 405 seconds later.
+        let readings = 0;
+        const clock = jest.spyOn(Date, 'now').mockImplementation(() => {
+            readings += 1;
+            return readings === 1 ? at : at + 405000;
+        });
+        let response;
+        try {
+            response = await callables.runBlogPublicationNow({
+                auth: { uid: 'sa1', token: { globalRole: 'super_admin', auth_time: Math.floor(at / 1000) } },
+                data: {},
+            });
+        } finally {
+            clock.mockRestore();
+        }
+        expect(response.results.map((entry) => [entry.outcome, entry.detail]))
+            .toEqual([['skipped_unreviewed', 'No time was left to review the article.']]);
+        expect(mockReviewArticle).not.toHaveBeenCalled();
     });
 
     it('is not revised when no time is left for it; the day stays open for a later run', async () => {

@@ -72,10 +72,19 @@ async function closeDay(slot, detail) {
 /**
  * Does the work. Exported separately from the scheduled wrapper so it can be
  * driven directly by tests and by the manual catch-up callable.
+ *
+ * @param {object} [options]
+ * @param {Function} [options.clock] the wall clock the editor's time budget reads
+ * @param {number} [options.startedAt] when the run started, by `clock`: the
+ *   manual callable's own start; by default, this call's
  */
 async function publishDueSlots({
-    now = Date.now(), fetchImpl, aiDeps, mediaCredentials, trigger = 'scheduled',
+    now = Date.now(), fetchImpl, aiDeps, mediaCredentials, trigger = 'scheduled', clock = Date.now, startedAt,
 } = {}) {
+    // The run's start, taken once and before anything is read, so the editor's
+    // budget (420 of the function's 540 s, `pipeline/editor.js`) counts the
+    // day's state and the media credentials too.
+    const runStartedAt = Number.isFinite(startedAt) ? startedAt : clock();
     const slots = dueSlots(now);
     const today = publicationDateFor(now);
     // Added for the console, which says when the next article is due: the
@@ -110,7 +119,9 @@ async function publishDueSlots({
     for (const slot of slots) {
         let result;
         try {
-            result = await runSlot(slot, { store, mediaCredentials: credentials, fetchImpl, aiDeps, now });
+            result = await runSlot(slot, {
+                store, mediaCredentials: credentials, fetchImpl, aiDeps, now, clock, startedAt: runStartedAt,
+            });
         } catch (error) {
             // Recorded as a failed generation rather than failing the run, so the
             // ledger says so. Message only: article drafts and provider bodies
