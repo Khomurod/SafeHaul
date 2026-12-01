@@ -113,7 +113,7 @@ describe('what each search asks for', () => {
 });
 
 describe('Pexels results', () => {
-    it('become candidates in its order, with the article-sized image, a small copy to check, and the credit Pexels asks for', () => {
+    it('become candidates in its order, with the whole photo, a small copy of it to check, and the credit Pexels asks for', () => {
         const candidates = media.normalizePexels({ photos: [pexelsPhoto(7), pexelsPhoto(8)] }, pexels);
         expect(candidates.map((candidate) => candidate.key)).toEqual(['pexels:7', 'pexels:8']);
 
@@ -124,7 +124,8 @@ describe('Pexels results', () => {
             provider: 'pexels',
             photoId: '7',
             sourceUrl: 'https://www.pexels.com/photo/semi-truck-7/',
-            imageUrl: 'https://images.pexels.com/photos/7/pexels-photo-7.jpeg?auto=compress&fit=crop&h=627&w=1200',
+            // The whole photo the check saw, not the 1200×627 crop, which could cut its subject off.
+            imageUrl: 'https://images.pexels.com/photos/7/pexels-photo-7.jpeg?auto=compress&h=650&w=940',
             creator: 'Dana Driver',
             creatorUrl: 'https://www.pexels.com/@dana',
             providerName: 'Pexels',
@@ -145,7 +146,7 @@ describe('Pexels results', () => {
             photos: [
                 pexelsPhoto(undefined),
                 pexelsPhoto(2, { url: 'javascript:alert(1)' }),
-                pexelsPhoto(3, { src: { landscape: 'https://elsewhere.example/3.jpg' } }),
+                pexelsPhoto(3, { src: { large: 'https://elsewhere.example/3.jpg', medium: 'https://elsewhere.example/3m.jpg' } }),
                 pexelsPhoto(4),
             ],
         }, pexels);
@@ -223,6 +224,12 @@ describe('Openverse results', () => {
     it('rejects an unknown licence and work marked mature, rather than guessing', () => {
         expect(media.normalizeOpenverse({
             results: [openverseItem('a1', { license: 'by-nc' }), openverseItem('a2', { mature: true })],
+        }, openverse)).toEqual([]);
+    });
+
+    it('rejects an original served over http, which an https page would show as a broken image', () => {
+        expect(media.normalizeOpenverse({
+            results: [openverseItem('a1', { url: 'http://farm1.staticflickr.com/1/a1.jpg' })],
         }, openverse)).toEqual([]);
     });
 });

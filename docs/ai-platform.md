@@ -669,6 +669,11 @@ provider whose policy allows a retry (Hugging Face) retries only when a full
 slice would still be left for the next provider. `aiReadingDeadlines.test.js`
 pins the cap on each of them.
 
+The blog's photo check runs after an article is written and fact-checked, inside
+the same 540s run, so it is bounded as a whole: its requests share 60s, each
+given what is left (at most 45s, 20s an attempt), none started with under 10s,
+and a failed request ends it (`blogMedia.pick.test.js`).
+
 ### "Do not retry this provider" is not "do not try the others"
 
 `retryable: false` answers only the first question. The router originally treated

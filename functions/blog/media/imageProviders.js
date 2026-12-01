@@ -151,8 +151,9 @@ function photoRecord(provider, fields) {
 
 function pexelsPhoto(photo, provider) {
     const photoId = idOf(photo?.id);
-    // `landscape` is cropped to 1200×627, the article's own frame.
-    const imageUrl = safeUrl(photo?.src?.landscape || photo?.src?.large || photo?.src?.original);
+    // The whole photo, as the check saw it in `medium`: a crop could cut off
+    // the subject it approved.
+    const imageUrl = safeUrl(photo?.src?.large || photo?.src?.original);
     const sourceUrl = safeUrl(photo?.url);
     if (!photoId || !imageUrl || !sourceUrl || hostOf(imageUrl) !== 'images.pexels.com') return null;
 
@@ -237,7 +238,9 @@ function openverseItem(item, provider) {
     const photoId = idOf(item.id);
     const imageUrl = safeUrl(item.url);
     const sourceUrl = safeUrl(item.foreign_landing_url || item.url);
-    if (!photoId || !imageUrl || !sourceUrl) return null;
+    // The page hotlinks the original, so an http one would be blocked on an
+    // https page and show as a broken image.
+    if (!photoId || !imageUrl || !sourceUrl || !imageUrl.startsWith('https://')) return null;
 
     const creator = text(item.creator, 120) || 'Unknown';
     return {

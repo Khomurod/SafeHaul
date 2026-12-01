@@ -288,7 +288,9 @@ be run over old articles too.
 
 1. **Searches from the facts.** The draft returns `imageQueries`: one to three
    concrete searches grounded in its facts and US setting ("US school bus driver
-   skills test"). `imageQuery`, the older two-to-four-word search, is tried last.
+   skills test"). `imageQuery`, the older two-to-four-word search, is tried last;
+   it is the one photo field a draft must have, so a missing hint never costs an
+   article.
    Key facts are the first sentence of the first paragraph and the sources'
    titles, which every stored article has.
 2. **Several candidates.** Pexels and Unsplash, each only with its key, are asked
@@ -302,8 +304,9 @@ be run over old articles too.
 4. **An AI looks at them.** A small copy of each photo goes to the
    `article_image_selection` task, in its own AI job, *Choose article photos*
    ([`ai-platform.md`](./ai-platform.md#a-job-can-have-its-own-order)), three to a
-   request, with the article's title, theme, summary and key facts. Copies come
-   only from `images.pexels.com`, `images.unsplash.com` and Openverse's thumbnail
+   request, with the article's title, theme, summary and key facts, all its
+   requests within a minute; a failed request ends the check. Copies come only
+   from `images.pexels.com`, `images.unsplash.com` and Openverse's thumbnail
    service: https, no redirects, 8 seconds, at most 1.5 MB, and a JPEG, PNG or
    WebP by its own first bytes. The answer is the photo it chooses or none, a fit
    from 1 to 10, a short reason, and alt text for that photo in that article.
@@ -314,9 +317,9 @@ be run over old articles too.
    fire or ambulance vehicles unless the article is about them; no visible logos
    or brand names; no recognisable faces in close-up; no screenshots, text-heavy
    images or watermarks; sharp, well lit, landscape.
-6. **The bar is 7.** The first photo scored 7 or more is published with the
-   check's alt text; `image.selection` keeps the score and the reason. Neither
-   reaches a public page or card.
+6. **The bar is 7.** The first photo scored 7 or more is published, whole, as
+   the check saw it, with the check's alt text; `image.selection` keeps the
+   score and the reason. Neither reaches a public page or card.
 
 ### When nothing fits
 
@@ -336,8 +339,9 @@ creator URL, licence name and URL, attribution text, alt text and retrieval date
 and for Pexels and Unsplash the library's name and link. `isLicenceComplete`
 refuses anything missing a field a licence audit needs. Openverse items whose
 licence code we do not recognise, or marked mature, are **rejected rather than
-guessed at**; an item's own Creative Commons deed and version are kept, so a CC BY
-2.0 photo links the 2.0 deed; the search asks only for commercially-usable,
+guessed at**; so is one whose original is not on https, which the page could not
+show; an item's own Creative Commons deed and version are kept, so a CC BY 2.0
+photo links the 2.0 deed; the search asks only for commercially-usable,
 modifiable work.
 
 - **Unsplash:** the page hotlinks the API's `urls` image. Once one is chosen, the

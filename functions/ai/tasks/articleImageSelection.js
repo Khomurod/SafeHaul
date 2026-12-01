@@ -34,9 +34,10 @@ const MAX_PHOTOS_PER_REQUEST = 3;
 const NO_PHOTO = 'none';
 
 /**
- * One request's ceiling, across every fallback, and one service's. Below the
- * blog run's own limit with room: the photo check comes after the article is
- * written and checked, and must not cost the run its article.
+ * One request's ceiling, across every fallback, and one service's. A caller
+ * with less time left passes `deadlineMs` and the request takes no more: the
+ * photo check comes after the article is written and checked, and must not
+ * cost the run its article.
  */
 const PHOTO_CHECK_DEADLINE_MS = 45000;
 const PHOTO_CHECK_PER_ATTEMPT_MS = 20000;
@@ -139,10 +140,12 @@ function readChoice(output, ids) {
  * @param {object} params.article `{ title, excerpt, theme, keyFacts }`
  * @param {Array<{ id: string, dataUrl: string, caption?: string }>} params.photos
  *   1 to `MAX_PHOTOS_PER_REQUEST` photos, each a base64 image data URL
+ * @param {number} [params.deadlineMs] the most this request may take, when the
+ *   caller has less than `PHOTO_CHECK_DEADLINE_MS` left
  * @param {object} [deps] the router's injection seam
  * @returns {Promise<{ choice: object, transactionId: string, providerId: string, model: string }>}
  */
-async function chooseArticlePhoto({ article, photos }, deps = {}) {
+async function chooseArticlePhoto({ article, photos, deadlineMs = PHOTO_CHECK_DEADLINE_MS }, deps = {}) {
     if (!Array.isArray(photos) || photos.length === 0) {
         throw new Error('The photo check needs at least one photo.');
     }
@@ -156,6 +159,7 @@ async function chooseArticlePhoto({ article, photos }, deps = {}) {
 
     const capabilities = [CAPABILITIES.VISION, CAPABILITIES.STRUCTURED_JSON];
     if (photos.length > 1) capabilities.push(CAPABILITIES.MULTI_IMAGE);
+    const totalDeadlineMs = Math.max(1000, Math.min(PHOTO_CHECK_DEADLINE_MS, Math.floor(Number(deadlineMs) || 0)));
 
     const task = defineTask({
         taskType: TASK_TYPES.ARTICLE_IMAGE_SELECTION,
@@ -168,8 +172,8 @@ async function chooseArticlePhoto({ article, photos }, deps = {}) {
         temperature: 0,
         maxOutputTokens: 500,
         privacy: PRIVACY.PUBLIC,
-        totalDeadlineMs: PHOTO_CHECK_DEADLINE_MS,
-        perAttemptDeadlineMs: PHOTO_CHECK_PER_ATTEMPT_MS,
+        totalDeadlineMs,
+        perAttemptDeadlineMs: Math.min(PHOTO_CHECK_PER_ATTEMPT_MS, totalDeadlineMs),
         // A word for the Log tab: a valid answer of "none of these" is a
         // successful request and also why an article got no photo.
         verdictOf: (output) => (readChoice(output, ids).fits ? 'fits' : 'no_fit'),

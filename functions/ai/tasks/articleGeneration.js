@@ -54,8 +54,10 @@ const ARTICLE_SCHEMA = Object.freeze({
         metaDescription: { type: 'string', minLength: 60, maxLength: 600 },
         excerpt: { type: 'string', minLength: 60, maxLength: 1200 },
         // The photo searches for the article's lead photo, most specific first.
-        // `imageQuery`, the older single search, stays: the pipeline falls back
-        // to it, and the shape every provider is asked for only grows.
+        // Optional, like `imageAltText` now: a missing photo hint must never
+        // cost an article, and the pipeline falls back to `imageQuery`, the
+        // older single search. `imageAltText` is no longer asked for (the photo
+        // check writes the alt text of the photo it chose) and stays allowed.
         imageQueries: {
             type: 'array',
             minItems: 1,
@@ -83,7 +85,7 @@ const ARTICLE_SCHEMA = Object.freeze({
             },
         },
     },
-    required: ['title', 'metaDescription', 'excerpt', 'imageQueries', 'imageQuery', 'imageAltText', 'blocks'],
+    required: ['title', 'metaDescription', 'excerpt', 'imageQuery', 'blocks'],
     additionalProperties: false,
 });
 
@@ -214,8 +216,7 @@ async function generateArticle({ theme, topic, sources, knowledge, recentTitles 
         'actually show (the vehicle, place, work or object it is about) and say it is American, for example',
         '"US school bus driver skills test" or "American semi truck brake lights at night".',
         'Never name a brand, a company or a person in a search.',
-        'imageQuery: the first of those searches in two to four plain words. imageAltText should describe',
-        'such a photograph for a screen-reader user in the context of this article.',
+        'imageQuery: the first of those searches in two to four plain words.',
     ].filter(Boolean).join('\n');
 
     const task = defineTask({

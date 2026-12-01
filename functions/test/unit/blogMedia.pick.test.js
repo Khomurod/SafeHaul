@@ -13,7 +13,8 @@ const mockRunAiTask = jest.fn();
 jest.mock('../../ai/router/router', () => ({ runAiTask: (...args) => mockRunAiTask(...args) }));
 
 const {
-    IMAGE_REPEAT_WINDOW, DEFAULT_QUERY, pickArticleImage, searchQueries, keyFactsFor, imageKeys, interleave,
+    IMAGE_REPEAT_WINDOW, DEFAULT_QUERY, PHOTO_CHECK_BUDGET_MS, MIN_REQUEST_MS,
+    pickArticleImage, searchQueries, keyFactsFor, imageKeys, interleave,
 } = require('../../blog/media/pickImage');
 const { FALLBACK_IMAGE, isLicenceComplete } = require('../../blog/media/imageProviders');
 const { MIN_FIT_SCORE } = require('../../ai/tasks/articleImageSelection');
@@ -38,7 +39,7 @@ const pexelsPhoto = (id) => ({
     alt: `pexels ${id}`,
     src: {
         medium: `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?h=350`,
-        landscape: `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?fit=crop&h=627&w=1200`,
+        large: `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?h=650&w=940`,
     },
 });
 
@@ -270,7 +271,8 @@ describe('no repeats', () => {
     });
 
     it('turns to Openverse when every Pexels and Unsplash result is a repeat, and says how many were', async () => {
-        const web = photoWeb({ pexels: { 'US school bus driver skills test': [11] } });
+        // Both searches find the one repeat: it is one photo, counted once.
+        const web = photoWeb({ pexels: { 'US school bus driver skills test': [11], 'American school bus': [11] } });
         const result = await pick(web, { usedImages: [{ provider: 'pexels', photoId: '11' }] });
         expect(web.searches('api.openverse.org')).toHaveLength(2);
         expect(result.chosen).toBe(false);
@@ -308,7 +310,7 @@ describe('the bar a photo must reach', () => {
         expect(result.image).toMatchObject({
             provider: 'pexels',
             photoId: '11',
-            imageUrl: 'https://images.pexels.com/photos/11/pexels-photo-11.jpeg?fit=crop&h=627&w=1200',
+            imageUrl: 'https://images.pexels.com/photos/11/pexels-photo-11.jpeg?h=650&w=940',
             creatorUrl: 'https://www.pexels.com/@dana',
             providerName: 'Pexels',
             providerUrl: 'https://www.pexels.com',
@@ -355,28 +357,59 @@ describe('when the check cannot answer', () => {
         expect(result.transactionIds).toEqual(['txn-failed']);
     });
 
-    it('still uses a photo another request found fitting', async () => {
+    it('stops at a failed request, which the next would repeat, and never sends the rest unchecked', async () => {
         const web = photoWeb({ pexels: { 'US school bus driver skills test': [11, 12, 13, 14] } });
-        const scored = judge({ 'pexels 14': 8 });
-        mockRunAiTask.mockImplementation(async (task) => {
-            if (mockRunAiTask.mock.calls.length === 1) throw Object.assign(new Error('timeout'), { category: 'deadline_exceeded' });
-            return scored(task);
+        mockRunAiTask.mockImplementation(async () => {
+            throw Object.assign(new Error('timeout'), { category: 'deadline_exceeded' });
         });
 
         const result = await pick(web);
 
-        expect(result.chosen).toBe(true);
-        expect(result.image.photoId).toBe('14');
+        expect(mockRunAiTask).toHaveBeenCalledTimes(1);
+        expect(result.chosen).toBe(false);
+        expect(result.reason).toBe('the photo check could not run (deadline_exceeded)');
     });
 
-    it('says when some requests failed and the others found nothing', async () => {
+    it('says when a request found nothing and the next one failed', async () => {
         const web = photoWeb({ pexels: { 'US school bus driver skills test': [11, 12, 13, 14] } });
         const scored = judge();
         mockRunAiTask.mockImplementation(async (task) => {
-            if (mockRunAiTask.mock.calls.length === 1) throw Object.assign(new Error('x'), { category: 'rate_limited' });
+            if (mockRunAiTask.mock.calls.length === 2) throw Object.assign(new Error('x'), { category: 'rate_limited' });
             return scored(task);
         });
-        expect((await pick(web)).reason).toBe('no photo scored 7 or more (best 5/10: pexels 14 scores 5.); 1 check(s) failed');
+        expect((await pick(web)).reason)
+            .toBe('no photo scored 7 or more (best 5/10: pexels 11 scores 5.); then a check failed (rate_limited)');
+    });
+});
+
+describe('the time the check may take', () => {
+    /** A clock the stand-in check moves on by `perRequestMs` each request. */
+    function withClock(perRequestMs, run) {
+        let clock = 1000000;
+        const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+        const scored = judge();
+        mockRunAiTask.mockImplementation(async (task) => {
+            clock += perRequestMs;
+            return scored(task);
+        });
+        return run().finally(() => now.mockRestore());
+    }
+
+    it(`shares ${PHOTO_CHECK_BUDGET_MS / 1000} seconds between its requests, each given what is left`, async () => {
+        const web = photoWeb({ pexels: { 'US school bus driver skills test': [11, 12, 13, 14] } });
+        await withClock(20000, () => pick(web));
+
+        const deadlines = mockRunAiTask.mock.calls.map(([task]) => task.totalDeadlineMs);
+        expect(deadlines).toEqual([45000, PHOTO_CHECK_BUDGET_MS - 20000]);
+        for (const [task] of mockRunAiTask.mock.calls) expect(task.perAttemptDeadlineMs).toBeLessThanOrEqual(task.totalDeadlineMs);
+    });
+
+    it('starts no request with too little time left, and says the rest were not checked', async () => {
+        const web = photoWeb({ pexels: { 'US school bus driver skills test': [11, 12, 13, 14] } });
+        const result = await withClock(PHOTO_CHECK_BUDGET_MS - MIN_REQUEST_MS + 1, () => pick(web));
+
+        expect(mockRunAiTask).toHaveBeenCalledTimes(1);
+        expect(result.reason).toBe('no photo scored 7 or more (best 5/10: pexels 11 scores 5.); the rest were not checked in time');
     });
 });
 

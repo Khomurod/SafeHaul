@@ -12,11 +12,14 @@
  *  4. Only when that leaves nothing, the same from Openverse.
  *  5. Show the photos to the AI photo check (`ai/tasks/articleImageSelection.js`),
  *     up to three at a time, with the article's title, theme, summary and key
- *     facts. The first photo it scores `MIN_FIT_SCORE` or more is the article's.
+ *     facts, all within `PHOTO_CHECK_BUDGET_MS`. The first photo it scores
+ *     `MIN_FIT_SCORE` or more is the article's.
  *  6. Tell Unsplash when its photo was chosen (its download event).
  *
  * Nothing unseen is ever returned: no candidates, a check that fails or cannot
  * run, and answers under the bar all give the illustration with a plain reason.
+ * A failed request ends the check: what failed it (no service that sees, the
+ * services' limits, the deadline) would fail the next one too.
  * It assumes no slot, schedule or date, so the same call can choose a photo for
  * an article published long ago.
  */
@@ -43,6 +46,15 @@ const CANDIDATE_POOL = 9;
 
 /** The search when an article brings none of its own. */
 const DEFAULT_QUERY = 'American semi truck on highway';
+
+/**
+ * The time every request of the photo check shares, and the least worth
+ * starting one with. The check runs after the article is written and
+ * fact-checked, inside the run's 540 seconds, so it is bounded as a whole, not
+ * request by request: searches and copies take at most about 40 seconds more.
+ */
+const PHOTO_CHECK_BUDGET_MS = 60000;
+const MIN_REQUEST_MS = 10000;
 
 const MAX_KEY_FACTS = 4;
 
@@ -116,15 +128,19 @@ function interleave(lists) {
     return merged;
 }
 
-/** Duplicates and recent articles' photos out, at most `CANDIDATE_POOL` kept. */
+/**
+ * Duplicates and recent articles' photos out, at most `CANDIDATE_POOL` kept.
+ * `repeats` counts each recent article's photo once, however many searches
+ * found it.
+ */
 function freshCandidates(merged, usedKeys) {
     const seen = new Set();
+    const repeated = new Set();
     const kept = [];
-    let repeats = 0;
     for (const candidate of merged) {
         const keys = imageKeys(candidate.record);
         if (keys.some((key) => usedKeys.has(key))) {
-            repeats += 1;
+            repeated.add(candidate.key);
             continue;
         }
         if (keys.length === 0 || keys.some((key) => seen.has(key))) continue;
@@ -132,7 +148,7 @@ function freshCandidates(merged, usedKeys) {
         kept.push(candidate);
         if (kept.length >= CANDIDATE_POOL) break;
     }
-    return { kept, repeats };
+    return { kept, repeats: repeated.size };
 }
 
 function hasKey(values) {
@@ -161,34 +177,41 @@ function namesOf(providers) {
 }
 
 /**
- * Shows the photos to the check, three at a time, until one fits.
+ * Shows the photos to the check, three at a time, until one fits, a request
+ * fails, or the shared time runs out.
  *
- * @returns {Promise<{ chosen: object|null, best: object|null, failures: string[], transactionIds: string[] }>}
+ * @returns {Promise<{ chosen: object|null, best: object|null, failure: string|null,
+ *   outOfTime: boolean, transactionIds: string[] }>}
  */
 async function checkPhotos(photos, brief, aiDeps) {
+    const startedAt = Date.now();
     let best = null;
-    const failures = [];
     const transactionIds = [];
     for (let start = 0; start < photos.length; start += MAX_PHOTOS_PER_REQUEST) {
+        const remaining = PHOTO_CHECK_BUDGET_MS - (Date.now() - startedAt);
+        if (remaining < MIN_REQUEST_MS) return { chosen: null, best, failure: null, outOfTime: true, transactionIds };
+
         const batch = photos.slice(start, start + MAX_PHOTOS_PER_REQUEST);
         const sent = batch.map((candidate, index) => ({
             id: `p${index + 1}`, dataUrl: candidate.dataUrl, caption: candidate.caption,
         }));
         let answer;
         try {
-            answer = await chooseArticlePhoto({ article: brief, photos: sent }, aiDeps);
+            answer = await chooseArticlePhoto({ article: brief, photos: sent, deadlineMs: remaining }, aiDeps);
         } catch (error) {
-            failures.push(cleanText(error?.category, 40) || 'failed');
             if (error?.transactionId) transactionIds.push(String(error.transactionId));
-            continue;
+            const failure = cleanText(error?.category, 40) || 'failed';
+            return { chosen: null, best, failure, outOfTime: false, transactionIds };
         }
         if (answer.transactionId) transactionIds.push(String(answer.transactionId));
         const { choice } = answer;
         const candidate = choice.photoId ? batch[sent.findIndex((photo) => photo.id === choice.photoId)] : null;
-        if (choice.fits && candidate) return { chosen: { candidate, choice }, best: choice, failures, transactionIds };
+        if (choice.fits && candidate) {
+            return { chosen: { candidate, choice }, best: choice, failure: null, outOfTime: false, transactionIds };
+        }
         if (!best || choice.score > best.score) best = choice;
     }
-    return { chosen: null, best, failures, transactionIds };
+    return { chosen: null, best, failure: null, outOfTime: false, transactionIds };
 }
 
 /**
@@ -259,15 +282,17 @@ async function pickArticleImage({
         theme: article?.theme,
         keyFacts: Array.isArray(article?.keyFacts) ? article.keyFacts : [],
     };
-    const { chosen, best, failures, transactionIds } = await checkPhotos(photos, brief, aiDeps);
+    const {
+        chosen, best, failure, outOfTime, transactionIds,
+    } = await checkPhotos(photos, brief, aiDeps);
 
     if (!chosen) {
-        if (!best) {
-            return fallback(`the photo check could not run (${[...new Set(failures)].join(', ')})`, { transactionIds });
-        }
-        const failed = failures.length ? `; ${failures.length} check(s) failed` : '';
+        if (!best) return fallback(`the photo check could not run (${failure})`, { transactionIds });
+        const rest = failure
+            ? `; then a check failed (${failure})`
+            : (outOfTime ? '; the rest were not checked in time' : '');
         return fallback(
-            `no photo scored ${MIN_FIT_SCORE} or more (best ${best.score}/10: ${best.reason || 'no reason given'})${failed}`,
+            `no photo scored ${MIN_FIT_SCORE} or more (best ${best.score}/10: ${best.reason || 'no reason given'})${rest}`,
             { score: best.score, transactionIds },
         );
     }
@@ -307,6 +332,8 @@ module.exports = {
     MAX_CANDIDATES,
     CANDIDATE_POOL,
     DEFAULT_QUERY,
+    PHOTO_CHECK_BUDGET_MS,
+    MIN_REQUEST_MS,
     pickArticleImage,
     searchQueries,
     keyFactsFor,

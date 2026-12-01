@@ -184,3 +184,42 @@ describe('how its answer is read', () => {
         await expect(chooseArticlePhoto({ article: ARTICLE, photos: photos(1) })).rejects.toBe(failure);
     });
 });
+
+describe("the draft's photo searches (`articleGeneration.js`)", () => {
+    const { ARTICLE_SCHEMA, generateArticle } = require('../../ai/tasks/articleGeneration');
+    const paragraph = { type: 'paragraph', text: 'Text.' };
+    const draft = (extra = {}) => ({
+        title: 'FMCSA Proposes Changes to the School Bus Driver Skills Test',
+        metaDescription: 'm'.repeat(80),
+        excerpt: 'e'.repeat(80),
+        imageQuery: 'school bus test',
+        blocks: Array.from({ length: 6 }, () => paragraph),
+        ...extra,
+    });
+
+    it('asks for one to three searches grounded in the facts and the US setting, and the older single one', async () => {
+        mockRunAiTask.mockImplementation(async () => answer(draft()));
+        await generateArticle({
+            theme: { name: 'Industry news and regulation', description: 'Rules.', editorialAngle: 'Plain.' },
+            topic: { title: 'A rule' },
+            sources: [],
+            knowledge: null,
+        });
+        const prompt = sentTask().inputText;
+        expect(prompt).toContain("imageQueries: one to three searches for the article's lead stock photo, most specific first.");
+        expect(prompt).toContain('"US school bus driver skills test" or "American semi truck brake lights at night"');
+        expect(prompt).toContain('imageQuery: the first of those searches in two to four plain words.');
+        expect(prompt).not.toContain('imageAltText');
+    });
+
+    it('never costs an article: the searches and the alt text are optional, the single search still required', () => {
+        expect(validateAgainstSchema(draft(), ARTICLE_SCHEMA).valid).toBe(true);
+        expect(validateAgainstSchema(draft({ imageQueries: ['US school bus driver skills test'] }), ARTICLE_SCHEMA).valid).toBe(true);
+        // An older draft's shape, alt text included, still validates.
+        expect(validateAgainstSchema(draft({ imageAltText: 'A school bus at a stop.' }), ARTICLE_SCHEMA).valid).toBe(true);
+        expect(validateAgainstSchema(draft({ imageQueries: [] }), ARTICLE_SCHEMA).valid).toBe(false);
+        const { imageQuery, ...withoutQuery } = draft();
+        expect(imageQuery).toBeTruthy();
+        expect(validateAgainstSchema(withoutQuery, ARTICLE_SCHEMA).valid).toBe(false);
+    });
+});

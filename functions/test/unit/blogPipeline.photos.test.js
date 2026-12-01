@@ -46,7 +46,7 @@ const pexelsPhoto = (id) => ({
     alt: `pexels ${id}`,
     src: {
         medium: `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?h=350`,
-        landscape: `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?fit=crop&h=627&w=1200`,
+        large: `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?h=650&w=940`,
     },
 });
 
@@ -110,7 +110,7 @@ describe('the photo a run publishes', () => {
             provider: 'pexels',
             photoId: '11',
             sourceUrl: 'https://www.pexels.com/photo/truck-11/',
-            imageUrl: 'https://images.pexels.com/photos/11/pexels-photo-11.jpeg?fit=crop&h=627&w=1200',
+            imageUrl: 'https://images.pexels.com/photos/11/pexels-photo-11.jpeg?h=650&w=940',
             creator: 'Dana Driver',
             creatorUrl: 'https://www.pexels.com/@dana',
             providerName: 'Pexels',
