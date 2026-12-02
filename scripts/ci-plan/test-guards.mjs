@@ -218,16 +218,16 @@ console.log('\nK. Guards that stay guards');
      * The step runs the checker itself: CI never runs the root `npm run lint`,
      * so a check reachable only through it is documented, not wired. The check
      * has TWO inputs — the pages and the capability package they are held to.
-     * A `web/` change selects `frontend_unit` (A5) and a change to
-     * `functions/ai/knowledge/safehaulCapabilities.js` selects only the functions
-     * lane, so a step in either lane misses an edit to the other input that makes
-     * the live page newly invalid while CI stays green. A gate with two inputs
-     * cannot live in a lane either one can skip. It runs in an always-required
-     * job instead, which no lane selection can skip and which deliberately runs
-     * with no `npm ci` — so these also pin that the checker and the package it
-     * loads need nothing installed. The last check is the coverage claim itself:
-     * the checker reads only top-level `web/*.html`, so a page in a subdirectory
-     * would be validated by nothing.
+     * A change to `functions/ai/knowledge/safehaulCapabilities.js` selects only
+     * the functions lane, so a step in `frontend_unit` misses an edit to it that
+     * makes the live page newly invalid while CI stays green, and a step in the
+     * functions lane holds only while the planner keeps `web/` in it (A5). A gate
+     * with two inputs cannot live in a lane either one can skip. It runs in an
+     * always-required job instead, which no lane selection can skip and which
+     * deliberately runs with no `npm ci` — so these also pin that the checker and
+     * the package it loads need nothing installed. The last check is the coverage
+     * claim itself: the checker reads only top-level `web/*.html`, so a page in a
+     * subdirectory would be validated by nothing.
      */
     const CLAIMS_STEP = 'Public-claims check';
     const CLAIMS_SCRIPT = 'npm run check:public-claims';
