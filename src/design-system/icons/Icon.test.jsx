@@ -31,12 +31,17 @@ describe('glyph tokens', () => {
     });
 
     it('carries the name the codebase writes, not lucide’s canonical one', () => {
-        // 36 of the 165 are compatibility aliases: `AlertTriangle` reports a
-        // `displayName` of `TriangleAlert`. Reading the name off the component
-        // would have renamed a fifth of the registry to identifiers that appear
-        // nowhere in this repository.
+        // 36 of the 165 are compatibility aliases: `AlertTriangle` reports
+        // lucide's canonical name as its `displayName`. Reading the name off the
+        // component would have renamed a fifth of the registry to identifiers
+        // that appear nowhere in this repository. lucide renames its canonical
+        // names between releases (`TriangleAlert` became
+        // `TriangleExclamationPoint`), so the second line pins only that the
+        // alias still differs, not which name lucide picked this time.
         expect(glyphEntry(AlertTriangle).name).toBe('AlertTriangle');
-        expect(glyphEntry(AlertTriangle).component.displayName).toBe('TriangleAlert');
+        const canonical = glyphEntry(AlertTriangle).component.displayName;
+        expect(canonical).toEqual(expect.any(String));
+        expect(canonical).not.toBe('AlertTriangle');
     });
 
     it('is recognised across module copies', () => {
