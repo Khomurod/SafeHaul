@@ -28,6 +28,7 @@ import { useFieldClipboardShortcuts } from './hooks/useFieldClipboardShortcuts';
 // And the document/viewport controls, the AI-suggestion review workflow, and
 // the arrangement itself.
 import { useEnvelopeDocumentControls } from './hooks/useEnvelopeDocumentControls';
+import { usePdfDecoderWarning } from './hooks/usePdfDecoderWarning';
 import { useAiSuggestionWorkflow } from './hooks/useAiSuggestionWorkflow';
 import { EnvelopeCreatorLayout } from './components/envelope-creator/EnvelopeCreatorLayout';
 
@@ -140,6 +141,9 @@ export default function EnvelopeCreator({
         resetEditorHistory,
         setSelectedFieldId,
     });
+    // A scan the page, its thumbnail or its preview cannot draw leaves a hole that
+    // fields could be placed over: say so (`usePdfDecoderWarning`).
+    usePdfDecoderWarning(file, showWarning);
 
     const [inspectorTab, setInspectorTab] = useState(INSPECTOR_TABS.PROPERTIES);
 

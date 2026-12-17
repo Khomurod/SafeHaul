@@ -59,7 +59,7 @@ async function fetchBytes(url, wasm) {
     return bytes;
 }
 
-/** Whether a module script could load from `url`: a worker imports only what is served as JavaScript. */
+/** Whether the site serves `url` as JavaScript, as a worker needs to import it: its status and type, not its content. */
 async function servesScript(url) {
     try {
         const response = await fetch(url);

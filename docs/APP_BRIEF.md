@@ -1675,9 +1675,12 @@ log failed (a count of `status == 'failed'`, what `retryFailedAttempts` reads).
   such images with the served files. pdf.js fetches a decoder only when a page
   needs one; if neither it nor its JavaScript copy can be had, pdf.js paints
   the page without the scan. The app fetches them for pdf.js
-  (`pdfDecoderFetch.js`): when neither can be fetched as a usable file, the
-  signing room shows "Couldn't load the document" with Try again instead of
-  that page. A decoder that downloads and validates but still fails inside
+  (`pdfDecoderFetch.js`) and reports a decoder it cannot fetch as a valid
+  module when the copy is not served as JavaScript either (for the copy, the
+  status and type are checked, not its content). Then the signing room shows
+  "Couldn't load the document" with Try again instead of that page, and the
+  envelope creator warns the sender to reload before placing fields
+  (`usePdfDecoderWarning.js`). A decoder that validates but still fails inside
   pdf.js is not reported, and Finish & Submit still checks only the required
   values, as for any document that fails to load.
 - **`workers: 1` in the Playwright CI config is deliberate** (contention flakes);
