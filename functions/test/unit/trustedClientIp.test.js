@@ -36,3 +36,32 @@ describe('forwardedChain', () => {
         expect(forwardedChain({ headers: {} })).toBe('');
     });
 });
+
+describe('observedLegacyIp', () => {
+    const { logger } = require('firebase-functions');
+    const { observedLegacyIp } = require('../../shared/clientIp');
+    let info;
+    beforeEach(() => { info = jest.spyOn(logger, 'info').mockImplementation(() => {}); });
+    afterEach(() => { info.mockRestore(); });
+
+    it("returns Express's address unchanged, as the 1st generation used it", () => {
+        expect(observedLegacyIp(xff('6.6.6.6, 203.0.113.9', '6.6.6.6'), 'draft')).toBe('6.6.6.6');
+        expect(observedLegacyIp({ headers: {} }, 'draft')).toBeUndefined();
+        expect(observedLegacyIp(undefined, 'draft')).toBeUndefined();
+    });
+
+    it('logs whether the trusted address agrees, and never an address', () => {
+        observedLegacyIp(xff('203.0.113.9', '203.0.113.9'), 'guest_submit');
+        observedLegacyIp(xff('6.6.6.6, 203.0.113.9', '6.6.6.6'), 'guest_submit');
+        expect(info.mock.calls).toEqual([
+            ['[clientIpObservation]', { surface: 'guest_submit', same: true, entries: 1 }],
+            ['[clientIpObservation]', { surface: 'guest_submit', same: false, entries: 2 }],
+        ]);
+        expect(JSON.stringify(info.mock.calls)).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
+    });
+
+    it('still answers when logging fails', () => {
+        info.mockImplementation(() => { throw new Error('logging down'); });
+        expect(observedLegacyIp(xff('203.0.113.9', '203.0.113.9'), 'draft')).toBe('203.0.113.9');
+    });
+});
