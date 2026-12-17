@@ -77,7 +77,7 @@ export const makeSetup = (useAiFieldAssistant) => (overrides = {}) =>
 /** The original suite's `beforeEach` body, verbatim, for each suite to call. */
 export function resetHarness() {
     vi.clearAllMocks();
-    pdfMocks.loadPdfDocument.mockResolvedValue({ destroy: vi.fn() });
+    pdfMocks.loadPdfDocument.mockResolvedValue({ loadingTask: { destroy: vi.fn() } });
     pdfMocks.inspectPdfDocument.mockResolvedValue({
         rawSuggestions: [],
         manualReview: [],

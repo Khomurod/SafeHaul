@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '@shared/components/feedback';
+import { PdfDecoderDataFactory } from '@lib/pdf/pdfDecoderFetch';
 
 const getEnvelopeFn = vi.fn();
 
@@ -68,6 +69,7 @@ beforeEach(() => {
 });
 
 import SigningRoom from './SigningRoom';
+import { SigningDocumentView } from './components/signing-room/SigningDocumentView';
 
 function renderRoom(token = 'valid-token') {
   return render(
@@ -307,6 +309,145 @@ describe('SigningRoom', () => {
     const overlay = container.querySelector('[data-field-id="check1"]');
     expect(overlay.closest('.pointer-events-none')).toBeNull();
     expect(screen.queryByText(/Rendering page 1/i)).not.toBeInTheDocument();
+  });
+
+  // pdf.js fetches a scan's decoder through the page while it draws the page;
+  // without one it paints the page with the scan left out and calls it drawn.
+  it('shows the load error, not a page missing its scan, when no image decoder can be had', async () => {
+    const { container } = await renderRoomPastConsent();
+    // The site answers both the decoder and its JavaScript copy with the app's
+    // own page, as Hosting does after a rollback to a release without them.
+    const appPage = {
+      ok: true, status: 200, statusText: 'OK',
+      headers: { get: () => 'text/html; charset=utf-8' },
+      arrayBuffer: async () => new TextEncoder().encode('<!doctype html>').buffer,
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => appPage));
+    try {
+      await act(async () => {
+        await expect(new PdfDecoderDataFactory({ wasmUrl: '/pdf/pdfjs-test/' })
+          .fetch({ kind: 'wasmUrl', filename: 'jbig2.wasm' })).rejects.toThrow('Unable to load wasm data');
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(screen.getByText("Couldn't load the document")).toBeInTheDocument();
+    expect(screen.queryByTestId('pdf-document')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-field-id]')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Try again/ }));
+    await waitFor(() => {
+      expect(container.querySelector('[data-field-id="check1"]')?.closest('.pointer-events-none')).toBeNull();
+    });
+    expect(screen.queryByText("Couldn't load the document")).not.toBeInTheDocument();
+  });
+
+  // Browsers coarsen `performance.now()`, and a reading may equal the one before
+  // it, so a clock could not tell the document's start from its decoder request.
+  it('shows the load error even when the clock reads the same at load and at the decoder request', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const appPage = {
+      ok: true, status: 200, statusText: 'OK',
+      headers: { get: () => 'text/html; charset=utf-8' },
+      arrayBuffer: async () => new TextEncoder().encode('<!doctype html>').buffer,
+    };
+    try {
+      const { container } = await renderRoomPastConsent();
+      vi.stubGlobal('fetch', vi.fn(async () => appPage));
+      await act(async () => {
+        await expect(new PdfDecoderDataFactory({ wasmUrl: '/pdf/pdfjs-test/' })
+          .fetch({ kind: 'wasmUrl', filename: 'jbig2.wasm' })).rejects.toThrow('Unable to load wasm data');
+      });
+
+      expect(screen.getByText("Couldn't load the document")).toBeInTheDocument();
+      expect(container.querySelector('[data-field-id]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      clock.mockRestore();
+    }
+  });
+
+  // A document asks for both decoders as its pages paint; one may fail while the
+  // other is still on its way, and its answer can come after Try again.
+  it('lets no late failure from the attempt Try again discarded close the document again', async () => {
+    const { container } = await renderRoomPastConsent();
+    const appPage = {
+      ok: true, status: 200, statusText: 'OK',
+      headers: { get: () => 'text/html; charset=utf-8' },
+      arrayBuffer: async () => new TextEncoder().encode('<!doctype html>').buffer,
+    };
+    let answerLate = () => {};
+    vi.stubGlobal('fetch', vi.fn((url) => (url.endsWith('/openjpeg.wasm')
+      ? new Promise((resolve) => { answerLate = () => resolve(appPage); })
+      : Promise.resolve(appPage))));
+    const factory = new PdfDecoderDataFactory({ wasmUrl: '/pdf/pdfjs-test/' });
+    try {
+      const late = factory.fetch({ kind: 'wasmUrl', filename: 'openjpeg.wasm' });
+      const settled = late.catch((error) => error);
+      await act(async () => {
+        await expect(factory.fetch({ kind: 'wasmUrl', filename: 'jbig2.wasm' })).rejects.toThrow('Unable to load wasm data');
+      });
+      expect(screen.getByText("Couldn't load the document")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Try again/ }));
+      await waitFor(() => expect(container.querySelector('[data-field-id="check1"]')).not.toBeNull());
+
+      await act(async () => {
+        answerLate();
+        expect(String(await settled)).toContain('Unable to load wasm data');
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(screen.queryByText("Couldn't load the document")).not.toBeInTheDocument();
+    expect(container.querySelector('[data-field-id="check1"]')).not.toBeNull();
+  });
+
+  // The view can stay on screen while its request brings another document: it
+  // resets itself when `pdfUrl` changes.
+  it('lets no late failure for the document it replaced close the one on screen', async () => {
+    const appPage = {
+      ok: true, status: 200, statusText: 'OK',
+      headers: { get: () => 'text/html; charset=utf-8' },
+      arrayBuffer: async () => new TextEncoder().encode('<!doctype html>').buffer,
+    };
+    let answerLate = () => {};
+    vi.stubGlobal('fetch', vi.fn((url) => (url.endsWith('/openjpeg.wasm')
+      ? new Promise((resolve) => { answerLate = () => resolve(appPage); })
+      : Promise.resolve(appPage))));
+    const view = (pdfUrl) => (
+      <SigningDocumentView
+        request={{ pdfUrl }} orderedFields={[]} fieldValues={{}} zoom={1} isMobile={false}
+        scrollerEl={null} contentRef={{ current: null }} pageRefs={{ current: {} }}
+        handleFieldChange={() => {}} handleFieldFocus={() => {}}
+        handleEnterAdvance={() => {}} handleSignatureTap={() => {}}
+      />
+    );
+    try {
+      const { rerender } = render(view('https://files.test/first.pdf'));
+      const settled = new PdfDecoderDataFactory({ wasmUrl: '/pdf/pdfjs-test/' })
+        .fetch({ kind: 'wasmUrl', filename: 'openjpeg.wasm' }).catch((error) => error);
+
+      rerender(view('https://files.test/second.pdf'));
+      await act(async () => {
+        answerLate();
+        expect(String(await settled)).toContain('Unable to load wasm data');
+      });
+
+      expect(screen.queryByText("Couldn't load the document")).not.toBeInTheDocument();
+      expect(screen.getByTestId('pdf-document')).toBeInTheDocument();
+
+      // The document now on screen still reports its own.
+      await act(async () => {
+        await expect(new PdfDecoderDataFactory({ wasmUrl: '/pdf/pdfjs-test/' })
+          .fetch({ kind: 'wasmUrl', filename: 'jbig2.wasm' })).rejects.toThrow('Unable to load wasm data');
+      });
+      expect(screen.getByText("Couldn't load the document")).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   // The local draft keeps what the signer typed through a refresh. It is written

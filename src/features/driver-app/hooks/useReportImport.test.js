@@ -26,11 +26,11 @@ import { REPORT_MAX_PAGES, REPORT_MAX_PAGE_CHARS, fileToPageImages, useReportImp
 const PNG = new File(['x'], 'record.png', { type: 'image/png' });
 
 function fakePdf(numPages) {
-    return { numPages, destroy: vi.fn().mockResolvedValue(undefined) };
+    return { numPages, loadingTask: { destroy: vi.fn(async () => undefined) } };
 }
 
 describe('fileToPageImages', () => {
-    it('renders a PDF page by page, up to the callable ceiling, and destroys the document', async () => {
+    it('renders a PDF page by page, up to the callable ceiling, and releases the document', async () => {
         const document = fakePdf(8);
         const loadPdf = vi.fn().mockResolvedValue(document);
         const renderPage = vi.fn().mockImplementation((_doc, n) => Promise.resolve(`data:image/jpeg;base64,p${n}`));
@@ -42,15 +42,15 @@ describe('fileToPageImages', () => {
         expect(result.pages).toHaveLength(REPORT_MAX_PAGES);
         expect(result.pages[0]).toBe('data:image/jpeg;base64,p1');
         expect(renderPage).toHaveBeenCalledTimes(REPORT_MAX_PAGES);
-        expect(document.destroy).toHaveBeenCalled();
+        expect(document.loadingTask.destroy).toHaveBeenCalled();
     });
 
-    it('destroys the document even when rendering fails', async () => {
+    it('releases the document even when rendering fails', async () => {
         const document = fakePdf(2);
         const loadPdf = vi.fn().mockResolvedValue(document);
         const renderPage = vi.fn().mockRejectedValue(new Error('canvas'));
         await expect(fileToPageImages(new File([''], 'x.pdf', { type: 'application/pdf' }), { loadPdf, renderPage })).rejects.toThrow('canvas');
-        expect(document.destroy).toHaveBeenCalled();
+        expect(document.loadingTask.destroy).toHaveBeenCalled();
     });
 
     it('refuses a PDF with no renderable page', async () => {

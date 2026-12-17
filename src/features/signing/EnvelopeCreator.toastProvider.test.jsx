@@ -5,7 +5,7 @@
 // provider, so they could not see it. The harness is
 // `EnvelopeCreator.editor.support.jsx`; all data is artificial.
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('@lib/firebase', async () => (await import('./EnvelopeCreator.editor.support')).libFirebaseMock());
@@ -20,8 +20,10 @@ vi.mock('./components/envelope-creator/FieldPropertiesPanel', async () => (await
 vi.mock('./components/envelope-creator/SignerPreviewDialog', async () => (await import('./EnvelopeCreator.editor.support')).signerPreviewDialogMock());
 
 import { ToastProvider } from '@shared/components/feedback';
+import { PdfDecoderDataFactory } from '@lib/pdf/pdfDecoderFetch';
 import EnvelopeCreator from './EnvelopeCreator';
 import { fs, loadPdf, resetHarness } from './EnvelopeCreator.editor.support';
+import { DECODER_UNAVAILABLE_WARNING } from './hooks/usePdfDecoderWarning';
 
 beforeEach(resetHarness);
 
@@ -49,4 +51,29 @@ it('keeps the edits to a template when a notification comes and goes', async () 
 
     expect(fs.getDoc).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText('Document title')).toHaveValue('Renamed');
+});
+
+// pdf.js draws a page without a scanned image it cannot decode and calls it
+// drawn; the sender is told before placing fields over the hole. The site
+// answers the decoder and its JavaScript copy with the app's own page.
+it('warns the sender when a scanned image in the PDF cannot be drawn', async () => {
+    render(
+        <ToastProvider>
+            <EnvelopeCreator companyId="co-1" onClose={vi.fn()} companyName="Artificial Carrier" />
+        </ToastProvider>,
+    );
+    await loadPdf();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<!doctype html>', {
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+    })));
+    try {
+        await act(async () => {
+            await expect(new PdfDecoderDataFactory({ wasmUrl: '/pdf/pdfjs-test/' })
+                .fetch({ kind: 'wasmUrl', filename: 'jbig2.wasm' })).rejects.toThrow('Unable to load wasm data');
+        });
+    } finally {
+        vi.unstubAllGlobals();
+    }
+
+    expect(await screen.findByText(DECODER_UNAVAILABLE_WARNING)).toBeInTheDocument();
 });

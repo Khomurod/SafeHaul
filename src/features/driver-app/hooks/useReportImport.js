@@ -32,13 +32,20 @@ function assertPageFits(dataUrl) {
 }
 
 /**
- * The PDF reader, fetched when a PDF is chosen: pdf.js is about 116 KB gzipped,
- * every driver opens the application page and few import a report.
+ * The PDF reader, fetched when a PDF is chosen: pdf.js is over 200 KB gzipped,
+ * every driver opens the application page and few import a report. What
+ * releases the document comes the same way, so the page loads none of it.
  */
 async function pdfReader(deps) {
-    if (deps.loadPdf && deps.renderPage) return { loadPdf: deps.loadPdf, renderPage: deps.renderPage };
-    const { loadPdfDocument, renderPageToDataUrl } = await import('@features/signing/utils/pdfPageRasterizer');
-    return { loadPdf: deps.loadPdf || loadPdfDocument, renderPage: deps.renderPage || renderPageToDataUrl };
+    const [{ releasePdfDocument }, rasterizer] = await Promise.all([
+        import('@lib/pdf/releasePdfDocument'),
+        deps.loadPdf && deps.renderPage ? {} : import('@features/signing/utils/pdfPageRasterizer'),
+    ]);
+    return {
+        loadPdf: deps.loadPdf || rasterizer.loadPdfDocument,
+        renderPage: deps.renderPage || rasterizer.renderPageToDataUrl,
+        release: releasePdfDocument,
+    };
 }
 
 /**
@@ -55,7 +62,7 @@ export async function fileToPageImages(file, deps = {}) {
     if (file.size > REPORT_MAX_FILE_BYTES) throw new Error('That file is too large. Please upload a file under 15 MB.');
 
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
-        const { loadPdf, renderPage } = await pdfReader(deps);
+        const { loadPdf, renderPage, release } = await pdfReader(deps);
         const document = await loadPdf(file);
         try {
             const count = Math.min(document.numPages, REPORT_MAX_PAGES);
@@ -67,7 +74,7 @@ export async function fileToPageImages(file, deps = {}) {
             if (pages.length === 0) throw new Error('Could not read any pages from that PDF.');
             return { pages, totalPages: document.numPages };
         } finally {
-            await document.destroy?.();
+            await release(document);
         }
     }
     if (IMAGE_TYPES.has(file.type)) {

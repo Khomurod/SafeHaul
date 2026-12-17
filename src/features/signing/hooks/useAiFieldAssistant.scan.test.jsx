@@ -106,6 +106,31 @@ describe('hybrid analysis', () => {
         expect(httpsCallable).toHaveBeenCalledWith(expect.anything(), 'analyzeEdocFieldPlacement', { timeout: ANALYZE_TIMEOUT_MS });
     });
 
+    // pdf.js 6 has no `document.destroy()`: a scan that called it would leave a
+    // worker running behind every scan of the session.
+    it('releases the PDF it loaded once the scan is over', async () => {
+        const { result } = setup();
+        await act(async () => {
+            await result.current.startScan({ scope: 'current' });
+        });
+
+        const document = await pdfMocks.loadPdfDocument.mock.results[0].value;
+        expect(document.loadingTask.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('releases it when the scan fails, too', async () => {
+        callable.mockRejectedValue(Object.assign(new Error('unreachable'), { code: 'functions/unavailable' }));
+
+        const { result } = setup();
+        await act(async () => {
+            await result.current.startScan({ scope: 'current' });
+        });
+
+        expect(result.current.error).toBe('Could not reach the AI service. Please try again.');
+        const document = await pdfMocks.loadPdfDocument.mock.results[0].value;
+        expect(document.loadingTask.destroy).toHaveBeenCalledTimes(1);
+    });
+
     it('skips the vision pass for a page fully described by embedded form widgets', async () => {
         pdfMocks.inspectPdfDocument.mockResolvedValue({
             rawSuggestions: [visionSuggestion({ page: 2, source: 'pdf', origin: 'widget', confidence: 0.97 })],

@@ -1,5 +1,6 @@
 import { compressImageFile, renderPageToDataUrl } from '@features/signing/utils/pdfPageRasterizer';
 import { fileToDataUrl } from '@features/driver-app/components/application/publicApplyHelpers';
+import { releasePdfDocument } from '@lib/pdf/releasePdfDocument';
 import { extractPdfText, loadPdf, MIN_CHARS_PER_DOCUMENT } from './pdfTextLayer';
 import { recognizePages } from './ocrFallback';
 
@@ -58,7 +59,7 @@ async function renderPages(file, deps) {
         }
         return pages;
     } finally {
-        await document.destroy?.();
+        await releasePdfDocument(document);
     }
 }
 

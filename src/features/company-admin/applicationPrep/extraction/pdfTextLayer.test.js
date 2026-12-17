@@ -17,7 +17,7 @@ let deps;
 
 beforeEach(() => {
     deps = {
-        load: vi.fn().mockResolvedValue({ numPages: 2, destroy: vi.fn() }),
+        load: vi.fn().mockResolvedValue({ numPages: 2, loadingTask: { destroy: vi.fn() } }),
         pageText: vi.fn().mockResolvedValue(REAL_PAGE),
     };
 });
@@ -44,7 +44,7 @@ describe('reading the text layer', () => {
     it('refuses a long document whose pages each hold a stray word', async () => {
         // A scan with a real-text headline per page: enough characters in total,
         // no page anyone could read.
-        deps.load.mockResolvedValue({ numPages: 40, destroy: vi.fn() });
+        deps.load.mockResolvedValue({ numPages: 40, loadingTask: { destroy: vi.fn() } });
         deps.pageText.mockResolvedValue('Page 3');
 
         const result = await extractPdfText({}, deps);
@@ -52,19 +52,19 @@ describe('reading the text layer', () => {
     });
 
     it('refuses a one-page document with a line of text on it', async () => {
-        deps.load.mockResolvedValue({ numPages: 1, destroy: vi.fn() });
+        deps.load.mockResolvedValue({ numPages: 1, loadingTask: { destroy: vi.fn() } });
         deps.pageText.mockResolvedValue('MEDICAL EXAMINER CERTIFICATE');
 
         const result = await extractPdfText({}, deps);
         expect(result.sufficient).toBe(false);
     });
 
-    it('destroys the document whatever happens', async () => {
-        const document = { numPages: 1, destroy: vi.fn() };
+    it('releases the document whatever happens', async () => {
+        const document = { numPages: 1, loadingTask: { destroy: vi.fn() } };
         deps.load.mockResolvedValue(document);
         deps.pageText.mockRejectedValue(new Error('corrupt page'));
 
         await expect(extractPdfText({}, deps)).rejects.toThrow('corrupt page');
-        expect(document.destroy).toHaveBeenCalled();
+        expect(document.loadingTask.destroy).toHaveBeenCalled();
     });
 });

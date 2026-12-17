@@ -23,7 +23,7 @@ let deps;
 beforeEach(() => {
     deps = {
         extractText: vi.fn().mockResolvedValue({ text: LONG_TEXT, pageCount: 2, pagesWithText: 2, sufficient: true }),
-        load: vi.fn().mockResolvedValue({ numPages: 2, destroy: vi.fn() }),
+        load: vi.fn().mockResolvedValue({ numPages: 2, loadingTask: { destroy: vi.fn() } }),
         renderPage: vi.fn(async (_doc, page) => `data:image/jpeg;base64,p${page}`),
         readImage: vi.fn().mockResolvedValue('data:image/jpeg;base64,photo'),
         // Re-encoding needs a canvas; null is what it answers without one.

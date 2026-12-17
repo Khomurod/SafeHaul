@@ -7,6 +7,7 @@ import {
 } from '@features/signing/utils/aiFieldSuggestions';
 import { inspectPdfDocument } from '@features/signing/utils/pdfFieldInspector';
 import { loadPdfDocument, renderPageToDataUrl } from '@features/signing/utils/pdfPageRasterizer';
+import { releasePdfDocument } from '@lib/pdf/releasePdfDocument';
 
 /**
  * AI Field Assistant — scan orchestration.
@@ -320,7 +321,7 @@ export function useAiFieldAssistant({ companyId, file, numPages, activePage, fie
                     abortRef.current = null;
                 }
                 try {
-                    await pdfDocument?.destroy?.();
+                    await releasePdfDocument(pdfDocument);
                 } catch (_) {
                     // A document that is already gone is not an error.
                 }

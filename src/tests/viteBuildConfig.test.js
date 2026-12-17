@@ -10,6 +10,7 @@ import firebaseConfigSource from '../lib/firebase/config.js?raw';
 import {
     OCR_ASSET_BASE, OCR_ASSET_FILES, OCR_WORKER_PATH,
 } from '../features/company-admin/applicationPrep/extraction/ocrAssets.js';
+import { PDF_DECODER_BASE, PDF_DECODER_FILES } from '../lib/pdf/pdfDecoders.js';
 
 const plugins = viteConfig.plugins.flat();
 const chunkFor = viteConfig.build.rolldownOptions.output.codeSplitting.groups[0].name;
@@ -34,7 +35,7 @@ describe('the production build', () => {
             nm('lucide-react/dist/esm/icons/trash-2.js'), nm('firebase/storage/dist/esm/index.esm.js'),
             '/home/app/src/App.jsx', '\0virtual:safehaul-glyph/Trash2',
         ]) expect(chunkFor(id), id).toBeUndefined();
-        expect(chunkFor(nm('pdfjs-dist/build/pdf.mjs'))).toBe('pdfjs');
+        expect(chunkFor(nm('pdfjs-dist/legacy/build/pdf.mjs'))).toBe('pdfjs');
     });
 
     it('preloads the Firebase config that config.js fetches, in builds only', () => {
@@ -48,42 +49,58 @@ describe('the production build', () => {
         expect(firebaseConfigSource).toContain("fetch('/__/firebase/init.json'");
     });
 
-    it('serves the OCR engine from this site, in the build and on the dev server', async () => {
+    // Each probe is a file the browser loads as JavaScript (`importScripts`, or
+    // pdf.js's `import()` of a decoder where WebAssembly is off) or as WebAssembly.
+    it.each([
+        {
+            what: 'the OCR engine', plugin: 'safehaul:ocr-assets', base: OCR_ASSET_BASE, files: OCR_ASSET_FILES,
+            probes: [[`${OCR_WORKER_PATH}?v=1`, 'text/javascript; charset=utf-8']],
+        },
+        {
+            what: "pdf.js's image decoders", plugin: 'safehaul:pdf-decoders', base: PDF_DECODER_BASE, files: PDF_DECODER_FILES,
+            probes: [
+                [`${PDF_DECODER_BASE}/jbig2.wasm`, 'application/wasm'],
+                [`${PDF_DECODER_BASE}/openjpeg_nowasm_fallback.js`, 'text/javascript; charset=utf-8'],
+            ],
+        },
+    ])('serves $what from this site, in the build and on the dev server', async ({ plugin: name, base, files, probes }) => {
         const require = createRequire(import.meta.url);
-        const ocr = plugins.find((p) => p?.name === 'safehaul:ocr-assets');
-        expect(ocr, 'the safehaul:ocr-assets plugin').toBeDefined();
-        expect(ocr.apply).toBeUndefined();
+        const plugin = plugins.find((p) => p?.name === name);
+        expect(plugin, `the ${name} plugin`).toBeDefined();
+        expect(plugin.apply).toBeUndefined();
 
         // The build: each file at its URL, byte for byte the installed one.
         const emitted = [];
-        ocr.generateBundle.call({ emitFile: (file) => emitted.push(file) });
+        plugin.generateBundle.call({ emitFile: (file) => emitted.push(file) });
         expect(emitted.map((file) => file.fileName).sort())
-            .toEqual(Object.keys(OCR_ASSET_FILES).map((served) => `${OCR_ASSET_BASE.slice(1)}/${served}`).sort());
+            .toEqual(Object.keys(files).map((served) => `${base.slice(1)}/${served}`).sort());
         for (const file of emitted) {
             expect(file.type, file.fileName).toBe('asset');
-            const source = OCR_ASSET_FILES[file.fileName.slice(OCR_ASSET_BASE.length)];
+            const source = files[file.fileName.slice(base.length)];
             expect(Buffer.compare(Buffer.from(file.source), fs.readFileSync(require.resolve(source))), file.fileName).toBe(0);
         }
 
-        // The dev server, and so the E2E run: the same URLs, as JavaScript where
-        // `importScripts` needs it; anything else goes on to Vite.
+        // The dev server, and so the E2E run: the same URLs, with the type the
+        // browser needs; anything else goes on to Vite.
         let handler;
-        ocr.configureServer({ middlewares: { use: (fn) => { handler = fn; } } });
+        plugin.configureServer({ middlewares: { use: (fn) => { handler = fn; } } });
         const serve = (url) => new Promise((done) => {
             const headers = {};
             const res = {
-                setHeader: (name, value) => { headers[name.toLowerCase()] = value; },
+                setHeader: (header, value) => { headers[header.toLowerCase()] = value; },
                 end: (body) => done({ headers, body }),
             };
             handler({ url }, res, () => done('next'));
         });
-        const worker = await serve(`${OCR_WORKER_PATH}?v=1`);
-        expect(worker.headers['content-type']).toBe('text/javascript; charset=utf-8');
-        expect(worker.body.length).toBeGreaterThan(0);
+        for (const [url, type] of probes) {
+            const file = await serve(url);
+            expect(file.headers['content-type'], url).toBe(type);
+            expect(file.body.length, url).toBeGreaterThan(0);
+        }
         expect(await serve('/src/main.jsx')).toBe('next');
 
-        // The installed tesseract.js is the version the URLs name.
-        expect(() => ocr.buildStart.call({ error: (message) => { throw new Error(message); } })).not.toThrow();
+        // The installed package is the version the URLs name.
+        expect(() => plugin.buildStart.call({ error: (message) => { throw new Error(message); } })).not.toThrow();
     });
 });
 

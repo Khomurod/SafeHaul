@@ -165,7 +165,7 @@ export function resetHarness() {
     vi.clearAllMocks();
     workbenchProps.length = 0;
     firestoreMocks.getDoc.mockResolvedValue({ exists: () => false });
-    pdfMocks.loadPdfDocument.mockResolvedValue({ destroy: vi.fn() });
+    pdfMocks.loadPdfDocument.mockResolvedValue({ loadingTask: { destroy: vi.fn() } });
     pdfMocks.inspectPdfDocument.mockResolvedValue({ rawSuggestions: [], manualReview: [], pagesWithText: [] });
     pdfMocks.renderPageToDataUrl.mockResolvedValue('data:image/jpeg;base64,AAA');
     callable.mockResolvedValue({ data: { suggestions: [aiSuggestion()], manualReview: [] } });

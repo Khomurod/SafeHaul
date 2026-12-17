@@ -6,6 +6,8 @@ import { fileURLToPath } from 'url';
 import path, { dirname } from 'path';
 import { splitGlyphRegistry } from './src/design-system/icons/splitGlyphRegistry.js';
 import { OCR_ASSET_BASE, OCR_ASSET_FILES } from './src/features/company-admin/applicationPrep/extraction/ocrAssets.js';
+import { PDFJS_LEGACY_ALIASES } from './src/lib/pdf/legacyBuild.js';
+import { PDF_DECODER_BASE, PDF_DECODER_FILES } from './src/lib/pdf/pdfDecoders.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -64,50 +66,78 @@ function preloadFirebaseConfig() {
   };
 }
 
+const CONTENT_TYPES = {
+  '.js': 'text/javascript; charset=utf-8', // importScripts and import() refuse other types
+  '.wasm': 'application/wasm',
+  '.gz': 'application/gzip',
+};
+
 /**
- * Serves the in-browser OCR engine from this site instead of the CDN tesseract.js
- * defaults to (`ocrAssets.js` says why). Each file is copied from `node_modules`,
- * so nothing is committed and the bytes follow the installed version: into the
- * build at its URL, and from the dev server at the same URL, so dev, the E2E run
- * and Hosting load the same paths. The build refuses a tesseract.js version that
- * `OCR_ASSET_BASE` does not name.
+ * Serves an installed package's files from this site instead of a CDN. Each file
+ * is copied from `node_modules`, so nothing is committed and the bytes follow the
+ * installed version: into the build at its URL, and from the dev server at the
+ * same URL, so dev, the E2E run and Hosting load the same paths. The directory
+ * names the package's version and the build refuses one it does not name, so an
+ * upgrade gets new URLs and no browser keeps an older copy.
  */
-function serveOcrAssets() {
-  const files = Object.entries(OCR_ASSET_FILES).map(([served, source]) => ({
-    url: `${OCR_ASSET_BASE}/${served}`,
+function serveInstalledFiles({ name, pkg, base, baseName, versionedBase, files, constants }) {
+  const served = Object.entries(files).map(([file, source]) => ({
+    url: `${base}/${file}`,
     path: requireFromRoot.resolve(source),
-    type: served.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'application/gzip',
+    type: CONTENT_TYPES[path.extname(file)] ?? 'text/plain; charset=utf-8',
   }));
   return {
-    name: 'safehaul:ocr-assets',
+    name,
     buildStart() {
-      const { version } = requireFromRoot('tesseract.js/package.json');
-      if (OCR_ASSET_BASE !== `/ocr/tesseract-${version}`) {
-        this.error(`OCR_ASSET_BASE is ${OCR_ASSET_BASE} but tesseract.js ${version} is installed: update ocrAssets.js`);
+      const { version } = requireFromRoot(`${pkg}/package.json`);
+      if (base !== versionedBase(version)) {
+        this.error(`${baseName} is ${base} but ${pkg} ${version} is installed: update ${constants}`);
       }
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const file = files.find((entry) => entry.url === (req.url || '').split('?')[0]);
+        const file = served.find((entry) => entry.url === (req.url || '').split('?')[0]);
         if (!file) return next();
-        res.setHeader('Content-Type', file.type); // importScripts refuses a non-JavaScript type
+        res.setHeader('Content-Type', file.type);
         res.end(readFileSync(file.path));
       });
     },
     generateBundle() {
-      for (const file of files) {
+      for (const file of served) {
         this.emitFile({ type: 'asset', fileName: file.url.slice(1), source: readFileSync(file.path) });
       }
     },
   };
 }
 
+/** The in-browser OCR engine, instead of the CDN tesseract.js defaults to (`ocrAssets.js` says why). */
+const serveOcrAssets = () => serveInstalledFiles({
+  name: 'safehaul:ocr-assets',
+  pkg: 'tesseract.js',
+  base: OCR_ASSET_BASE,
+  baseName: 'OCR_ASSET_BASE',
+  versionedBase: (version) => `/ocr/tesseract-${version}`,
+  files: OCR_ASSET_FILES,
+  constants: 'ocrAssets.js',
+});
+
+/** pdf.js's image decoders for scans, faxes and JPEG 2000 (`pdfDecoders.js` says why). */
+const servePdfDecoders = () => serveInstalledFiles({
+  name: 'safehaul:pdf-decoders',
+  pkg: 'pdfjs-dist',
+  base: PDF_DECODER_BASE,
+  baseName: 'PDF_DECODER_BASE',
+  versionedBase: (version) => `/pdf/pdfjs-${version}`,
+  files: PDF_DECODER_FILES,
+  constants: 'src/lib/pdf/pdfDecoders.js',
+});
+
 export default defineConfig({
   // In the build only: the glyph registry split one module per glyph, so each
   // screen carries only the glyphs it draws (the plugin's file says why), and
-  // the Firebase config requested with the page. The OCR engine's files are
-  // served in the build and on the dev server alike.
-  plugins: [react(), splitGlyphRegistry(), preloadFirebaseConfig(), serveOcrAssets()],
+  // the Firebase config requested with the page. The OCR engine's files and
+  // pdf.js's image decoders are served in the build and on the dev server alike.
+  plugins: [react(), splitGlyphRegistry(), preloadFirebaseConfig(), serveOcrAssets(), servePdfDecoders()],
   server: {
     host: '0.0.0.0',
     port: 5000,
@@ -115,14 +145,17 @@ export default defineConfig({
     allowedHosts: true,
   },
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@app': path.resolve(__dirname, './src/app'),
-      '@features': path.resolve(__dirname, './src/features'),
-      '@shared': path.resolve(__dirname, './src/shared'),
-      '@design-system': path.resolve(__dirname, './src/design-system'),
-      '@lib': path.resolve(__dirname, './src/lib'),
-    },
+    // A list rather than an object, because the pdf.js entries match by pattern:
+    // react-pdf's own imports get the legacy build (`legacyBuild.js` says why).
+    alias: [
+      ...PDFJS_LEGACY_ALIASES,
+      { find: '@', replacement: path.resolve(__dirname, './src') },
+      { find: '@app', replacement: path.resolve(__dirname, './src/app') },
+      { find: '@features', replacement: path.resolve(__dirname, './src/features') },
+      { find: '@shared', replacement: path.resolve(__dirname, './src/shared') },
+      { find: '@design-system', replacement: path.resolve(__dirname, './src/design-system') },
+      { find: '@lib', replacement: path.resolve(__dirname, './src/lib') },
+    ],
   },
   optimizeDeps: {
     exclude: [

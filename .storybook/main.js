@@ -10,10 +10,12 @@ const projectRoot = path.resolve(currentDir, '..');
 /**
  * The application build's own plugins: they shape the app's files (one module
  * per glyph, the Firebase config fetched early, the OCR engine's files under
- * `/ocr/`), and the catalog has no Firebase config to fetch and ships no OCR.
+ * `/ocr/`, pdf.js's image decoders under `/pdf/`), and the catalog has no
+ * Firebase config to fetch and ships no OCR and no PDF viewer.
  */
 const APP_BUILD_ONLY_PLUGINS = [
   'safehaul:split-glyph-registry', 'safehaul:preload-firebase-config', 'safehaul:ocr-assets',
+  'safehaul:pdf-decoders',
 ];
 
 /**
@@ -70,7 +72,7 @@ const config = {
     }
     // The application's chunking (the vendor chunk) and its build-only plugins
     // are dropped too: the catalog keeps the bundler's defaults, and does not
-    // carry the OCR engine's files.
+    // carry the OCR engine's files or pdf.js's decoders.
     if (viteConfig.build?.rolldownOptions?.output) {
       delete viteConfig.build.rolldownOptions.output.codeSplitting;
     }
@@ -98,19 +100,24 @@ const config = {
       },
     };
 
-    // Aliases are inherited from `vite.config.js`; restating them here keeps the
-    // catalog resolvable even if the app config is ever reorganised.
+    // Aliases are inherited from `vite.config.js`, a list since it also swaps in
+    // pdf.js's legacy build; restating the source folders after them keeps the
+    // catalog resolvable even if the app config is ever reorganised. The first
+    // entry that matches wins, so the inherited ones still come first.
+    const inherited = viteConfig.resolve?.alias ?? [];
     viteConfig.resolve = {
       ...viteConfig.resolve,
-      alias: {
-        '@': path.resolve(projectRoot, 'src'),
-        '@app': path.resolve(projectRoot, 'src/app'),
-        '@features': path.resolve(projectRoot, 'src/features'),
-        '@shared': path.resolve(projectRoot, 'src/shared'),
-        '@design-system': path.resolve(projectRoot, 'src/design-system'),
-        '@lib': path.resolve(projectRoot, 'src/lib'),
-        ...viteConfig.resolve?.alias,
-      },
+      alias: [
+        ...(Array.isArray(inherited)
+          ? inherited
+          : Object.entries(inherited).map(([find, replacement]) => ({ find, replacement }))),
+        { find: '@', replacement: path.resolve(projectRoot, 'src') },
+        { find: '@app', replacement: path.resolve(projectRoot, 'src/app') },
+        { find: '@features', replacement: path.resolve(projectRoot, 'src/features') },
+        { find: '@shared', replacement: path.resolve(projectRoot, 'src/shared') },
+        { find: '@design-system', replacement: path.resolve(projectRoot, 'src/design-system') },
+        { find: '@lib', replacement: path.resolve(projectRoot, 'src/lib') },
+      ],
     };
 
     return viteConfig;

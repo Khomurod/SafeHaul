@@ -13,7 +13,8 @@ import { getE2EQueryParam, isE2ETestMode } from '@lib/runtime/e2eMode';
 import { Button } from '@/design-system/components';
 import { ErrorState } from '@design-system/patterns';
 import { Document, Page } from 'react-pdf';
-import '@lib/pdf/pdfWorker';
+import { PDF_DOCUMENT_OPTIONS } from '@lib/pdf/pdfWorker';
+import { onPdfDecoderUnavailable, pdfDecoderRequestsMade } from '@lib/pdf/pdfDecoderFetch';
 import { Icon, Loader2, AlertTriangle, RefreshCw } from '@design-system/icons';
 
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -65,6 +66,10 @@ export function SigningDocumentView({
     const measuredDoc = useRef(null);
     const [docError, setDocError] = useState(null);
     const [docReloadKey, setDocReloadKey] = useState(0);
+    // The decoder requests made before the document on screen began loading
+    // (`pdfDecoderRequestsMade()`): they belonged to a document since replaced,
+    // or to the attempt Try again discarded.
+    const requestsBefore = useRef(0);
     const [scrollerWidth, setScrollerWidth] = useState(() => window.innerWidth);
 
     const isE2EMockShell =
@@ -95,6 +100,7 @@ export function SigningDocumentView({
     // RACE FIX: Reset per-document render state when pdfUrl changes to prevent
     // stale pages/aspects bleeding into a different document.
     useEffect(() => {
+        requestsBefore.current = pdfDecoderRequestsMade();
         setPageAspects({});
         setNearPages(new Set());
         measuredDoc.current = null;
@@ -107,6 +113,14 @@ export function SigningDocumentView({
         }
         setDocError(null);
     }, [request?.pdfUrl]);
+
+    // A scanned or faxed page needs an image decoder fetched from this site.
+    // Without one pdf.js still paints the page, the scan left out, and its fields
+    // would wake over a blank page: show the load error instead, whose Try again
+    // opens the document afresh (`pdfDecoderFetch.js`).
+    useEffect(() => onPdfDecoderUnavailable((url, requestNumber) => {
+        if (requestNumber > requestsBefore.current) setDocError('decoder_unavailable');
+    }), []);
 
     // Watch every page against the scroller, a margin beyond what is visible.
     // Without IntersectionObserver, every page paints, as before.
@@ -290,6 +304,7 @@ export function SigningDocumentView({
                         <Button
                             variant="primary"
                             onClick={() => {
+                                requestsBefore.current = pdfDecoderRequestsMade();
                                 setDocError(null);
                                 setNumPages(null);
                                 setRenderedPages(new Set());
@@ -315,6 +330,8 @@ export function SigningDocumentView({
                     <Document
                         key={docReloadKey}
                         file={request.pdfUrl}
+                        options={PDF_DOCUMENT_OPTIONS}
+                        suspense={false}
                         onLoadSuccess={handleDocumentLoad}
                         onLoadError={(err) => {
                             console.error('PDF load error:', err);

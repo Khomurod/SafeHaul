@@ -10,7 +10,7 @@
  */
 
 import { pdfjs } from 'react-pdf';
-import '@lib/pdf/pdfWorker';
+import { PDF_DOCUMENT_OPTIONS } from '@lib/pdf/pdfWorker';
 import { RASTER_MAX_WIDTH, RASTER_QUALITY } from './imageCompression';
 
 // The company's document reader takes it from here, with the rasterizer.
@@ -18,11 +18,11 @@ export { compressImageFile } from './imageCompression';
 
 /**
  * Load a File/Blob into a PDF.js document.
- * The caller owns the returned document and must call `destroy()`.
+ * The caller owns the returned document: release it with `releasePdfDocument`.
  */
 export async function loadPdfDocument(file) {
     const data = await file.arrayBuffer();
-    return pdfjs.getDocument({ data }).promise;
+    return pdfjs.getDocument({ data, ...PDF_DOCUMENT_OPTIONS }).promise;
 }
 
 /**
