@@ -16,8 +16,9 @@ const { db } = require('../firebaseAdmin');
 const draft = require('../shared/applicationDraft');
 const prepared = require('../shared/companyPreparedDraft');
 const { trimTo } = require('../shared/plainText');
+const { observedLegacyIp } = require('../shared/clientIp');
 function clientIp(context) {
-    return context.rawRequest?.ip || 'unknown_guest';
+    return observedLegacyIp(context.rawRequest, 'draft') || 'unknown_guest';
 }
 
 /** Trims and bounds a string that arrived from a browser. */

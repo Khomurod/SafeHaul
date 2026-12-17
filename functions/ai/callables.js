@@ -30,7 +30,7 @@
 const { buildProviderRow, listAiProviders } = require('./callables/list');
 const { diagnoseAiCredentialAccess, revealAiCredential } = require('./callables/credentials');
 const {
-    deleteAiCredential, saveAiCredential, setAiProviderEnabled,
+    deleteAiCredential, saveAiCredential, setAiJobProviderOrder, setAiProviderEnabled,
     setAiProviderPriority, updateAiProviderConfig,
 } = require('./callables/mutations');
 const { testAiProvider } = require('./callables/health');
@@ -48,6 +48,7 @@ exports.saveAiCredential = saveAiCredential;
 exports.deleteAiCredential = deleteAiCredential;
 exports.setAiProviderEnabled = setAiProviderEnabled;
 exports.setAiProviderPriority = setAiProviderPriority;
+exports.setAiJobProviderOrder = setAiJobProviderOrder;
 exports.updateAiProviderConfig = updateAiProviderConfig;
 exports.testAiProvider = testAiProvider;
 exports.diagnoseAiCredentialAccess = diagnoseAiCredentialAccess;

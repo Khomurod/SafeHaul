@@ -166,7 +166,7 @@ describe('CompanyAdminDashboard Smoke Tests', () => {
             .toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Hired: 2' }))
             .toBeInTheDocument();
-        // The team leaderboard is gone; the daily call statistics stay for Super Admin → Analytics.
+        // The team leaderboard is gone.
         expect(screen.queryByRole('heading', { name: /leaderboard/i })).toBeNull();
         expect(screen.queryByRole('table', { name: /leaderboard/i })).toBeNull();
         // In its place, this month's brief.

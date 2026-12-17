@@ -42,6 +42,39 @@ function byPreference(patterns) {
 
 const usable = (item) => item.chat !== false && !item.deprecated && !item.alias;
 
+/**
+ * `claude-sonnet-5-5` → line `sonnet`, version [5, 5]. Anthropic writes a
+ * version with hyphens. The minor part is one or two digits, so a dated
+ * snapshot (`claude-sonnet-4-20250514`) is not read as version [4, 20250514].
+ */
+const CLAUDE_NAME = /^claude-(sonnet|haiku)-(\d{1,2})(?:-(\d{1,2}))?$/;
+/** The lines the check may pick, preferred first. */
+const CLAUDE_LINES = Object.freeze(['sonnet', 'haiku']);
+/**
+ * The oldest generation the check may pick. Earlier Sonnet and Haiku versions
+ * cost more than their 5.5 successors, and Haiku 4.5 refuses the `effort` the
+ * adapter sends.
+ */
+const CLAUDE_FIRST_GENERATION = 5;
+
+/**
+ * Claude candidates: the Sonnet line, then the Haiku line, newest first.
+ * Opus, Fable and Mythos cost more and are never candidates, so the check
+ * cannot move Claude to a pricier line. The catalogue's own `line` must agree
+ * with the name: Anthropic says not to infer a line from an id.
+ */
+function claudeCandidates(accepts) {
+    return (entries) => entries
+        .flatMap((item) => {
+            const name = CLAUDE_NAME.exec(item.id);
+            const generation = name ? Number(name[2]) : 0;
+            if (!name || name[1] !== item.line || generation < CLAUDE_FIRST_GENERATION || !accepts(item)) return [];
+            return [{ id: item.id, rank: CLAUDE_LINES.indexOf(name[1]), version: [generation, Number(name[3] || 0)] }];
+        })
+        .sort((a, b) => a.rank - b.rank || b.version[0] - a.version[0] || b.version[1] - a.version[1])
+        .map(({ id }) => id);
+}
+
 const RULES = Object.freeze({
     // Every stable Flash model reads images and answers in a schema; Pro is left
     // out because its free allowance is too small to serve a lane.
@@ -63,6 +96,11 @@ const RULES = Object.freeze({
             entries.filter((item) => item.vision === true),
         ),
         [LANES.TEXT]: byPreference([/^ministral-\d+b-\d{4}$/, /^mistral-small-\d{4}$/, /^mistral-medium-\d{4}$/]),
+    },
+    // Anthropic says which models read images.
+    anthropic: {
+        [LANES.VISION]: claudeCandidates((item) => item.vision === true),
+        [LANES.TEXT]: claudeCandidates(() => true),
     },
 });
 

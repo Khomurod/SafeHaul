@@ -67,6 +67,24 @@ describe('model pin reconciliation', () => {
         expect(result.providers.find((entry) => entry.providerId === 'groq').status).toBe('ok');
     });
 
+    it('reads Anthropic\'s model list and checks both Claude versions', async () => {
+        const listed = await diagnoseModelPins({
+            fetchImpl: catalogueReturning({ anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'] }),
+        });
+        const anthropic = listed.providers.find((entry) => entry.providerId === 'anthropic');
+
+        expect(anthropic.status).toBe('ok');
+        expect(anthropic.pins.map((pin) => pin.model).sort()).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5']);
+
+        // A retired version is left out of the list, so its pin reads stale.
+        const retired = await diagnoseModelPins({
+            fetchImpl: catalogueReturning({ anthropic: ['claude-sonnet-5-5'] }),
+        });
+        const stale = retired.providers.find((entry) => entry.providerId === 'anthropic');
+        expect(stale.status).toBe('stale');
+        expect(stale.pins.find((pin) => pin.model === 'claude-haiku-5-5').present).toBe(false);
+    });
+
     it('tolerates a policy suffix the vendor does not list back', async () => {
         // Hugging Face accepts `openai/gpt-oss-120b:fastest`, where `:fastest`
         // selects a provider policy and is not part of the listed model id.

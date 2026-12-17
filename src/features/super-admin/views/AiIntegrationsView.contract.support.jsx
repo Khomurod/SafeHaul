@@ -4,16 +4,16 @@
  * The properties pinned here are the ones the page exists to provide, and each
  * is a real regression risk:
  *
- *  - every provider is listed, in the router's own fallback order;
- *  - credentials are masked as `********` and no plaintext exists in the
- *    initial DOM;
- *  - a reveal is one request for one credential, and revealing one never leaves
- *    another revealed;
- *  - a revealed value clears after 30 seconds, on a second press, when the tab
- *    is hidden, and on unmount;
+ *  - every service is listed, those with a key first, each group in the
+ *    router's own default order, with what it can do and whether it works;
+ *  - keys are masked as `********` and no plaintext exists in the initial DOM;
+ *  - Show is one request for one key, and showing one never leaves another
+ *    shown;
+ *  - a shown key clears after 30 seconds, on a second press, when the tab is
+ *    hidden, and on unmount;
  *  - nothing is written to localStorage, sessionStorage or a data attribute;
  *  - a stale session is answered with re-authentication and the action retried;
- *  - deletion needs the provider name typed back;
+ *  - deleting a key needs the service's name typed back;
  *  - a cancelled re-authentication never reports success.
  *
  * Every provider name here is a real vendor because the page's whole purpose is
@@ -39,7 +39,8 @@
    an HMR module; nothing here renders outside vitest. */
 
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, vi } from 'vitest';
 
 export const callables = {};
@@ -51,6 +52,7 @@ export const httpsCallable = vi.fn((_functions, name) => {
 export const showSuccess = vi.fn();
 export const showError = vi.fn();
 export const showInfo = vi.fn();
+export const showWarning = vi.fn();
 export const reauthenticateWithCredential = vi.fn();
 
 export function firebaseFunctionsMock() {
@@ -74,7 +76,7 @@ export function firebaseAuthMock() {
 
 export function feedbackMock() {
     return {
-        useToast: () => ({ showSuccess, showError, showInfo }),
+        useToast: () => ({ showSuccess, showError, showInfo, showWarning }),
     };
 }
 
@@ -157,29 +159,90 @@ const PROVIDERS = [
     provider('huggingface', 'Hugging Face', 8),
 ];
 
-const MEDIA_PROVIDERS = [
-    {
-        id: 'pexels', displayName: 'Pexels', priority: 1, licenceName: 'Pexels License',
-        licenceUrl: 'https://www.pexels.com/license/', allowsHosting: true,
-        attributionRequired: false, requiresCredential: true, configured: false,
-        credentialFields: [{ name: 'apiKey', label: 'API key', description: 'Pexels key.', configured: false, maskedValue: '********' }],
-    },
-    {
-        id: 'openverse', displayName: 'Openverse', priority: 3, licenceName: null,
-        licenceUrl: null, allowsHosting: false, attributionRequired: true,
-        requiresCredential: false, configured: true,
-        credentialFields: [{ name: 'accessToken', label: 'Access token (optional)', description: 'Openverse token.', configured: false, maskedValue: '********' }],
-    },
-];
-
 const REAL_SECRET = 'gsk-do-not-render-this-value';
+
+/** Those the registry gives image understanding, in the fixture's order. */
+const PHOTO_SERVICES = ['groq', 'gemini', 'mistral', 'openrouter', 'huggingface'];
+/** Of those, the ones that read five pages at once. */
+const FIVE_PAGE_SERVICES = ['gemini', 'mistral', 'openrouter'];
+
+/**
+ * The five AI jobs as `listAiProviders` describes them in `routing.jobs`
+ * (`functions/ai/registry/jobs.js`), without their orders.
+ */
+const JOBS = Object.freeze([
+    {
+        id: 'licence_photo',
+        label: "Read a driver's licence photo",
+        description: "CDL auto-fill in a driver's application, and a licence a carrier sends as photos.",
+        taskTypes: ['cdl_extraction'],
+        needs: 'photos',
+        capabilities: ['vision', 'structured_json'],
+        maxPages: 5,
+    },
+    {
+        id: 'reports',
+        label: 'Import PSP and MVR reports',
+        description: "An applicant's own PSP report or MVR, and one a carrier sends as photos.",
+        taskTypes: ['psp_report_extraction', 'mvr_extraction'],
+        needs: 'photos',
+        capabilities: ['vision', 'structured_json'],
+        maxPages: 5,
+    },
+    {
+        id: 'company_documents',
+        label: 'Read company documents',
+        description: "A carrier's attached paperwork read as text, and medical cards sent as photos.",
+        taskTypes: ['application_document_extraction', 'medical_card_extraction'],
+        needs: 'photos',
+        capabilities: ['text', 'structured_json', 'long_context', 'vision'],
+        maxPages: 5,
+    },
+    {
+        id: 'edoc_fields',
+        label: 'Place fields in E-Docs',
+        description: "The AI Field Assistant's signer-field placement on E-Doc pages.",
+        taskTypes: ['edoc_field_placement'],
+        needs: 'photos',
+        capabilities: ['vision', 'structured_json'],
+        maxPages: 5,
+    },
+    {
+        id: 'blog',
+        label: 'Write blog articles',
+        description: 'Writing, fact-checking and scoring News & Insights articles.',
+        taskTypes: ['article_generation', 'article_fact_check', 'article_editor_review', 'capability_claim_check', 'topic_selection'],
+        needs: 'text',
+        capabilities: ['article_writing', 'structured_json', 'long_context', 'text'],
+        maxPages: 0,
+    },
+]);
+
+/**
+ * `routing.jobs` for an order: each job with the services that can do it, its
+ * own order from `own` (`null` without one) and the walk its tasks take.
+ */
+function jobsFor(order, own = {}) {
+    return JOBS.map((job) => {
+        const capable = job.needs === 'photos'
+            ? PHOTO_SERVICES
+            : order.filter((id) => id !== 'cloudflare');
+        return {
+            ...job,
+            capableProviderIds: capable,
+            maxPagesProviderIds: job.maxPages > 1 ? FIVE_PAGE_SERVICES : capable,
+            ownOrder: own[job.id] || null,
+            effectiveOrder: own[job.id] || order,
+        };
+    });
+}
 
 /**
  * The routing summary the server returns alongside the rows: the effective
- * order, whether it is the shipped default, and per kind of task which
- * providers would actually be reached.
+ * order, whether it is the shipped default, per kind of task which providers
+ * would actually be reached, and each job's order.
  */
-function routingFor(providers, { usingDefaultOrder = true } = {}) {
+function routingFor(providers, { usingDefaultOrder = true, own = {} } = {}) {
     const laneRow = (row, capable) => ({
         providerId: row.id,
         eligible: capable && row.configured && row.enabled && !row.cooldown.active,
@@ -193,11 +256,9 @@ function routingFor(providers, { usingDefaultOrder = true } = {}) {
         model: 'model-a',
     });
 
-    // Only these four declare vision in the registry.
-    const VISION = new Set(['gemini', 'mistral', 'openrouter', 'huggingface']);
-
+    const order = providers.map((row) => row.id);
     return {
-        order: providers.map((row) => row.id),
+        order,
         usingDefaultOrder,
         lanes: [
             {
@@ -210,9 +271,10 @@ function routingFor(providers, { usingDefaultOrder = true } = {}) {
                 id: 'vision',
                 label: 'Document images',
                 description: 'CDL auto-fill and e-document field placement.',
-                providers: providers.map((row) => laneRow(row, VISION.has(row.id))),
+                providers: providers.map((row) => laneRow(row, PHOTO_SERVICES.includes(row.id))),
             },
         ],
+        jobs: jobsFor(order, own),
     };
 }
 
@@ -230,7 +292,6 @@ function stubCallables(overrides = {}) {
             generatedAt: '2026-08-02T12:00:00Z',
         },
     });
-    callables.listMediaProviders = vi.fn().mockResolvedValue({ data: { providers: MEDIA_PROVIDERS } });
     callables.revealAiCredential = vi.fn().mockResolvedValue({
         data: { providerId: 'groq', field: 'apiKey', value: REAL_SECRET, unavailableReason: null },
     });
@@ -240,6 +301,9 @@ function stubCallables(overrides = {}) {
     callables.setAiProviderPriority = vi.fn().mockResolvedValue({
         data: { saved: true, order: PROVIDERS.map((row) => row.id) },
     });
+    callables.setAiJobProviderOrder = vi.fn(async ({ jobId, providerIds }) => ({
+        data: { jobId, ownOrder: providerIds, effectiveOrder: providerIds || PROVIDERS.map((row) => row.id), saved: true },
+    }));
     callables.updateAiProviderConfig = vi.fn().mockResolvedValue({ data: { settings: {} } });
     callables.testAiProvider = vi.fn().mockResolvedValue({
         // Mirrors the real callable's response, `capabilities` included. A stub
@@ -259,8 +323,6 @@ function stubCallables(overrides = {}) {
             ],
         },
     });
-    callables.saveMediaCredential = vi.fn().mockResolvedValue({ data: { saved: true } });
-    callables.deleteMediaCredential = vi.fn().mockResolvedValue({ data: { deleted: true } });
     callables.listAiTelemetry = vi.fn().mockResolvedValue({
         data: { entries: [], truncated: false, windowSize: 0 },
     });
@@ -299,28 +361,48 @@ function stubCallables(overrides = {}) {
     Object.assign(callables, overrides);
 }
 
-async function renderView() {
+/**
+ * The view inside a router, as the panel renders it: the More tab links to
+ * Blog Posts with the panel's own link (`ScreenLink`), which needs one.
+ */
+function renderInRouter(ui) {
+    return render(<MemoryRouter initialEntries={['/super-admin/ai-integrations']}>{ui}</MemoryRouter>);
+}
+
+/**
+ * Renders the page, waits for the list to arrive (the Jobs tab, first, draws
+ * the default order from it), then opens `tab` when one is named: "Services"
+ * holds the services list and their models, "Log" the transactions and "More"
+ * the checks.
+ */
+async function renderView({ tab } = {}) {
     const { AiIntegrationsView } = await import('./AiIntegrationsView');
-    const utils = render(<AiIntegrationsView />);
-    // `getAllByText`: a provider is named in the routing-order list, in the
-    // per-task eligibility cards and in the configuration table. All three are
-    // the point of the page, so its name is legitimately on screen more than
-    // once.
+    const utils = renderInRouter(<AiIntegrationsView />);
     await waitFor(() => expect(screen.getAllByText('Groq').length).toBeGreaterThan(0));
+    if (tab) fireEvent.click(screen.getByRole('tab', { name: tab }));
     return utils;
 }
 
-/** The routing-order list, which is where reordering happens. */
-const orderList = () => screen.getByRole('list', { name: 'AI provider routing order' });
+/** The Show control of one service's key. */
+function revealButton(serviceName) {
+    return screen.getByRole('button', { name: `Show ${serviceName} key` });
+}
 
-/** The provider names in the routing-order list, top to bottom. */
-const orderedNames = () => within(orderList())
-    .getAllByRole('listitem')
-    .map((item) => item.querySelector('.font-semibold')?.textContent);
+/** The services list on the Services tab. */
+function servicesTable() {
+    return screen.getByRole('table', { name: 'AI services' });
+}
 
-/** The eye control for one provider's credential field. */
-function revealButton(providerName, fieldLabel = 'API key') {
-    return screen.getByRole('button', { name: `Reveal ${providerName} ${fieldLabel}` });
+/** One service's row in the services list, found by its row header. */
+function serviceRow(serviceName) {
+    const escaped = serviceName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return within(servicesTable()).getByRole('rowheader', { name: new RegExp(`^${escaped}`) }).closest('tr');
+}
+
+/** Opens a service's "More" menu with a press and returns the menu. */
+function openMoreMenu(serviceName) {
+    fireEvent.click(screen.getByRole('button', { name: `More actions for ${serviceName}` }));
+    return screen.getByRole('menu', { name: `More actions for ${serviceName}` });
 }
 
 /** The original suite's `beforeEach` body, verbatim, for each suite to call. */
@@ -337,12 +419,13 @@ export {
     versionsFor,
     provider,
     PROVIDERS,
-    MEDIA_PROVIDERS,
     REAL_SECRET,
     routingFor,
     stubCallables,
+    renderInRouter,
     renderView,
-    orderList,
-    orderedNames,
     revealButton,
+    servicesTable,
+    serviceRow,
+    openMoreMenu,
 };

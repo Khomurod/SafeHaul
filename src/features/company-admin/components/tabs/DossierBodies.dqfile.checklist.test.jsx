@@ -242,7 +242,7 @@ describe('DQFileTab — the date on a record', () => {
         expect(fs.updateDoc).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1' }), { expirationDate: '2028-01-31' });
         expect(logActivity).toHaveBeenCalledWith(
             'co-1', 'applications', 'app-1', 'dq_file_updated',
-            'Set the valid-until date of DQ file: Medical Card - medcard.pdf to 2028-01-31', 'user',
+            'Set the valid-until date of DQ file: Medical Card - medcard.pdf to Jan 31, 2028', 'user',
         );
         expect(screen.queryByLabelText('Valid until')).toBeNull();
         await waitFor(() => expect(document.activeElement).toBe(

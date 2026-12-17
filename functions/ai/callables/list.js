@@ -13,6 +13,7 @@ const { assertSuperAdmin, assertWithinRateLimit } = require('../../environmentVa
 const { ACTIONS, RESULTS, recordAuditEvent } = require('../../environmentVault/audit');
 const { PROVIDERS, missingRequiredConfig, resolveModel } = require('../registry/providers');
 const { CAPABILITIES, CAPABILITY_LABELS } = require('../registry/capabilities');
+const { JOBS, canDoJob, readsLargestRequest } = require('../registry/jobs');
 const { describeRouting } = require('../router/router');
 const routingOrder = require('../router/order');
 const store = require('../credentials/store');
@@ -166,14 +167,49 @@ const ROUTING_LANES = Object.freeze([
 ]);
 
 /**
+ * Each job an operator can order providers for: what it covers and needs, which
+ * providers can do it, its own order (`null` when it has none) and the order
+ * its tasks walk now.
+ *
+ * `effectiveOrder` comes from the router's own rule (`orderProvidersForJob`), so
+ * the screen and the router cannot disagree. It is the walk, not a promise:
+ * each task still skips a provider that cannot do it, is off, is not set up or
+ * is resting, as `lanes` shows. `capableProviderIds` is what an own order may
+ * list (`setAiJobProviderOrder` refuses the rest), and it must hold one of
+ * `maxPagesProviderIds`, those that read the job's `maxPages` at once.
+ */
+function buildJobSummaries({ providerIds, byJob }) {
+    return JOBS.map((job) => {
+        const capable = PROVIDERS.filter((provider) => canDoJob(provider, job));
+        return {
+            id: job.id,
+            label: job.label,
+            description: job.description,
+            taskTypes: [...job.taskTypes],
+            needs: job.needs,
+            capabilities: [...job.capabilities],
+            maxPages: job.maxPages,
+            capableProviderIds: capable.map((provider) => provider.id),
+            maxPagesProviderIds: capable
+                .filter((provider) => readsLargestRequest(provider, job))
+                .map((provider) => provider.id),
+            ownOrder: routingOrder.jobOwnOrder(PROVIDERS, byJob[job.id], job),
+            effectiveOrder: routingOrder.orderProvidersForJob(PROVIDERS, providerIds, byJob[job.id], job)
+                .map((provider) => provider.id),
+        };
+    });
+}
+
+/**
  * The effective routing order plus, per lane, which providers are eligible and
- * why the rest are not.
+ * why the rest are not, and each job's order.
  *
  * `describeRouting` is the router's own function, given the configs already
  * read here so the collection is not re-read once per lane. Nothing in this
  * file re-implements an eligibility rule.
  */
-async function buildRoutingSummary(configs, storedOrder) {
+async function buildRoutingSummary(configs, orders) {
+    const storedOrder = orders.providerIds;
     const order = routingOrder.orderProviders(PROVIDERS, storedOrder).map((provider) => provider.id);
     const lanes = [];
 
@@ -193,6 +229,7 @@ async function buildRoutingSummary(configs, storedOrder) {
         // two lists by eye.
         usingDefaultOrder: storedOrder.length === 0,
         lanes,
+        jobs: buildJobSummaries(orders),
     };
 }
 
@@ -202,10 +239,11 @@ exports.listAiProviders = onCall(callableOptions, async (request) => {
 
     try {
         const configs = await store.readAllConfigs();
-        // Reads as `[]` when the document is absent or unreadable, which is
-        // what makes the console show the registry order rather than an error.
-        const storedOrder = await routingOrder.readProviderOrder();
-        const ordered = routingOrder.orderProviders(PROVIDERS, storedOrder);
+        // Reads as nothing stored when the document is absent or unreadable,
+        // which is what makes the console show the registry order rather than
+        // an error. One read for the default order and every job's.
+        const orders = await routingOrder.readRoutingOrders();
+        const ordered = routingOrder.orderProviders(PROVIDERS, orders.providerIds);
 
         const providers = [];
         for (let index = 0; index < ordered.length; index += 1) {
@@ -221,7 +259,7 @@ exports.listAiProviders = onCall(callableOptions, async (request) => {
 
         return {
             providers,
-            routing: await buildRoutingSummary(configs, storedOrder),
+            routing: await buildRoutingSummary(configs, orders),
             telemetry: await readRecentTelemetry(25),
             generatedAt: new Date().toISOString(),
         };

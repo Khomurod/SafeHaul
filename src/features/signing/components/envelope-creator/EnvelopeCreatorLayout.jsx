@@ -7,7 +7,7 @@
 // through props. The compact editor is a different arrangement, not a
 // different editor — both layouts render the same components with the same
 // prop bundles the component builds.
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { ConfirmDialog } from '@design-system/patterns';
 import { getFieldIcon } from './fieldDefinitions';
 import { FieldPropertiesPanel } from './FieldPropertiesPanel';
@@ -134,6 +134,25 @@ export function EnvelopeCreatorLayout({
         if (onClose) onClose();
     }, [saveState, onClose]);
 
+    /**
+     * A field type picked in a sheet closes the sheet, so the new field is in
+     * sight at once: on a phone the sheet covers nearly the whole canvas, and a
+     * field added behind it can be neither seen nor moved. The field is added
+     * once the sheet has gone and handed focus back to the toolbar, which is
+     * when a pinch-zoomed view has settled where the user will look.
+     */
+    const fieldPickedInSheetRef = useRef(null);
+    const addFieldFromSheet = useCallback((templateId) => {
+        fieldPickedInSheetRef.current = templateId;
+        setMobileSheet(null);
+    }, []);
+    useEffect(() => {
+        const templateId = fieldPickedInSheetRef.current;
+        if (mobileSheet || !templateId) return;
+        fieldPickedInSheetRef.current = null;
+        addField(templateId);
+    }, [mobileSheet, addField]);
+
     /** Opening the AI sheet also selects the tab it is meant to show. */
     const openMobileSheet = (key) => {
         if (key === 'ai') setInspectorTab(INSPECTOR_TABS.AI);
@@ -199,6 +218,7 @@ export function EnvelopeCreatorLayout({
     /** One rail section at a time, inside a sheet rather than a fixed column. */
     const sheetSidebarProps = (section) => ({
         ...sidebarProps,
+        addField: addFieldFromSheet,
         initialOpenSections: { setup: section === 'setup', add: section === 'add', placed: section === 'fields' },
         className: 'flex w-full flex-col',
         label: 'Envelope setup',

@@ -14,6 +14,7 @@ vi.mock('../services/applicationFileLink', () => ({ signedApplicationFileUrl: mo
 vi.mock('@shared/components/feedback/ToastProvider', () => ({ useToast: () => ({ showError: mockShowError }) }));
 
 import { PreservedApplicationView } from './PreservedApplicationView';
+import { pretendDeviceLocale } from '@/tests/deviceLocale.support';
 
 afterEach(cleanup);
 
@@ -132,7 +133,22 @@ describe('PreservedApplicationView', () => {
     it('states three-year coverage and its gaps', () => {
         render(<PreservedApplicationView record={RECORD} />);
         expect(screen.getByText(/Accounts for 35 of 36 months/)).toBeInTheDocument();
-        expect(screen.getByText(/2026-07 to 2026-07/)).toBeInTheDocument();
+        expect(screen.getByText(/07\/2026 to 07\/2026/)).toBeInTheDocument();
+    });
+
+    it('reads its dates month first on a device that reads them day first', () => {
+        const restore = pretendDeviceLocale('ru-RU');
+        // A US zone, so the instant falls on July 14 wherever the suite runs.
+        const zone = process.env.TZ;
+        process.env.TZ = 'America/Chicago';
+        try {
+            render(<PreservedApplicationView record={RECORD} />);
+            expect(screen.getByText(/Accepted July 14, 2026(,| at) \d{2}:\d{2} [AP]M/)).toBeInTheDocument();
+            expect(screen.getByText(/07\/2026 to 07\/2026/)).toBeInTheDocument();
+        } finally {
+            if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+            restore();
+        }
     });
 
     it('describes an unrecorded question instead of printing its id, and keeps the answer', () => {

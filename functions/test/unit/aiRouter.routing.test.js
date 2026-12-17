@@ -40,7 +40,8 @@ describe('provider ordering', () => {
         // Gemini leads and Groq is the fallback, by owner decision: on the free
         // tiers Groq's model writes far shorter articles than Gemini's, while
         // Gemini's request cap makes it the less available of the two. Gemini
-        // for quality, Groq for availability.
+        // for quality, Groq for availability. Anthropic, which has no free
+        // tier, comes last.
         expect(DEFAULT_FALLBACK_ORDER).toEqual([
             'gemini',
             'groq',
@@ -50,6 +51,7 @@ describe('provider ordering', () => {
             'sambanova',
             'openrouter',
             'huggingface',
+            'anthropic',
         ]);
     });
 
@@ -119,7 +121,7 @@ describe('the operator-chosen routing order', () => {
         // Hugging Face first, then the registry order minus Hugging Face.
         expect(walk).toEqual([
             'huggingface', 'gemini', 'groq', 'cloudflare',
-            'mistral', 'cerebras', 'sambanova', 'openrouter',
+            'mistral', 'cerebras', 'sambanova', 'openrouter', 'anthropic',
         ]);
     });
 
@@ -358,6 +360,7 @@ describe('capability gating', () => {
             mistral: { enabled: false },
             openrouter: { enabled: false },
             huggingface: { enabled: false },
+            anthropic: { enabled: false },
         }));
 
         await expect(runAiTask(visionTask())).rejects.toMatchObject({ category: 'not_configured' });

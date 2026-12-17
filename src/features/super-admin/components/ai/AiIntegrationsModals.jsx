@@ -1,25 +1,17 @@
 /**
- * The dialogs of the AI Integrations screen: credential add/replace, the
- * typed-back credential deletion, and the re-authentication prompt that
- * `useReauthGuard` builds. `AiIntegrationsView.jsx` owns all of their state.
+ * The dialogs of the AI Integrations screen: a key's Add and Replace, the
+ * typed-back key deletion, a service's Settings, and the re-authentication
+ * prompt that `useReauthGuard` builds. Their state is the page's
+ * (`useAiServices`), so each opens over whichever tab asked for it.
  */
 
 import React from 'react';
 import { AiCredentialModal } from './AiCredentialModal';
 import { AiCredentialDeleteDialog } from './AiCredentialDeleteDialog';
+import { AiServiceSettingsDialog } from './AiServiceSettingsDialog';
 
-export function AiIntegrationsModals({
-    credentialModal,
-    setCredentialModal,
-    handleSaveCredential,
-    deleteTarget,
-    setDeleteTarget,
-    deleting,
-    deleteError,
-    setDeleteError,
-    handleDelete,
-    reauthPrompt,
-}) {
+export function AiIntegrationsModals({ services, reauthPrompt }) {
+    const { credentialModal, deleteTarget, settingsTarget } = services;
     return (
         <>
             {credentialModal && (
@@ -27,8 +19,8 @@ export function AiIntegrationsModals({
                     provider={credentialModal.provider}
                     field={credentialModal.field}
                     mode={credentialModal.mode}
-                    onSubmit={handleSaveCredential}
-                    onCancel={() => setCredentialModal(null)}
+                    onSubmit={services.handleSaveCredential}
+                    onCancel={services.closeKey}
                 />
             )}
 
@@ -36,10 +28,18 @@ export function AiIntegrationsModals({
                 <AiCredentialDeleteDialog
                     provider={deleteTarget.provider}
                     field={deleteTarget.field}
-                    loading={deleting}
-                    error={deleteError}
-                    onConfirm={handleDelete}
-                    onCancel={() => { setDeleteTarget(null); setDeleteError(null); }}
+                    loading={services.deleting}
+                    error={services.deleteError}
+                    onConfirm={services.handleDelete}
+                    onCancel={services.closeDelete}
+                />
+            )}
+
+            {settingsTarget && (
+                <AiServiceSettingsDialog
+                    provider={settingsTarget}
+                    onSubmit={services.handleSaveSettings}
+                    onCancel={services.closeSettings}
                 />
             )}
 

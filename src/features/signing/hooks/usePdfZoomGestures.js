@@ -9,6 +9,7 @@ import {
     touchDistance,
     touchMidpoint,
 } from '@features/signing/utils/envelopePdfZoom';
+import { fieldCentreAfterZoom } from '@features/signing/utils/fieldViewport';
 
 /**
  * Pinch-to-zoom + pan for the document-first signing room.
@@ -39,14 +40,16 @@ export function usePdfZoomGestures({ minZoom = SIGNER_ZOOM_MIN, maxZoom = SIGNER
     // Live gesture bookkeeping (refs only — never re-render mid-gesture).
     const gestureRef = useRef(null);
     const rafRef = useRef(0);
-    // Scroll offsets to apply after React commits the new rendered width.
+    // The zoom's anchor, measured before the zoom; its scroll is applied
+    // after React commits the new rendered width.
     const pendingScrollRef = useRef(null);
 
     /**
      * The page stack's offset inside the scrollable area (gutter padding +
      * centering margin). It does not scale with zoom, so the commit math must
-     * exclude it. Requires the scroller to be position:relative so
-     * offsetLeft/Top resolve against it.
+     * exclude it; it can change with zoom (a centred stack moves to the gutter
+     * once it is wider than the view), so it is read before and after. Requires
+     * the scroller to be position:relative so offsetLeft/Top resolve against it.
      */
     const getContentOffsets = useCallback(() => {
         const content = contentRef.current;
@@ -62,7 +65,7 @@ export function usePdfZoomGestures({ minZoom = SIGNER_ZOOM_MIN, maxZoom = SIGNER
         const clamped = clampSignerZoom(nextZoom, minZoom, maxZoom);
         if (!el || clamped === zoomRef.current) return;
         const offsets = getContentOffsets();
-        pendingScrollRef.current = computeZoomScrollOffsets({
+        pendingScrollRef.current = {
             scrollLeft: scrollLeft ?? el.scrollLeft,
             scrollTop: scrollTop ?? el.scrollTop,
             startMidX: midX,
@@ -73,20 +76,27 @@ export function usePdfZoomGestures({ minZoom = SIGNER_ZOOM_MIN, maxZoom = SIGNER
             newZoom: clamped,
             contentOffsetX: offsets.x,
             contentOffsetY: offsets.y,
-        });
+        };
         setZoom(clamped);
     }, [scrollerEl, minZoom, maxZoom, getContentOffsets]);
 
-    // Apply the compensated scroll in the same frame the new width lays out.
-    // Page wrappers carry explicit width/height, so layout is correct here even
-    // while the PDF canvases are still re-rendering asynchronously.
+    // Apply the compensated scroll in the same frame the new width lays out,
+    // landing the anchor where the page stack now sits. Page wrappers carry
+    // explicit width/height, so layout is correct here even while the PDF
+    // canvases are still re-rendering asynchronously.
     useLayoutEffect(() => {
         if (!scrollerEl || !pendingScrollRef.current) return;
-        const { scrollLeft, scrollTop } = pendingScrollRef.current;
+        const anchor = pendingScrollRef.current;
         pendingScrollRef.current = null;
+        const offsets = getContentOffsets();
+        const { scrollLeft, scrollTop } = computeZoomScrollOffsets({
+            ...anchor,
+            newContentOffsetX: offsets.x,
+            newContentOffsetY: offsets.y,
+        });
         scrollerEl.scrollLeft = scrollLeft;
         scrollerEl.scrollTop = scrollTop;
-    }, [zoom, scrollerEl]);
+    }, [zoom, scrollerEl, getContentOffsets]);
 
     /** Button zoom: anchor on the center of the visible area. */
     const zoomBy = useCallback((delta) => {
@@ -100,17 +110,28 @@ export function usePdfZoomGestures({ minZoom = SIGNER_ZOOM_MIN, maxZoom = SIGNER
     const zoomOut = useCallback(() => zoomBy(-SIGNER_ZOOM_STEP), [zoomBy]);
 
     /**
-     * Programmatic zoom centered on a specific element (used when focusing a
-     * field that is too small to read/type into at the current zoom).
+     * Programmatic zoom on a specific element (used when focusing a field that
+     * is too small to read/type into at the current zoom). The element grows
+     * around its centre and lands wholly on screen (`fieldCentreAfterZoom`):
+     * a field near an edge moves in rather than running off it.
      */
     const zoomToElement = useCallback((el, targetZoom) => {
         if (!scrollerEl || !el) return;
         const sRect = scrollerEl.getBoundingClientRect();
         const rect = el.getBoundingClientRect();
-        const midX = rect.left + rect.width / 2 - sRect.left;
-        const midY = rect.top + rect.height / 2 - sRect.top;
-        commitZoom(targetZoom, midX, midY);
-    }, [scrollerEl, commitZoom]);
+        const left = rect.left - sRect.left;
+        const top = rect.top - sRect.top;
+        const end = fieldCentreAfterZoom({
+            left,
+            top,
+            width: rect.width,
+            height: rect.height,
+            scale: clampSignerZoom(targetZoom, minZoom, maxZoom) / zoomRef.current,
+            viewWidth: scrollerEl.clientWidth,
+            viewHeight: scrollerEl.clientHeight,
+        });
+        commitZoom(targetZoom, left + rect.width / 2, top + rect.height / 2, { endMidX: end.x, endMidY: end.y });
+    }, [scrollerEl, commitZoom, minZoom, maxZoom]);
 
     // Touch listeners. React attaches passive touch handlers, so we must wire
     // these natively with { passive: false } to be allowed to preventDefault

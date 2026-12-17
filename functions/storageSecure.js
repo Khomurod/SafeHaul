@@ -2,6 +2,7 @@ const functions = require("firebase-functions/v1");
 const { db } = require("./firebaseAdmin");
 const { checkRateLimit } = require("./shared/rateLimiter"); // C3 FIX
 const { assertCompanyAcceptingIntake } = require("./shared/companyTenant");
+const { observedLegacyIp } = require("./shared/clientIp");
 
 // --- HELPER: Validate File Type ---
 const ALLOWED_MIME_TYPES = [
@@ -24,7 +25,7 @@ exports.getSignedUploadUrl = functions.https.onCall(async (data, context) => {
     const { companyId, fileName, fileType, folder: rawFolder } = data;
 
     if (!context.auth) {
-        const ip = context.rawRequest?.ip || 'unknown_guest';
+        const ip = observedLegacyIp(context.rawRequest, 'guest_upload') || 'unknown_guest';
         const isAllowed = await checkRateLimit(`upload_guest_${ip}`, 10, 60, 'closed');
         if (!isAllowed) {
             throw new functions.https.HttpsError(

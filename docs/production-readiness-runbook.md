@@ -10,7 +10,7 @@ Customer companies' own team members are not part of this list.
 
 ## Alert Triggers
 
-- AI reading (photos or text) stops working for users, or the blog has no article from yesterday or today: the hourly watcher (`watchAiAndBlog`) messages the Telegram chat connected under Super Admin → System Health, and again on recovery. This is the one trigger here that is automated; the ones below are watched by hand.
+- AI reading (photos or text) stops working for users, or the blog missed its last publication day (Monday, Wednesday or Friday): the hourly watcher (`watchAiAndBlog`) messages the Telegram chat connected under Super Admin → System Health, and again on recovery. This is the one trigger here that is automated; the ones below are watched by hand.
 - Function error rate > 5% for 10 minutes
 - `permission-denied` spikes on sensitive callables
 - SMS send failures > 20% for 10 minutes

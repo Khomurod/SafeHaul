@@ -61,9 +61,8 @@ const EQUALITY_OPERATORS = new Set(['==', 'in', 'array-contains', 'array-contain
  * @returns {Array<{ name: string, wheres: Array<{field: string, op: string}>,
  *                   orderBys: Array<{field: string, direction: string}> }>}
  */
-function extractQueryChains(source) {
+function extractQueryChains(source, startPattern = /collection\(\)\s*\n/g) {
     const chains = [];
-    const startPattern = /collection\(\)\s*\n/g;
 
     let match = startPattern.exec(source);
     while (match !== null) {
@@ -158,9 +157,36 @@ describe('blog store — Firestore query extraction', () => {
                 'findPublishedBySlug',
                 'listForAdmin',
                 'recentForDeduplication',
+                'recentImages',
+                'recentScoredPosts',
                 'listPublishedSlugs',
+                'featureCoverage',
+                'latestPosts',
+                'closedDaysSinceLastArticle',
             ]),
         );
+    });
+
+    it('reads the newest published article for the bar\'s step down on the published list\'s index', () => {
+        const newest = chains.find((chain) => chain.name === 'closedDaysSinceLastArticle');
+        expect(newest.wheres).toEqual([{ field: 'status', op: '==' }]);
+        expect(newest.orderBys).toEqual([{ field: 'publicationDate', direction: 'DESCENDING' }]);
+    });
+
+    it('reads the closed days on publication date alone, which needs no composite index', () => {
+        // `blog_days` is read from `db.collection(DAYS_COLLECTION)`, not the
+        // posts' `collection()`, so its chain is extracted on its own.
+        const days = extractQueryChains(storeSource, /db\.collection\(DAYS_COLLECTION\)\s*\n/g);
+        expect(days.map((chain) => chain.name)).toEqual(['closedDaysSinceLastArticle']);
+        expect(days[0].wheres).toEqual([{ field: 'publicationDate', op: '>' }]);
+        expect(days[0].orderBys).toEqual([{ field: 'publicationDate', direction: 'DESCENDING' }]);
+        expect(requiredIndexFields(days[0])).toBeNull();
+    });
+
+    it('reads the editor\'s query as the published list\'s shape, on its declared index', () => {
+        const scored = chains.find((chain) => chain.name === 'recentScoredPosts');
+        expect(scored.wheres).toEqual([{ field: 'status', op: '==' }]);
+        expect(scored.orderBys).toEqual([{ field: 'publicationDate', direction: 'DESCENDING' }]);
     });
 
     it('reads the filters and ordering off each chain', () => {
@@ -211,6 +237,17 @@ describe('blog store — every composite query has a declared index', () => {
         // Declaring a composite index for that would be dead configuration.
         const dedup = chains.find((chain) => chain.name === 'recentForDeduplication');
         expect(requiredIndexFields(dedup)).toBeNull();
+        // recentImages orders on publicationDate alone, with no filter.
+        const images = chains.find((chain) => chain.name === 'recentImages');
+        expect(requiredIndexFields(images)).toBeNull();
+        // So does featureCoverage, which reads three fields of the latest articles.
+        const coverage = chains.find((chain) => chain.name === 'featureCoverage');
+        expect(coverage.wheres).toEqual([]);
+        expect(requiredIndexFields(coverage)).toBeNull();
+        // And latestPosts, the headlines and formats of the latest articles.
+        const latest = chains.find((chain) => chain.name === 'latestPosts');
+        expect(latest.wheres).toEqual([]);
+        expect(requiredIndexFields(latest)).toBeNull();
     });
 
     it('keeps every blog index scoped to the collection, not the group', () => {

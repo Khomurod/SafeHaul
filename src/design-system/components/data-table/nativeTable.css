@@ -3,16 +3,15 @@
  *
  * Every table in the product is `DataTable` — display tables, editable
  * matrices and rows of per-row controls alike (a list worked one record at a
- * time takes `mobilePresentation="cards"` on a phone). One native `<table>`
- * remains: the `sr-only` text equivalent of the Analytics activity chart, which
- * has no appearance. `ds/native-table` refuses a `<table>` in any file roadmap
- * §5 does not approve, and requires an approved one to carry this class on
- * every branch of its class list — a hidden table included, because whether a
- * class list is hidden at every breakpoint is not decidable.
+ * time takes `mobilePresentation="cards"` on a phone). No native `<table>`
+ * remains in feature code. `ds/native-table` refuses a `<table>` in any file
+ * roadmap §5 does not approve, and requires an approved one to carry this class
+ * on every branch of its class list — a hidden table included, because whether
+ * a class list is hidden at every breakpoint is not decidable.
  *
- * So this file is only what keeps such a table the same table as `DataTable`
- * should it ever be shown: header, divider, row surface, cell padding and row
- * height from the same `--ds-table-*` roles. `check:visual-contract` measures
+ * So this file is only what would keep an approved native table the same table
+ * as `DataTable`: header, divider, row surface, cell padding and row height
+ * from the same `--ds-table-*` roles. `check:visual-contract` measures
  * it beside `DataTable`. Selection, sorting, pagination, states, a pinned
  * column and cards on a phone are `DataTable`'s, and a new need for any of
  * them is a reason to use `DataTable`, not to grow this file.

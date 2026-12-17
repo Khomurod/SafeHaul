@@ -8,7 +8,6 @@ import { PageHeader, Stack } from '@/design-system/layouts';
 import { ConfirmDialog } from '@design-system/patterns';
 import { useTeamRoster } from '../hooks/useTeamRoster';
 import { AddPersonDialog } from './team/AddPersonDialog';
-import { DailyGoalsDialog } from './team/DailyGoalsDialog';
 import { memberDetail, teamColumns } from './team/teamColumns';
 import { teamMemberName } from './team/teamMemberStatus';
 import { settingsTableMinWidth, useSettingsTableWidth } from './useSettingsTableWidth';
@@ -19,7 +18,7 @@ import { plainErrorMessage } from '@shared/utils/plainErrorMessage';
 /**
  * Settings → Team: everyone who recruits for the company, on the page itself.
  * "Add person" opens a dialog (`createPortalUser`); each row copies the member's
- * personal link, sets their daily goals, or removes them (`deletePortalUser`).
+ * personal link or removes them (`deletePortalUser`).
  * The roster comes from `listCompanyTeam` through `useTeamRoster`. Company
  * admins only.
  */
@@ -28,13 +27,12 @@ export function TeamManagementTab({ currentCompanyProfile, currentUserId, isComp
     const { showSuccess, showError } = useToast();
     const roster = useTeamRoster(isCompanyAdmin ? companyId : null);
     const [showAdd, setShowAdd] = useState(false);
-    const [goalsFor, setGoalsFor] = useState(null);
     const [pendingRemove, setPendingRemove] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
     const [tableBox, tableWidth] = useSettingsTableWidth();
     // The member at least 239 (the initials beside a "Duplicate membership" badge)
-    // + role and status 220 + actions 144, inside the card's border.
-    const tableMinWidth = settingsTableMinWidth(tableWidth, 606);
+    // + role and status 220 + actions 120, inside the card's border.
+    const tableMinWidth = settingsTableMinWidth(tableWidth, 582);
     // Under 768px each member is a card, its initials in the card's leading slot.
     const isPhone = useIsMobile();
     // From 1440px a role and its badge share a line (`teamColumns`).
@@ -112,7 +110,6 @@ export function TeamManagementTab({ currentCompanyProfile, currentUserId, isComp
                         currentUserId,
                         deletingId,
                         onCopyLink: copyLink,
-                        onEditGoals: setGoalsFor,
                         onRemove: (member) => setPendingRemove({ id: member.id, name: teamMemberName(member) }),
                         cards: isPhone,
                         wide: isWide,
@@ -128,15 +125,6 @@ export function TeamManagementTab({ currentCompanyProfile, currentUserId, isComp
             </div>
 
             {showAdd && <AddPersonDialog companyId={companyId} onClose={() => setShowAdd(false)} onAdded={roster.reload} />}
-            {goalsFor && (
-                <DailyGoalsDialog
-                    companyId={companyId}
-                    member={goalsFor}
-                    memberName={teamMemberName(goalsFor)}
-                    onClose={() => setGoalsFor(null)}
-                    onSaved={(goals) => roster.updateMember(goalsFor.id, goals)}
-                />
-            )}
             {pendingRemove && (
                 <ConfirmDialog
                     tone="danger"

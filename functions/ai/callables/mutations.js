@@ -14,7 +14,11 @@ const {
 
 const { guardPrivileged } = require('../../environmentVault/guards');
 const { ACTIONS, RESULTS, recordAuditEvent } = require('../../environmentVault/audit');
-const { PROVIDERS } = require('../registry/providers');
+const { PROVIDERS, getProvider } = require('../registry/providers');
+const { CAPABILITY_LABELS } = require('../registry/capabilities');
+const {
+    canDoJob, coversJob, getJob, missingJobCapabilities, readsLargestRequest,
+} = require('../registry/jobs');
 const routingOrder = require('../router/order');
 const store = require('../credentials/store');
 // ---------------------------------------------------------------------------
@@ -211,6 +215,116 @@ exports.setAiProviderPriority = onCall(callableOptions, async (request) => {
         };
     } catch (error) {
         return safeFailure(error, 'setAiProviderPriority');
+    }
+});
+
+/** The audit trail's name for one job's order, as `routing-order` names the default. */
+function jobOrderSetting(job) {
+    return `routing-order:${job ? job.id : 'unknown'}`;
+}
+
+/**
+ * Validates a job's submitted order, whole, before anything is written.
+ *
+ * Stricter than the default order on two points, because a job with its own
+ * order is tried with no one else. Every provider in it must be able to do every
+ * task of the job: a text-only provider in a photo job could never read a page.
+ * And one of them must read the job's largest request (`coversJob`): a list of
+ * providers that read three pages at most would fail every five-page document
+ * the default order serves.
+ */
+function requireJobOrder(job, submitted) {
+    if (!Array.isArray(submitted)) {
+        throw new HttpsError('invalid-argument', 'A job order must be a list of provider ids, or null for the default order.');
+    }
+    if (submitted.length === 0) {
+        throw new HttpsError('invalid-argument', 'A job order needs at least one provider. Send null to use the default order.');
+    }
+    if (submitted.length > PROVIDERS.length) {
+        throw new HttpsError('invalid-argument', 'That order names more providers than exist.');
+    }
+
+    const providers = [];
+    for (const candidate of submitted) {
+        const provider = getProvider(candidate);
+        if (!provider) {
+            throw new HttpsError('invalid-argument', 'That order names a provider that does not exist.');
+        }
+        if (providers.includes(provider)) {
+            throw new HttpsError('invalid-argument', 'That order lists the same provider twice.');
+        }
+        const missing = missingJobCapabilities(provider, job);
+        if (missing.length > 0) {
+            const lacking = missing
+                .map((capability) => CAPABILITY_LABELS[capability].replace(/^./, (first) => first.toLowerCase()))
+                .join(' or ');
+            throw new HttpsError('invalid-argument',
+                `${provider.displayName} cannot do "${job.label}": it does not offer ${lacking}.`);
+        }
+        providers.push(provider);
+    }
+    if (!coversJob(providers, job)) {
+        const able = PROVIDERS
+            .filter((provider) => canDoJob(provider, job) && readsLargestRequest(provider, job))
+            .map((provider) => provider.displayName);
+        throw new HttpsError('invalid-argument',
+            `"${job.label}" can be sent ${job.maxPages} pages at once, and no provider in that order`
+            + ` reads that many. Add one that does: ${able.join(', ')}.`);
+    }
+    return providers.map((provider) => provider.id);
+}
+
+/**
+ * Sets or clears one job's own provider order (`../registry/jobs.js`).
+ *
+ * A job with its own order is tried with only the providers it lists, in that
+ * order; `providerIds: null` clears it, and the job walks the default order
+ * again. Guarded and audited as the default order is, and an unknown, repeated
+ * or unsuitable id rejects the whole list rather than being dropped.
+ *
+ * The write merges into the one routing document and touches only this job's
+ * entry, so neither it nor `setAiProviderPriority` — all the Production screen
+ * saves — can undo the other.
+ */
+exports.setAiJobProviderOrder = onCall(callableOptions, async (request) => {
+    const job = getJob(request.data?.jobId);
+    const submitted = request.data?.providerIds;
+
+    await guardPrivileged(request, 'mutate', ACTIONS.UPDATE, { setting: jobOrderSetting(job) });
+
+    try {
+        if (!job) throw new HttpsError('invalid-argument', 'Unknown AI job.');
+        const providerIds = submitted === null ? null : requireJobOrder(job, submitted);
+
+        // Read before writing: a document that cannot be read fails the save
+        // with nothing written, rather than answering with a guessed order.
+        const stored = await routingOrder.loadRoutingOrders();
+        const ownOrder = await routingOrder.writeJobProviderOrder(job.id, providerIds, request.auth?.uid || null);
+
+        await recordAuditEvent({
+            auth: request.auth,
+            action: ACTIONS.UPDATE,
+            result: RESULTS.SUCCESS,
+            metadata: {
+                integration: 'AI providers',
+                setting: jobOrderSetting(job),
+                entryCount: ownOrder ? ownOrder.length : 0,
+                providerOrder: ownOrder ? ownOrder.join(',') : null,
+                reason: ownOrder ? null : 'default-order',
+            },
+        });
+
+        // What the router will walk for this job's tasks, as `listAiProviders`
+        // reports it, so the screen and the router cannot disagree.
+        return {
+            jobId: job.id,
+            ownOrder,
+            effectiveOrder: routingOrder.orderProvidersForJob(PROVIDERS, stored.providerIds, ownOrder, job)
+                .map((provider) => provider.id),
+            saved: true,
+        };
+    } catch (error) {
+        return safeFailure(error, 'setAiJobProviderOrder');
     }
 });
 

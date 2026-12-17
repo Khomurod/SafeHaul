@@ -224,6 +224,8 @@ describe('EnvelopeCreator shell — layout and child contracts', () => {
         expect(sidebar.fields).toEqual([]);
         expect(sidebar.deliveryMethod).toBe('email');
         expect(workbench.pdfViewportWidth).toBeGreaterThan(0);
+        // The desktop canvas keeps its own layout (badge on the page, full labels).
+        expect(workbench.compact).toBe(false);
     });
 
     it('starts a template-mode creator from initialMode', () => {

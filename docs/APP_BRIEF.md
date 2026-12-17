@@ -78,7 +78,7 @@ Single Firebase project **`truckerapp-system`**, region **`us-central1`**.
 | Cloud Functions | `functions/` | Node 22, **mixed v1 and v2** |
 | Firestore rules | `src/firestore.rules` | Deployed from here, not the repo root |
 | Storage rules | `src/storage.rules` | |
-| Public site | `web/` | Hand-written CSS, **no build step, no framework**. Serves the server-rendered blog's assets and a standalone privacy page, and redirects `/` to `/news`. |
+| Public site | `web/` | Hand-written HTML, CSS and one script, **no build step, no framework**. Serves the home page at `/` (its contact form posts to `/api/contact` → `submitWebsiteLead`), the fonts and images the server-rendered blog uses and the standalone public pages. |
 | Design system | `src/design-system/` | Business-neutral visual contract; see §11 |
 
 **Three communication patterns**: (1) **direct Firestore
@@ -411,8 +411,12 @@ as the last call (`lastCallOutcome`, `lastContactedAt`). Older `Contacted`/`Atte
 **E-documents and signing.** Recruiters build envelopes with placed signer
 fields (optionally AI-suggested); recipients sign **with no account** at
 `/sign/:companyId/:requestId`; typed values (no drawn signature) wait in a
-local draft. The server sends the link; a corrected email or phone gets a new
-one, voiding the old, and a channel Correct turns off loses its send status.
+local draft. Fields sit on the real document, phones included: one to fill is
+amber with its own label, a filled one reads as print, text fits its box; a tap
+on or just beside a field reaches only that field, and on a phone a small field
+zooms to about 28px tall (never wider than the screen), wholly in view. The
+server sends the link; a corrected email or phone gets a new one, voiding the
+old, and a channel Correct turns off loses its send status.
 Correct, Fix and Void change only a still-`sent` request (one transaction). An
 opted-out number gets no text: beside an email a note (`smsStatus: 'skipped'`), alone
 a failed send. Signed envelopes are sealed into tamper-evident PDFs, once:
@@ -476,13 +480,13 @@ already sent gets nothing.
 A **company signature** (`company_signature`) is an image the team uploads to
 `secure_documents/{companyId}/originals/company-signatures/` and places on a
 template or one document (each may replace its template's); the signer sees it
-fixed (its box reads "Company signature" when the image cannot load, and never
+fixed (its box reads "Company signs here" when the image cannot load, and never
 blocks signing), the seal draws it from that file (missing → `error_sealing`)
 and keeps it. Nothing emails a signed PDF by itself: for a signed document with
 one, a team member reviews and approves **Send signed copy**
 (`sendSignedDocumentCopy`, claimed once in `signedCopy`; only to the address the
 approval showed, refused if a correction changed it; checksum-checked; company
-SMTP; a failure, or a send unfinished after ten minutes, may be approved again). Signing is unlimited and not billed per envelope. The Documents workspace keeps
+email, SMTP or the connected Gmail; a failure, or a send unfinished after ten minutes, may be approved again). Signing is unlimited and not billed per envelope. The Documents workspace keeps
 the newest 100 requests live, older on request; past that, its numbers are server
 counts and a live list holds those needing attention (`firestore.indexes.json`): an
 unsigned document (`sent`, or the older `opened`) whose send failed, or a failed seal; a
@@ -561,7 +565,7 @@ review link to driver**) or copied.
 **Company setup (dashboard).** For a company admin, read when the dashboard opens and
 kept two minutes for this sign-in and company (an answer with something not checked is
 not kept, and following one of its links forgets it): what is not set up, each linking to its page — company email not connected or
-not verified, no texting line, no contact email for PEV notices, no post-application
+not verified (or its Gmail needing reconnecting), no texting line, no contact email for PEV notices, no post-application
 form, a form whose company signature has no image or whose template was deleted (PEV
 copies are a hint). Ready, it is one line; others see nothing.
 
@@ -605,7 +609,8 @@ an unsaved campaign; its draft is created by the first save (or the save before
 Launch), so leaving without saving writes nothing. A sent or live campaign has
 one report (its card's Details): the recipient log with each failure's reason,
 counts of sent, not sent and not attempted yet, and one *Retry failed*. A campaign
-that failed part-way offers *Continue* (confirmed; Company Admin): it sends only to
+that failed part-way offers *Continue* (confirmed; any team member, like Pause, Resume,
+Cancel and Retry failed): it sends only to
 those not attempted yet, never again to anyone already tried. Campaigns lists the newest 50 drafts and campaigns
 (more on request) and every live one (Total outreach: a server sum once
 incomplete). A draft launches once: the editor saves it (a failed
@@ -633,7 +638,12 @@ texts save through the save bar, which warns before leaving with
 unsaved changes (Company profile keeps Edit/Save). Automated texts writes only the
 changed templates; when they cannot be read it says so above the fields, with Retry. Email has one Save for what
 changed; Test Connection checks what is typed and, if it connects, saves the
-connection; the password field empties after a save. Team's Add person needs a
+connection; the password field empties after a save. Where **Send from Gmail** is on (or
+Gmail is connected), a card above the mail-server form connects Gmail on Google's page
+(not while changes are unsaved; `/oauth/google/callback` takes the code out of the
+address at once), reconnects, sends the admin a test email and disconnects, asking
+first. Connected, the mail-server form folds to one line (its settings kept) and Save
+saves the signature alone. Team's Add person needs a
 password of at least 6 characters.
 
 **Profile.** One page for every staff member (menu, or the name and avatar in the
@@ -645,10 +655,10 @@ is no Settings → My profile (an old `?section=personal` address opens Profile)
 no Username field (a stored `username` is left, unread). Company profile shows the
 plan (`planType`) as one line; there is no Plan section.
 
-**Super admin operations.** Dashboard, companies (features, SMS), features
-overview, users, unified driver DB, environment vault, AI providers, blog,
-website leads, health, releases, Maintenance (writes ask first). The console reads
-every company once and shares it for two minutes (names, Features, Activity, Create);
+**Super admin operations.** Dashboard, companies (features, SMS), features overview, users, unified driver DB,
+environment vault, AI Integrations (Jobs: each AI job's working service and order, edited in place; Services: each
+service's status, key, Use switch, Test, settings and models; Log, More), blog, website leads, health, releases, Maintenance (writes ask first). The console reads
+every company once and shares it for two minutes (names, Features, Create);
 a feature switch, a company created or edited, or a refresh after a change reads it
 again. View applications lists a company's applications 20 at a time with a server
 count and Load more; its filter looks at the rows loaded.
@@ -908,9 +918,11 @@ the version on screen and binds the submission to it. **An acceptance's IP is
 the one the server saw**, never a field the browser sends. Known gap: 1st-generation
 functions (this submission, application drafts, agreements, guest uploads, CDL
 and report parsing) still read Express's `req.ip`, the first X-Forwarded-For
-entry, which a caller can write, for that IP and their rate limits. The 2nd
-generation uses `trustedClientIp` (verified live); the 1st waits for its own live
-check (`docs/code-cleanup/README.md`, Ч1.1). `legacy-1` bodies are a
+entry, which a caller can write, for that IP and their rate limits; each such read
+logs `[clientIpObservation]` (whether `trustedClientIp` agrees, no address) so
+logs can settle the switch. The 2nd generation uses `trustedClientIp` (verified
+live), and so does the 1st-generation referral interest form; the rest of the 1st
+waits for that observation (`docs/code-cleanup/README.md`, Ч1.1). `legacy-1` bodies are a
 **frozen forensic record — never edit them**; `clearinghouseConsent` has no
 `legacy-1`, so reconstruction cannot attribute a consent nobody gave.
 **Applications from before the MVR authorization have no acceptance for it**,
@@ -1283,8 +1295,8 @@ Rule vocabulary: `isSuperAdmin()` · `isCompanyAdmin(companyId)` ·
 - **Server-only collections** are closed to every client, super admins included:
   `rate_limits`, `processing_status`, `integrations_index`,
   `environment_audit_log`, `ai_provider_config`, `ai_routing_config`,
-  `ai_telemetry`, `blog_posts`, `blog_runs`, `platform_settings`,
-  `landing_leads`, `orphaned_signature_cleanup`,
+  `ai_telemetry`, `blog_posts`, `blog_runs`, `blog_settings`, `blog_days`, `platform_settings`,
+  `landing_leads`, `orphaned_signature_cleanup`, `oauth_states`, `gmail_grants`,
   `companies/{id}/application_drafts`, `companies/{id}/application_draft_audit`,
   `companies/{id}/legal_agreements` (callables only; publish is Super Admin
   only), and the `application_originals` Storage prefix. Some rely on
@@ -1321,10 +1333,12 @@ only**.
 
 **Per-tenant feature flags** live on `companies/{companyId}` as `features` and
 `featureSchedules`. Keys: `pev`, `campaignsEnabled`, `eDocs`, `importLeads`,
-`callTracking`. Semantics are **opt-out**: a missing key means *enabled*; only
-an explicit `false` disables — except `callTracking` (labelled **Facebook leads**;
-the stored key keeps its old name), which is **opt-in**: Settings → Facebook leads
-shows only where a super admin set it `true`, since Facebook capture is off. Screens and routes read a flag only
+`callTracking`, `gmailSending`. Semantics are **opt-out**: a missing key means *enabled*; only
+an explicit `false` disables — except two **opt-in** keys a super admin sets `true`:
+`callTracking` (labelled **Facebook leads**; the stored key keeps its old name), since
+Facebook capture is off, and `gmailSending` (**Send from Gmail**), while Google has not
+verified SafeHaul's Gmail access. Switched off, Send from Gmail allows no new connection
+but leaves a connected Gmail sending until an admin disconnects it. Screens and routes read a flag only
 through `isFeatureOn` (`src/shared/utils/companyFeatures.js`), which knows each key's default. `features` is stripped from the public profile
 projection, and `/apply/:slug` is not gated by any flag. See
 [`docs/feature-flags.md`](./feature-flags.md). Only a super admin changes them,
@@ -1340,10 +1354,11 @@ deactivation): a switch shows or hides its menu entry and pages without a reload
 |---|---|---|
 | **Firebase** (Auth, Firestore, Storage, Functions, Hosting, Performance) | Everything | Project config |
 | **RingCentral** (primary) / **8x8** (alternate) | Outbound SMS; logs omit the number texted | Encrypted per company in `companies/{id}/integrations/sms_provider`, decrypted server-side with `SMS_ENCRYPTION_KEY` |
-| **Per-company SMTP** (Nodemailer) | All outbound email (logs omit the recipient); no platform-wide fallback sender | `companies/{id}/system_settings/email_config` (server only); password encrypted (`enc:v1:`), shown only by the vault's reveal. Company emails and campaigns share one reader (`functions/shared/smtpSettings.js`), with fallbacks for old tenants (`companies/{id}.emailSettings`, `integrations/email_settings`: keep until Data cleanup moves them) |
+| **Per-company email: SMTP or Gmail** (Nodemailer) | All outbound email (logs omit the recipient); no platform-wide fallback sender. A company that connected Gmail (`provider: 'gmail'`) sends it all through the Gmail API (`gmail.send`; `functions/shared/gmail/`), Nodemailer building the message | `companies/{id}/system_settings/email_config` (server only); SMTP password and Gmail refresh token encrypted (`enc:v1:`), the password shown only by the vault's reveal, the token never; Gmail access tokens in memory only; the Gmail OAuth client read at run time from Secret Manager (`GMAIL_OAUTH_CLIENT_*`). Company emails and campaigns share one reader (`functions/shared/smtpSettings.js`), with fallbacks for old tenants (`companies/{id}.emailSettings`, `integrations/email_settings`: keep until Data cleanup moves them) |
 | **Facebook Lead Ads** | Inbound leads → company `leads` subcollection (switched off; §12) | Per company |
-| **AI providers** | CDL auto-fill, e-doc field placement, blog, an applicant's own PSP/MVR read into *suggestions* where enabled (`extractApplicationReport`), and a recruiter's attached paperwork (`extractCompanyApplicationDocuments`) | Secret Manager via the frozen registry in `functions/ai/registry` |
-| **Telegram** | Operator alerts (`watchAiAndBlog`) and release offers (`offerProductionRelease`) in the chat connected in Super Admin → System Health. Marketing-site bot **retired** (`LD-R3`; rollback caveat, token rotation: `docs/FIREBASE_HOSTING_RUNBOOK.md`) | Bot token: Secret Manager `SAFEHAUL_AI_ALERTS_TELEGRAM_BOTTOKEN`; chat, `approverId` (pressed Start; only their release press counts), watcher state: `system_jobs/platformAlerts`. `telegramWebhook` (header = token HMAC; release secrets; 120 s) keeps Starts in `…Inbox` (1-day TTL), runs release presses. Server-only |
+| **AI providers** | CDL auto-fill, e-doc field placement, blog (writing, fact-checking, scoring, choosing photos), an applicant's own PSP/MVR read into *suggestions* where enabled (`extractApplicationReport`), and a recruiter's attached paperwork (`extractCompanyApplicationDocuments`) | Secret Manager via the frozen registry in `functions/ai/registry` |
+| **Image sources** (Pexels, Unsplash, Openverse; not AI) | Blog article photos: Pexels and Unsplash (with their keys), Openverse (no key) only when they find nothing; an AI check publishes one only at a fit of 7/10 under the owner's rules, never a recent article's; else an approved SafeHaul illustration, its reason in Publication runs. Unsplash photos are hotlinked, reported when chosen and credited with referral links. An article about SafeHaul uses none: it gets its capability's drawn cover, served by `serveBlogPublic` at `/news/covers/`. Older articles get the same, no photo repeated across the blog, through Blog Posts → **Pictures of older articles** (`replaceArticleImages`, rounds within an hourly budget well inside each library's limit; the old record kept in `previousImages`) | Secret Manager (`SAFEHAUL_AI_MEDIA_*`); keys set, masked and never revealed, in Super Admin → Blog Posts → **Image sources** |
+| **Telegram** | Operator alerts (`watchAiAndBlog`), release offers (`offerProductionRelease`) and each home-page contact request (`submitWebsiteLead`: stored in `landing_leads` first, shown in Super Admin → Website Leads, then sent; with no chat it is stored as "Not sent") in the chat connected in Super Admin → System Health. Marketing-site bot **retired** (`LD-R3`; rollback caveat, token rotation: `docs/FIREBASE_HOSTING_RUNBOOK.md`) | Bot token: Secret Manager `SAFEHAUL_AI_ALERTS_TELEGRAM_BOTTOKEN`; chat, `approverId` (pressed Start; only their release press counts), watcher state: `system_jobs/platformAlerts`. `telegramWebhook` (header = token HMAC; release secrets; 120 s) keeps Starts in `…Inbox` (1-day TTL), runs release presses. Server-only |
 | **Company API** (`companyApi`, read-only) | Another service reads submitted applications with a key made in Settings → API Keys (Company Admin) | Hash in `company_api_keys` (server-only); key shown once |
 | **Socrata / Transportation.gov** | Employer lookup: name, trade name or USDOT, active first | Public app token |
 | **GitHub API** | Promotion from Super Admin → Releases or the Telegram button (`runPromotion`). Reads and token minting give up after 15 s (shown as GitHub unreachable); the dispatch that starts a release has no limit of its own | GitHub App credential, server-only |
@@ -1354,19 +1369,25 @@ deactivation): a switch shows or hides its menu entry and pages without a reload
   `functions/ai/` (task interface → capability-aware router → provider adapter →
   schema-validated response); `npm run check:ai-boundary` fails CI otherwise.
   Each request logs a transaction id and a per-provider timeline in
-  `ai_telemetry` (Super Admin → AI Integrations → **Logs**). **Test** probes
+  `ai_telemetry` (Super Admin → AI Integrations → **Log**). **Test** probes
   each claimed capability (throttled = untested) and logs as `manual`, never an
   outage; a full pass clears cooldowns. Health and cooldown are **per lane**
   (text / vision), each up to three versions, kept by `refreshAiModelLists`
-  (**Model versions**); a code re-pin
+  (**Services → Models**); a code re-pin
   wins. One gone, off the plan or rate-limited rests; the next is tried while two
   slices remain. Document reads cap each attempt and skip a vendor's pause over
   5 s while another can serve. See [`docs/ai-platform.md`](./ai-platform.md).
+- **Providers are tried in a default order, or a job's own.** Six jobs (licence
+  photo, reports, company documents, E-Doc fields, blog, article photos;
+  `functions/ai/registry/jobs.js`) use the default order unless one has its own (AI
+  Integrations → **Jobs**, `setAiJobProviderOrder`): then only the providers it lists. Both
+  live in `ai_routing_config/order` and both saves merge, so the Production screen (default
+  order only) keeps job orders. Health checks use the default.
 - **Credential access differs by function generation; grant both.** 1st- and
   2nd-generation functions default to *different* runtime service accounts (App
   Engine and Compute Engine), so `roles/secretmanager.secretAccessor` is needed
   on both or one AI entry point reads a credential the other cannot. Super Admin
-  → AI Integrations → **Check credential access** asks both, names the account
+  → AI Integrations → More → **Check key access** asks both, names the account
   in use, and reports a missing secret apart from an unreadable one.
 - **SMS settings are one rule** (`integrations/controllers/config/smsSettingsAccess.js`,
   owner decision К1): saving and verifying the provider, adding, removing, testing and
@@ -1408,7 +1429,7 @@ Meta's `X-Hub-Signature-256`, compared in constant time; SHA-1 alone is refused.
 |---|---|---|
 | `enforceFeatureSchedules` | every 15 min | Auto-disables features whose `featureSchedules` entry has passed; reads only `featureSchedules` |
 | `reconcilePublicProfilesSchedule` | every 60 min | Rewrites public profiles the `onWrite` trigger cannot reach (after a projection change) |
-| `publishScheduledBlogPosts` | hourly at :15, America/Chicago | From 07:00, offers the day to one theme per run, in rotation, until its one article publishes |
+| `publishScheduledBlogPosts` | hourly at :15, America/Chicago | On Monday, Wednesday and Friday from 07:00, offers the day to one theme per run, the day's own first, until its one article publishes or the editor closes the day; on other days does nothing |
 | `processVerificationReminders` | every 24 h | PEV reminders at 5 / 15 / 20 days, each logged sent or not (a failed one is retried next run); at 30 days marks `no_response`, notifies the sender (bell), files the record of attempts (PDF, DQ file) and notifies the carrier (email, citing 49 CFR 391.23(c) and saying the record reached the DQ file only when it did): the good-faith record. Only live requests, each moved only while still live; never overwrites a Completed row |
 | `autoSendPostApplicationForms` | every 15 min | For applications submitted through the public form 30 min–2 h ago (`submittedAt`, oldest first), sends each required, enabled post-application form by Send to driver's rules: a new request, or flags on for one the thank-you page opened and the driver did not sign; once per form through the transaction's `already-sent`, nothing written on the application. Skips companies with E-Docs off, deactivated or with no required form; no channel → skipped and logged. Stops after 4 min, and each run starts one company further on; ids-only logs |
 | `remindUnsignedSigners` | daily 11:00, America/Chicago | One reminder for each `sent` signing request created 3–7 days ago (oldest first, its link not run out), once (`autoReminder` claimed in a transaction before sending; `outcome` sent/failed). Skips companies with E-Docs off or deactivated, a request messaged in the last day, and one with no channel or link (not marked; looked at again next run). A failed one is not counted or retried. Ids-only logs |
@@ -1417,18 +1438,29 @@ Meta's `X-Hub-Signature-256`, compared in constant time; SHA-1 alone is refused.
 | `reconcileCompanyClaims` | every 60 min | Fixes tokens a trigger run missed: removes a deactivated company's role (ending the session), restores an active one's |
 | `checkSmsDeliveries` | every 10 min | Asks RingCentral about queued campaign texts |
 | `cleanupOrphanedSignatures` | every 24 h | Retries deleting signature PNGs left after sealing, so signature-image PII does not accumulate |
-| `watchAiAndBlog` | hourly at :40, America/Chicago | Probes each AI lane (photos, text) through the router and checks the blog has an article from yesterday or today; tells the Telegram chat when a check goes down and recovers |
+| `watchAiAndBlog` | hourly at :40, America/Chicago | Probes each AI lane (photos, text) through the router and checks the blog's last publication day has its article (a missed one from its 23:40 check; other days never count); tells the Telegram chat when a check goes down and recovers |
 | `refreshAiModelLists` | hourly at :25, America/Chicago | Daily and after a lane failure: re-tests enabled providers' versions (photos on a made-up licence, text on a question), keeps or adds those that pass, never empties a lane; tells Telegram what changed |
 | `offerProductionRelease` | every 10 min | Offers a new eligible Testing release in the alert chat with a Release button; reports the outcome |
 | Release health check | daily 07:17 UTC (GitHub Actions) | Reads what is live and opens/closes a GitHub issue |
 
-The blog publishes one article a day; the hourly scheduler is idempotent,
-retry-safe, recovers a missed day, never publishes twice (a filled slot closes
-the day). Every run records a row per slot in `blog_runs` naming the refusing
+The blog publishes three articles a week (Monday industry news, Wednesday recruiting,
+Friday SafeHaul; a day passes to the next theme when its own has nothing). The hourly
+scheduler is idempotent, retry-safe, recovers a missed day, never publishes twice (a
+filled slot closes the day). Every run records a row per slot in `blog_runs` naming the refusing
 stage (sourcing, generation, validation, claim check, verification, originality,
-image, publication), shown in Blog Posts → **Publication runs**; an
-AI `success` means only a reply in shape. **No article is ever published to meet
-the daily count**; refusing is a recorded outcome.
+editor, image, publication; one published with the illustration, under image, says why), shown in
+Blog Posts → **Publication runs**; an AI `success` means only a reply in shape. **No article
+is ever published to fill a publication day**; refusing is a recorded outcome.
+An AI editor scores every checked draft from 1 to 10 on six points against a bar: the
+average of the last 10 published scores, 7 to 8.5, less 0.25 per day it closed since the
+newest article (never below 7). Below it, or breaking a house rule (a recent headline's
+pattern, other than three key points, no "What this means for your fleet"), the article is
+revised once and checked again in full; still below after a first draft below it too, the
+day closes with no article (`blog_days`); a revision still breaking a rule is refused, the
+day left open. An editor that cannot answer never lets one through and leaves the day
+open. Its lessons become the author's standing notes (at most 20); Blog Posts shows each
+score, the bar, the average and the notes. Formats rotate per theme; a SafeHaul article
+explains the capability covered least recently, never one covered in the last 30 days.
 
 ### Firestore triggers
 
@@ -1451,14 +1483,10 @@ the daily count**; refusing is a recorded outcome.
   application's and lead's `dqExpiresNext` (the earliest valid-until date among records
   not removed) and writes it only when it changes; `syncDqFiles` corrects it when the
   tab opens, and Data cleanup → DQ valid-until dates writes it on older records.
-- **Stats** — only calls in `activity_logs` roll up into `stats_daily`, which only Super
-  Admin → Analytics reads (Maintenance rebuilds it with the trigger's own counting,
-  `functions/shared/callStats.js`, counting the legacy `activities` log too, which the
-  rules keep readable and closed to writes; a rebuild overwrites each day that has a call
-  and leaves other days as they were; the company dashboard shows no call statistics); application and
-  lead writes roll up dashboard counters into server-write-only `internal_stats`, which
-  the daily job recounts. The dashboard shows them only when recounted within 36 hours
-  and none is below zero; otherwise it counts the records itself.
+- **Dashboard counters** — application and lead writes roll up dashboard counters into
+  server-write-only `internal_stats`, which the daily job recounts. The dashboard shows
+  them only when recounted within 36 hours and none is below zero; otherwise it counts
+  the records itself.
 - **Hire date** — the same trigger stamps `hiredAt` (the time of the write, from the
   event) when an application's status enters `Hired`/`Approved` by any path, so a hire just
   before midnight keeps its month; never on a save while hired; leaving keeps
@@ -1486,7 +1514,9 @@ the daily count**; refusing is a recorded outcome.
   prepared application's submission, a lead's application, a PEV answer or no-response,
   a status change and an assignment notify once per event (`createNotification` with a
   fixed id). A public link's "Ask … for a new link" notifies once per record a day
-  (`signing_link_requested`, `pev_link_requested`, `review_link_requested`).
+  (`signing_link_requested`, `pev_link_requested`, `review_link_requested`); a Gmail
+  that needs reconnecting tells the team once a UTC day per broken connection while it refuses emails
+  (`gmail_reconnect_<day>_<token fingerprint>`), so one that breaks again after a reconnect is told again.
 - **Automated contact SMS** — moving an application or lead *into* `Contact Attempt 1/2/3` sends the
   matching template from `companies/{id}/settings/automated_sms`; transition-only, so idempotent; no template, no message.
   An application is texted only after the driver's explicit "Yes" to the optional SMS question (`sms-consent`);
@@ -1500,8 +1530,8 @@ the daily count**; refusing is a recorded outcome.
   `{application link}` becomes the company's apply page with the assignee's recruiter link
   (`?r=`), else the plain page (`shared/applicationLink.js`); campaigns' `[Application Link]` too.
 - **Retention** — TTL overrides in `firestore.indexes.json` delete `blog_runs`,
-  `application_drafts`, `application_draft_audit` and `rate_limits` at
-  `expiresAt` (activity logs carry one). An unfinished application expires
+  `application_drafts`, `application_draft_audit`, `rate_limits`, `oauth_states` and
+  emptied `gmail_grants` at `expiresAt` (activity logs carry one). An unfinished application expires
   30 days after its last save, its uploads too (`deleteExpiredDraftFiles`).
 
 ### Idempotency
@@ -1535,7 +1565,10 @@ An SMS campaign to applicants also skips anyone without an explicit "Yes" to SMS
 An SMS logs as sent once RingCentral accepts it; a check (also `checkCampaignDelivery`) reads the line's message
 store (Read Messages) by id, else number and time, and fails an undelivered text (reason, totals). A text the
 provider never answered logs `sendUnconfirmed` ("May have been sent"): Retry Failed leaves it out; three with
-no sent text between them, also across batches, pause the campaign. Resume (paused) and Continue (failed) are one
+no sent text between them, also across batches, pause the campaign, as does an email Gmail refuses for its sending
+limit or a needed reconnect (`pauseReason`: `sms_silent`, `gmail_limit`, `gmail_reconnect`; cleared on Resume;
+the campaign page says why in plain words).
+Gmail sent nothing then, so that recipient is not logged and Resume sends to them first. Resume (paused) and Continue (failed) are one
 claim (`resumeSession.js`): only from those two states, from `currentPointer`, under a new `workerGeneration`;
 with no one left the campaign completes instead. The recipient log and the Delivery Report
 read 200 logs at a time, newest first, and say how many exist (a server count); Retry Failed is offered when any
@@ -1591,14 +1624,14 @@ log failed (a count of `status == 'failed'`, what `retryFailedAttempts` reads).
   by `FUNCTION_TARGET`; no name, or one it lacks, loads all), from its next
   deploy on. 256 MB stays the floor (`deployedEntryPoint.test.js`): at 128 MB a
   1st Gen function gets ~200 MHz, too little to load all in time.
-- **The blog owns its stylesheet.** `/news`, `/news/{slug}` and `/news/feed.xml`
-  are rendered by `serveBlogPublic` and styled by five files in
-  `web/assets/css/`, cut from the retired marketing site's single sheet at its
-  section boundaries and kept in its source order. **They are one stylesheet; the
-  `<link>` order in the shell is the cascade** — moving a rule between files or
-  re-ordering the tags can make a late override lose to an early rule. The parts
-  from the old sections 6, 16 and 18 style the navbar, cards and footer the blog
-  function emits; nothing in them may assume the homepage's markup exists.
+- **The News pages carry their own stylesheet.** `serveBlogPublic` renders
+  `/news`, `/news/{slug}` and their 404 in the home page's look and puts
+  `functions/blog/publicApi/news.css` in each page's `<style>`, so the look ships
+  with the markup at the merge, on both sites; a sheet in `web/` would reach
+  safehaul.io only at a promotion. Its header, buttons and footer copy
+  `web/assets/css/home.css`: change both. The About and Privacy pages keep the
+  old blog sheets (`web/assets/css/news-*.css`, the Archivo font); the link
+  order there is the cascade.
 
 ---
 
@@ -1656,6 +1689,10 @@ log failed (a count of `status == 'failed'`, what `retryFailedAttempts` reads).
 - **A screen offers to email a link only to an address the server would send
   to:** `canEmailLinkTo` and Fix recipient use `isWellFormedEmail`, the server's
   `isValidEmail` rule (`functions/shared/isValidEmail.vectors.json`).
+- **Gmail never falls back to SMTP silently.** A grant Google no longer honours
+  (`invalid_grant`, a Workspace block, a lost send scope) marks it
+  `needs_reconnect`: every email fails with the reconnect message until an admin
+  reconnects. Gmail's sending limits fail only that email, or pause a campaign.
 - **Discarding a draft is never a dismissal.** `ConfirmDialog` routes Escape to
   `onCancel`, so "start a new application" is never the cancel action: Start
   over is its own explicit destructive confirmation, and Escape at either stage
@@ -1675,15 +1712,23 @@ log failed (a count of `status == 'failed'`, what `retryFailedAttempts` reads).
   joins the policy when introduced. See [`docs/security-posture.md`](./security-posture.md).
 - **Speed data carries no secret.** Firebase Performance gets one `page_load`
   per page load (not per in-app navigation), by route pattern, `site` and
-  `release`. Automatic traces are off; `/verify/` and `/review-change/` record
-  nothing: the SDK sends the page address with every trace.
+  `release`. Automatic traces are off; `/verify/`, `/review-change/` and `/oauth/`
+  record nothing: the SDK sends the page address with every trace.
 - **No long cache on the app's files, `/assets/**` included.** Hosting attaches
   header rules to a missing file's response too, so a long `Cache-Control` would
   store the 404 (or SPA fallback) an open tab gets for a chunk a release removed,
   failing that browser even after a rollback. Everything stays on the one-hour default.
 - **The public site stays dependency-free**: no framework, no build step, no
-  application or design-system imports. `web/privacy.html` ships no `<script>`
-  at all, asserted by `src/tests/hostingConfig.test.js`.
+  application or design-system imports, and nothing loaded from another site. The
+  home page has one script of its own (`web/assets/js/home.js`: scroll animation and
+  the contact form, and the page is complete without it); the privacy and About
+  pages ship no `<script>` at all, asserted by `src/tests/hostingConfig.test.js`.
+- **The contact form is not the retired lead capture.** `submitWebsiteLead` was
+  built fresh to the bar in the hosting runbook ("Landing lead form security"):
+  the public site's origins only, checked fields, a honeypot, fail-closed limits
+  per address (counted under a short shared hash, never the address) and
+  site-wide, no lead detail in logs, and the lead stored before the operator is
+  told. Never revive `submitLandingLead`.
 - **Marketing claims must trace to the capability registry.**
   `functions/ai/knowledge/safehaulCapabilities.js` is the source of truth;
   `npm run check:public-claims` enforces it in the `callable-contract` CI job,
@@ -1697,11 +1742,15 @@ log failed (a count of `status == 'failed'`, what `retryFailedAttempts` reads).
   team about hired drivers; never as monitoring, renewal reminders, a compliance check
   or a complete DQ file.
 - **A `web/` change runs the `frontend_unit` CI lane**
-  (`src/tests/hostingConfig.test.js`, A5). Its claims check runs in an
-  always-required job, blocking and install-free, and refuses nested pages (K4)
-  and a run with no HTML in `web/`.
+  (`src/tests/hostingConfig.test.js`, A5) and the functions lane. Its claims
+  check runs in an always-required job, blocking and install-free, and refuses
+  nested pages (K4) and a run with no HTML in `web/`.
 - **A `src/features/` change skips the catalog job** (it builds only
   `src/design-system/`); feature screens' baselines run in `app-visual` (A7).
+- **A change to any file a Cloud Functions test reads runs the functions lane**,
+  so `e2e/`, `src/features/` and `web/` select it too: the environment-key
+  inventory scans `src/` and `e2e/`, and other tests read feature files and the
+  public site. A9 derives that set from the tests.
 - **The rules job runs its suites once, only for what they read:** the rules,
   the suites, the Vitest setup, or a CI or dependency file (B36).
 - **A follow-up push reuses its pull request's earlier results** for each lane
@@ -1717,12 +1766,18 @@ and [`src/design-system/README.md`](../src/design-system/README.md). The roadmap
 is authoritative for the rules, approved exceptions and open decisions; this is
 a summary.
 
-**Dates on screens read in one style (К3)** through `formatDate`
+**Every date reads US style, month first, never by the device's language** (`'en-US'`
+or a helper; stored values stay ISO). **On screens one style (К3)** through `formatDate`
 (`src/shared/utils/helpers.js`): `Mar 7, 2026`; with a time `Mar 7, 2026, 02:30 PM`
-(minutes, no seconds); a stored month `Mar 2026`. Documents keep their own format: the
-application PDF, the preserved record and the driver's Review step (MM/DD/YYYY,
-mirrored by the server), the VOE document, signing pages and certificates, CSV exports,
-date inputs.
+(minutes, no seconds); a stored month `Mar 2026` (`formatStoredDate` for a stored value).
+Documents keep their own format, month first: the application PDF, the preserved record
+and the driver's Review step (MM/DD/YYYY, mirrored by the server), the VOE document
+(`formatNumericDate`: `03/07/2026`, a month `03/2026`), signing pages and certificates.
+Server texts do the same through `functions/shared/usDate.js` (UTC unless stated): the
+sealed PDF prints a date field as the signing room does (`formatSignerDate`; change both
+together) and COMPLETED AT as `11/28/2026, 3:04:05 PM UTC`; PEV emails and PDFs, the
+application PDF's 12-hour times, the Telegram watcher and blog source dates likewise.
+CSV exports keep machine format; date inputs are the device's own.
 
 Layering: the design system owns reusable appearance and interaction and must
 never know what a driver, lead or campaign is; feature folders own content,
@@ -1825,6 +1880,14 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   or reads it; Groq's key is `SAFEHAUL_AI_GROQ_APIKEY`. The secret still exists in
   Secret Manager, unused, until the owner deletes it.
 - **Smart Segments** — triggers go at the next promotion; data stays unread.
+- **Daily goals per recruiter** (dials and contacts) in Settings → Team: removed.
+  Leftover numbers in team records are not read.
+- **Call statistics in Super Admin** (the Dashboard's Activity section, Maintenance's
+  stats rebuild, the triggers that counted calls): removed from the code. Their four
+  server functions stay deployed until the first promotion that carries the removal
+  deletes them (retirement `call-stats`); until then Production's screens still read
+  `stats_daily`. The stored documents stay; this code reads none. Call logging in the
+  dossier is unchanged.
 - **`Khomurod/SafeHaul-for-Gemini-Antigravity`** — archived; never develop or
   deploy from it. Deploy jobs are guarded by repository name.
 
@@ -1857,6 +1920,11 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   filter ask for. Older leads with `null` (imported) or none (Quick Add, Facebook)
   are not listed there until Data cleanup's lead fields item runs (below); a
   search on the tab finds them.
+- **Send from Gmail is for test companies until Google verifies SafeHaul's Gmail
+  access**: until then Connect shows Google's "unverified app" warning and few
+  accounts may connect. Google's daily sending limits (lower for a personal account
+  than for Workspace) fail the email past them, or pause a campaign; a Google
+  password change ends the grant, so Gmail needs reconnecting.
 - **Facebook lead capture is switched off; an earlier defect may have stranded
   leads** in `companies/{uid}/leads`, which no screen reads
   (`scripts/audit-facebook-lead-tenancy.mjs` reports any). Connect rules: §7.
@@ -1992,6 +2060,9 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   `surveyHistoricalReconstruction` counts what is left when asked on
   Maintenance, and says when nothing is. See
   [`docs/application-record-reconstruction-runbook.md`](./application-record-reconstruction-runbook.md).
+- **A blog day can pass with no article**: when the editor scores the draft
+  below the bar after one revision (the owner's choice), and Telegram reports it
+  at that day's 23:40 check like any missed day. The editor is an AI's judgement.
 - **A deleted blog article does not free its slot.** Deletion leaves a tombstone
   and `slotIsFilled` checks only that the slot's document exists, so the day
   stays closed (the ledger says so). Reopening it means changing the
@@ -1999,18 +2070,20 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   [`docs/news-and-insights.md`](./news-and-insights.md).
 - **The blog's word floor is 150 words**, not the 700–1,200 first specified: a
   recorded owner decision for free-tier provider limits; a higher tier undoes it.
-- **`themesAreDistinct` is called by nothing** (one article a day; the 60-day
-  window keeps days apart).
+- **`themesAreDistinct` is called by nothing** (one article a publication day;
+  the 60-day window keeps days apart).
 - **The AI live-credential checks cannot run in CI**: the credential-access
   diagnostic, connection tests, model-pin verification and manual publication
   check need a deployed environment's credentials; a green run proves none.
+- **The hourly AI watcher probes the default order only**: a job whose own
+  providers all fail raises no alert; its failures show in AI Integrations → Log.
 - **Known dependency advisories.** `npm audit` (root and `functions/`) gives the
   live list; a few wait on a major or upstream. `.github/dependabot.yml` raises
   weekly grouped PRs (root, `functions/`, Actions; majors apart) with a
   **seven-day cooldown**; security fixes are not delayed.
 - **One-time backfill callables are still exported** (`backfillPublicProfiles`,
-  stats backfills): Super Admin maintenance tools, not dead code; check before
-  removing one. Data cleanup's SMTP copies and search fields items replaced
+  `backfillEmployerFields`): Super Admin maintenance tools, not dead code; check
+  before removing one. Data cleanup's SMTP copies and search fields items replaced
   `migrateEmailSettings` and `backfillApplicationSearchFields`, retired with
   `reconcileCompanyDashboardStats` (the daily recount does its work).
 - **Maintenance → Data cleanup** (`dataCleanup`) removes leftovers item by item:

@@ -86,7 +86,7 @@ self.onmessage = async (e) => {
 
         const MAX_ROWS = 5000;
         if (jsonData.length > MAX_ROWS) {
-            self.postMessage({ success: false, error: `File has ${jsonData.length.toLocaleString()} rows, which exceeds the ${MAX_ROWS.toLocaleString()}-row limit. Please split the file into smaller batches.` });
+            self.postMessage({ success: false, error: `File has ${jsonData.length.toLocaleString('en-US')} rows, which exceeds the ${MAX_ROWS.toLocaleString('en-US')}-row limit. Please split the file into smaller batches.` });
             return;
         }
 

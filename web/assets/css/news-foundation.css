@@ -1,5 +1,11 @@
 /*
- * SafeHaul /news — tokens, reset, typography
+ * SafeHaul /about.html and /privacy.html — tokens, reset, typography
+ *
+ * THE NEWS PAGES NO LONGER USE THIS FILE: since their redesign they carry
+ * their own stylesheet, functions/blog/publicApi/news.css. What follows
+ * describes the blog these rules were written for; its rules for the
+ * blog's own markup are now unused, and go when these two pages move to the
+ * home page's look.
  *
  * Extracted from the retired marketing site's `landing/assets/css/styles.css`
  * (3447 lines) when the landing page was removed and the blog kept. Only the

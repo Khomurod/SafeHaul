@@ -52,7 +52,8 @@ describe('summarizeEmployerChange', () => {
         );
 
         expect(result.changed[0].fields).toEqual([
-            { label: 'To', from: '2022-06', to: '2022-08' },
+            // Compared as stored, read in the app's words.
+            { label: 'To', from: 'Jun 2022', to: 'Aug 2022' },
             { label: 'Reason for leaving', from: '', to: 'Better route' },
         ]);
     });

@@ -83,6 +83,67 @@ function formatCalendarText(text) {
     return null;
 }
 
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T/;
+const ISO_TEXT = /^\d{4}-\d{2}(-\d{2}(T.*)?)?$/;
+
+/**
+ * A stored date as a screen shows it, in `formatDate`'s words: a day
+ * "Mar 7, 2026", a month "Mar 2026", an instant its day. Text that is no ISO
+ * date (a legacy "3/5/2024", "Present") is shown as it came, never re-read or
+ * hidden; nothing is `''`.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function formatStoredDate(value) {
+    const text = typeof value === 'string' ? value.trim() : null;
+    if (text !== null && !ISO_TEXT.test(text)) return text;
+    const shown = formatDate(text ?? value);
+    if (shown !== '--') return shown;
+    return text ?? '';
+}
+
+/** An instant as a Date: a Date, a Firestore Timestamp or its `{ seconds }`, epoch ms, or ISO time text. */
+function instantOf(value) {
+    if (value instanceof Date) return value;
+    if (typeof value?.toDate === 'function') return value.toDate();
+    if (typeof value?.seconds === 'number') return new Date(value.seconds * 1000);
+    if (typeof value === 'number') return new Date(value);
+    if (typeof value === 'string' && ISO_TIME.test(value)) return new Date(value);
+    return null;
+}
+
+/**
+ * A date as numbers, month first: `MM/DD/YYYY`, or `MM/YYYY` for a stored month,
+ * whatever the device's language: the style of documents (the VOE, the preserved
+ * record). A screen reads in words (`formatDate`, `formatStoredDate`, К3).
+ *
+ * A stored day (`YYYY-MM-DD`) or month (`YYYY-MM`) reads as written, with no time
+ * zone. A Date, a Firestore Timestamp, epoch ms or ISO time text is an instant,
+ * read on the viewer's calendar unless `timeZone` names another. Other text (a
+ * legacy "3/5/2024", "Present") is returned as it came, never re-read; nothing,
+ * or an instant that is no date, is `''`.
+ *
+ * @param {unknown} value
+ * @param {{ timeZone?: string }} [options]
+ * @returns {string}
+ */
+export function formatNumericDate(value, { timeZone } = {}) {
+    if (value === null || value === undefined) return '';
+    const text = typeof value === 'string' ? value.trim() : null;
+    if (text === '') return '';
+    if (text !== null && !ISO_TIME.test(text)) {
+        const day = parseIsoDateParts(text);
+        if (day) return `${String(day.month).padStart(2, '0')}/${String(day.day).padStart(2, '0')}/${day.year}`;
+        const month = /^(\d{4})-(\d{2})$/.exec(text);
+        if (month && Number(month[2]) >= 1 && Number(month[2]) <= 12) return `${month[2]}/${month[1]}`;
+        return text;
+    }
+    const at = instantOf(text ?? value);
+    if (!at || Number.isNaN(at.getTime())) return '';
+    return at.toLocaleDateString('en-US', { timeZone, month: '2-digit', day: '2-digit', year: 'numeric' });
+}
+
 export function formatDate(date, includeTime = false) {
     if (!date) return '--';
 

@@ -210,7 +210,7 @@ export function useCallOutcome(lead, companyId, onUpdate, onClose, knownCollecti
 
 
             // --- Activity Logging (Always Log) ---
-            // Write to activity_logs (modern path) which triggers statsAggregator
+            // Write to activity_logs (the modern path)
             const targetCollection = isConversion ? 'applications' : collectionName;
 
             await addDoc(collection(db, 'companies', companyId, targetCollection, lead.id, 'activity_logs'), {

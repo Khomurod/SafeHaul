@@ -46,6 +46,12 @@ const STRUCTURED_MODE = Object.freeze({
     GROQ_RESPONSES_JSON_OBJECT: 'groq_responses_json_object',
     /** Gemini Interactions API `response_format` with a `schema`. */
     GEMINI_RESPONSE_FORMAT: 'gemini_response_format',
+    /**
+     * Anthropic Messages API `output_config.format = { type: 'json_schema', … }`.
+     * The keywords it does not enforce (`minLength`, `maximum`, `minItems`
+     * above 1 …) are moved into the field's description before sending.
+     */
+    ANTHROPIC_OUTPUT_FORMAT: 'anthropic_output_format',
     /** No server-side JSON mode; schema is carried in the prompt and validated on return. */
     PROMPT_ONLY: 'prompt_only',
 });
@@ -307,6 +313,36 @@ const PROVIDER_LIST = [
         timeoutMs: 60000,
         retryPolicy: ONE_SAFE_RETRY,
         quotaDetection: DEFAULT_QUOTA_DETECTION,
+        healthTest: { capability: TEXT },
+    },
+    {
+        id: 'anthropic',
+        displayName: 'Anthropic Claude',
+        // Last by default: the newest provider, and one with no free tier (it
+        // runs on prepaid credits), so every request it serves is paid. A
+        // saved operator order does not name it, so `../router/order.js` places
+        // it after the providers that order names until an operator moves it.
+        priority: 9,
+        docsUrl: 'https://platform.claude.com/docs/en/api/overview',
+        apiBaseUrl: 'https://api.anthropic.com/v1',
+        adapter: 'anthropic',
+        capabilities: [...TEXT_SUITE, STRUCTURED_JSON, VISION, MULTI_IMAGE, LONG_CONTEXT],
+        structuredMode: STRUCTURED_MODE.ANTHROPIC_OUTPUT_FORMAT,
+        supportsVision: true,
+        secretFields: [
+            secretField('apiKey', 'API key', 'Claude API key from platform.claude.com/settings/keys, paid from prepaid credits.'),
+        ],
+        configFields: [],
+        timeoutMs: 45000,
+        retryPolicy: SINGLE_ATTEMPT,
+        // 429 `rate_limit_error` is a rate limit, its cooldown sized by
+        // `retry-after` (a spend-cap 429 states none). 402 `billing_error` is the
+        // account's billing, so a quota. 529 `overloaded_error` and other 5xx are
+        // an outage, read by status like every vendor's.
+        quotaDetection: Object.freeze({
+            statuses: Object.freeze([402, 429]),
+            bodyMarkers: DEFAULT_QUOTA_DETECTION.bodyMarkers,
+        }),
         healthTest: { capability: TEXT },
     },
 ];

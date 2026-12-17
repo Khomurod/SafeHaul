@@ -19,7 +19,7 @@ const { PROVIDERS, resolveModels } = require('../../ai/registry/providers');
 const { CAPABILITIES } = require('../../ai/registry/capabilities');
 const { MODEL_VERSIONS } = require('../../ai/registry/modelVersions');
 const {
-    mockStore, mockExecute, allConfigured, textTask, visionTask, resetAiRouterState,
+    mockStore, mockExecute, mockRecordTelemetry, allConfigured, textTask, visionTask, resetAiRouterState,
 } = require('./aiRouter.support');
 
 beforeEach(resetAiRouterState);
@@ -313,6 +313,50 @@ describe('failure handling and fallback triggers', () => {
             // than the flat half hour a spent daily allowance deserves.
             retryAfterHintMs: null,
         });
+    });
+
+    it('holds Claude\'s answer to the whole schema, though Anthropic is sent the limits only as words', async () => {
+        // Anthropic refuses `minLength` in a schema, so its adapter moves it into
+        // the description. The router validates against the task's own schema,
+        // so an answer that breaks the limit fails over like any invalid one.
+        const { anthropicAdapter } = jest.requireActual('../../ai/providers/anthropic');
+        const sent = [];
+        const claudeSays = (text) => async (_url, options) => {
+            sent.push(JSON.parse(options.body));
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    type: 'message', role: 'assistant', content: [{ type: 'text', text }], stop_reason: 'end_turn',
+                }),
+            };
+        };
+        mockExecute.mockImplementation(async (providerId, context) => (providerId === 'anthropic'
+            ? anthropicAdapter.execute(context)
+            : { text: '{"title":"A headline long enough to pass"}', model: 'g' }));
+        const task = textTask({
+            capabilities: [CAPABILITIES.TEXT, CAPABILITIES.STRUCTURED_JSON],
+            outputSchema: {
+                type: 'object',
+                properties: { title: { type: 'string', minLength: 20 } },
+                required: ['title'],
+                additionalProperties: false,
+            },
+        });
+        const order = { providerOrder: ['anthropic', 'groq'] };
+
+        const tooShort = await runAiTask(task, { ...order, fetchImpl: claudeSays('{"title":"Too short"}') });
+
+        expect(sent[0].output_config.format.schema.properties.title)
+            .toEqual({ type: 'string', description: '{minLength: 20}' });
+        expect(tooShort.providerId).toBe('groq');
+        expect(mockRecordTelemetry.mock.calls.at(-1)[0].attempts[0])
+            .toMatchObject({ providerId: 'anthropic', category: 'schema_validation_failed', schemaValid: false });
+
+        const longEnough = await runAiTask(task, {
+            ...order, fetchImpl: claudeSays('{"title":"A headline long enough to pass"}'),
+        });
+        expect(longEnough).toMatchObject({ providerId: 'anthropic', output: { title: 'A headline long enough to pass' } });
     });
 
     it('passes the vendor stated wait through so the cooldown can be sized to it', async () => {

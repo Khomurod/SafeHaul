@@ -62,7 +62,7 @@ function lastSevenDays(today = new Date()) {
 
 function formatDay(iso) {
     const [year, month, day] = iso.split('-').map(Number);
-    return new Date(year, month - 1, day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    return new Date(year, month - 1, day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 export function HoursOfServiceSection({ formData, updateFormData }) {

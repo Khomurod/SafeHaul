@@ -132,12 +132,21 @@ section('2. Closure walker');
 // Every entry module whose code reads the caller's address through clientIp.js,
 // directly or through a file it requires.
 const CLIENT_IP_LOADERS = [
+  'functions/applicationAgreements.js',
+  'functions/applicationDrafts.js',
+  'functions/applicationReportImport.js',
+  'functions/cdlParser.js',
   'functions/companyApi/http.js',
+  'functions/companyApplications.js',
   'functions/employmentVerification.js',
+  'functions/getSignedGuestUploadUrl.js',
+  'functions/guestApplication.js',
+  'functions/landing/websiteLead.js',
   'functions/postApplicationEdocs.js',
   'functions/publicSigning.js',
   'functions/referrals/submitReferralInterest.js',
   'functions/requestNewLink.js',
+  'functions/storageSecure.js',
 ];
 section('3. shared/clientIp.js → its loaders attribution');
 {

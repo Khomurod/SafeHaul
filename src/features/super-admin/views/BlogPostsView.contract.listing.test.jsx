@@ -39,8 +39,9 @@ describe('listing', () => {
 
     it('shows the publication date, which is what distinguishes similar articles', async () => {
         await renderView();
-        expect(screen.getAllByText('2026-08-02').length).toBeGreaterThan(0);
-        expect(screen.getByText('2026-08-01')).toBeTruthy();
+        // In the app's one date style, month first.
+        expect(screen.getAllByText('Aug 2, 2026').length).toBeGreaterThan(0);
+        expect(screen.getByText('Aug 1, 2026')).toBeTruthy();
     });
 
     it('stays a list rather than becoming a content-management screen', async () => {
@@ -48,7 +49,9 @@ describe('listing', () => {
 
         // No editor, no body, no publish/unpublish controls, no draft state.
         expect(screen.queryByRole('textbox')).toBeNull();
-        expect(screen.queryByRole('button', { name: /edit/i })).toBeNull();
+        // A whole word, so the editor's standing notes, a read-only list behind
+        // a disclosure, are not taken for an edit control.
+        expect(screen.queryByRole('button', { name: /\bedit\b/i })).toBeNull();
         expect(screen.queryByRole('button', { name: /approve/i })).toBeNull();
         expect(screen.queryByRole('button', { name: /publish article/i })).toBeNull();
     });
@@ -62,7 +65,7 @@ describe('listing', () => {
 
     it('explains the publication cadence and what deletion does', async () => {
         await renderView();
-        expect(screen.getByText(/Three articles\s+publish each day, one per theme/)).toBeTruthy();
+        expect(screen.getByText(/Three articles publish a week, on Monday \(industry news\), Wednesday \(recruiting\) and Friday \(SafeHaul\)/)).toBeTruthy();
         expect(screen.getByText(/the feed and the sitemap immediately/)).toBeTruthy();
     });
 

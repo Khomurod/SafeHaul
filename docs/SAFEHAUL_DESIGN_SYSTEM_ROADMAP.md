@@ -252,9 +252,10 @@ The reverse directions are prohibited — including any `@shared` import inside
 
 **Tables**
 - **Every table is `DataTable`**, editable matrices and per-row controls
-  included. One native `<table>` remains (§5: the Analytics chart's `sr-only`
-  text equivalent); it carries `ds-native-table`, the `--ds-table-*` roles and
-  nothing more, and `test-lint-rules.mjs` O6c refuses a third file.
+  included. No native `<table>` remains in feature code; one that §5 approved
+  would carry `ds-native-table`, the `--ds-table-*` roles and nothing more, and
+  `test-lint-rules.mjs` O6c refuses a `raw-table` exception in any file but
+  `DataTable`'s own.
 - **Tables on phones follow one rule.** Rows that are *compared* keep the table:
   a labelled, focusable horizontal-scroll region, a sticky header, the first
   column pinned (`DataTable` by default — `pinFirstColumn={false}` opts out, and
@@ -280,7 +281,7 @@ The reverse directions are prohibited — including any `@shared` import inside
   no toolbar or sorting take the heading, the rows and the cards: Referral
   Links, Settings → API Keys (each settings section's `PageHeader` is its
   `<h1>`) and Super Admin's Website Leads, Blog Posts and Features
-  (`PageHeader level={2}`). AI Logs and Environment & Integrations keep the card
+  (`PageHeader level={2}`). AI Integrations' Log and Environment & Integrations keep the card
   strip, no count. Temporary exception: `ListToolbar`'s segments are its own
   `aria-pressed` buttons, not `SegmentedControl`. Tablets: `e2e/list-page-tablet.spec.cjs`.
 - **A page that saves on a button shows `SaveBar` only while it is dirty**
@@ -349,7 +350,6 @@ tolerated for one of them cites this section.
 
 | Exception | Where | Why it is allowed | Retires when |
 |---|---|---|---|
-| One native table | `AnalyticsView` (only the chart's `sr-only` text equivalent) | Every other table is `DataTable`. It carries `ds-native-table` (`components/data-table/nativeTable.css`: the `--ds-table-*` roles and nothing more) because `ds/native-table` has no hidden-table exemption; O6c in `test-lint-rules.mjs` refuses a `raw-table` exception in any third file | — |
 | The generated 49 CFR §391.23 document | `VOEDocument.jsx`, shown by `VOEPreviewModal`: the frozen `voe-*` print values (`VOE_PRINT` in `tailwind.config.js`: Tailwind 3.4's palette, type sizes, radii, shadow and watermark layer as literals), sub-12px type, three glyphs opened through `glyphComponent` | Immutable legal content that must render the same next year: a `--ds-*` role is themeable by design, and a palette change must never restyle a signed, exported regulatory artefact. Its class list is the rasteriser's capture surface. (Not because tokens would fail to resolve — `html2canvas` reads computed style and `collectPrintStyles` inlines the app's stylesheets.) Its shades still meet AA, and the `voe-print-export` axe scan includes it. `VOEPreviewModal.export.test.jsx` enforces the boundary both ways | Export parity is re-proved — a real captured PDF and a real printed page, not a unit test. Treat any exported document as immutable content |
 | White paper | `printDocument.js` (`PRINT_DOCUMENT_STYLES`); `guestUploadImage.js` (`shrinkPhoto`) | Paper, not a surface role: print's `background: #ffffff`, a string for when `collectPrintStyles` cannot read a sheet; a shrunk photo on white, as a JPEG has no transparency | — |
 | Signature ink | `SignatureSheet.jsx`, `SignaturePad.jsx`, `lib/signature.js` (×2, which must agree) | The canvas is rasterised to a PNG stored in a signed document; re-theming must never retint a signature already given | Never |
@@ -357,7 +357,7 @@ tolerated for one of them cites this section.
 | Login hero wash | `LoginScreen.jsx` (raw hexes, white `bg-[#fff]/5` among them) | Artwork: three blobs blurred over 256–384px, `aria-hidden`, no information; an opacity modifier cannot apply to a `var()` colour. Everything meaningful on the panel uses the brand roles | — |
 | Facebook's brand blue | `IntegrationsTab.jsx` (`#1877F2`) | A third-party mark, not a SafeHaul role; it must not move when this palette does | — |
 | Audience preview scrim `bg-[#000]/20` | `AudienceBuilder.jsx` | No role matches: `--ds-color-overlay` is slate-900 at 45%, so a swap would lighten and re-tint the backdrop | A semantic scrim role is named (§6) |
-| PDF-geometry controls | `SignerField` (signature button and three inputs, which take the 16px phone size from `text-ds-control-mobile` because they are not `.ds-form-control`); `ResizableDraggableField`'s inline label editor | They overlay author-placed field boxes as small as 8px, which the shared 36/44/52 heights and padding would break. Each keeps an accessible name, a focus-visible ring and `--ds-*` tones | A geometry-free field exists in the design system |
+| PDF-geometry controls | `SignerField` (signature button, text and date inputs, a checkbox drawn to fill its box): text at rest is sized to the box (0.62 of its height, 6–16px; a label also to its width, ending in an ellipsis at 6px) and scales with the document; a focused text or date input takes `text-ds-control-mobile` (16px, no iOS zoom) in a box at least 28px tall, as they are not `.ds-form-control`; `ResizableDraggableField`'s inline label editor | They overlay author-placed field boxes as small as 8px, which the shared 36/44/52 heights, padding and type steps would break. Each keeps an accessible name, a focus ring (focus-visible on the button and checkbox) and `--ds-*` tones | A geometry-free field exists in the design system |
 | Programmatic file pickers | `PEVTab` (per-employer result upload opened by a row action; `hidden` and named), `IntakeChooser` (CDL scan behind one of two choice cards; the card is the `Button`, the input is `aria-hidden`) | `FileInput` is a visible control by contract, and here the affordance is something else | — |
 | Roles `Button` cannot carry | `EmployerNameAutocomplete` (`role="option"` in the combobox listbox); `CampaignCard` (two `role="menuitem"` overflow entries and one chrome-less stat trigger) | `Button` renders `role="button"`, which breaks the option and menuitem contracts; the stat trigger is a chrome-less text-and-icon cell trigger. All are tokenised with the shared focus ring | The Combobox / Listbox and Menu rows below |
 | Bottom app bar | `EditorMobileBar` | Equal-width 56px icon-over-label targets — the platform convention, deliberately taller than 44px; each named "Open <section>" | Not being built (one consumer) |
@@ -377,7 +377,7 @@ instead.
 
 | Gap | Status | Call sites, and why the nearest primitive does not fit |
 |---|---|---|
-| **Tinted icon tile** | Open — the largest un-owned shape | A rounded **square** carrying a brand or domain glyph on a brand or status tint: about two dozen sites, 32–80px, e.g. `ReviewChangePortal` (a shield on `bg-ds-action-primary`), `PaywallMessage`, `BrandingSection` (frame-sized glyph), `SettingsMenu`, the E-Docs attention rows and template cards. Every rule misses it because each uses correct roles. A status-tinted **circle** around a glyph is `StatusMedallion` today — migrate those. It is also why `Notice`'s `accent`/`neutral` glyph defaults stay recorded guesses |
+| **Tinted icon tile** | Open — the largest un-owned shape | A rounded **square** carrying a brand or domain glyph on a brand or status tint: about two dozen sites, 32–80px, e.g. `ReviewChangePortal` (a shield on `bg-ds-action-primary`), `PaywallMessage`, `BrandingSection` (frame-sized glyph), `SettingsMenu`, the E-Docs attention rows and template cards, AI Integrations' job cards (`AiOrderCards.jsx`). Every rule misses it because each uses correct roles. A status-tinted **circle** around a glyph is `StatusMedallion` today — migrate those. It is also why `Notice`'s `accent`/`neutral` glyph defaults stay recorded guesses |
 | **Combobox / Listbox** | Open | `EmployerNameAutocomplete.jsx` hand-builds the full ARIA combobox (`role="combobox"` with `aria-expanded`, `aria-controls`, `aria-activedescendant` over a `role="listbox"`), correctly; nothing owns a text input that filters a list. Worth promoting |
 | **Step indicator (read, not operated)** | Open | `BulkUploadSteps.jsx` (`<li>`: Import leads' header, the upload dialog) and `SendTemplateWizard.jsx` (`<span>`) carry `aria-current="step"` on a progress display a person reads; Settings' `StepMarker.jsx` and Referral Links' numbered discs wait on it too. `SelectableCard` is for picking and `SectionNavigation` is a navigation rail; `hand-rolled-current` is scoped to `<button>`, so it leaves them alone |
 | **"Badge does not size its glyph"** | Open | `Badge` sizes a glyph passed through its `icon` prop but has no rule for one passed as a child, so `EnvelopeHistory` keeps `size="xs"`; `DataTable` and `SectionNavigation` carry no `> svg` rule either |
@@ -385,7 +385,7 @@ instead.
 | **Notice as a named landmark** | Open (one consumer) | `StatusScreens` (ESIGN consent) is a `<section aria-labelledby>` region a reader can jump back to; `Notice` cannot be a landmark, and one caller is not enough to design a prop around |
 | **Toast promotion** | Open — a missing home, not a missing shape | `ToastProvider` (`src/shared/components/feedback/ToastProvider.jsx`) is the single owner and every consumer uses it, but it sits outside `design-system/` with no story, baseline or catalog entry. Promoting it is a move plus a catalog entry |
 | **Bottom app bar** | Not being built | `EditorMobileBar` (exception above); one consumer |
-| **Menu / overflow menu** | Not being built | `TemplateLibraryPanel.jsx` shows every template action as a visible button, which at that size is the better answer; `CampaignCard`'s card menu keeps `role="menuitem"` entries, which `Button` cannot be |
+| **Menu / overflow menu** | Not being built | `TemplateLibraryPanel.jsx` shows every template action as a visible button, which at that size is the better answer; `CampaignCard`'s card menu keeps `role="menuitem"` entries, which `Button` cannot be; AI Integrations → Services' row "More" (`AiServiceMenu.jsx`) is the WAI-ARIA menu button: `IconButton`, ghost `Button`s with `role="menuitem"`, on `document.body` |
 
 Closed gaps are listed with their families in §8.
 
@@ -396,7 +396,6 @@ are fully approved, §7 is permanent.
 
 | Decision | Blocked on | Decided by |
 |---|---|---|
-| `[!]` Replacement wording for the customer named in operator copy: `StatsBackfillPanel`'s All-Companies help text reads "Only run after verifying Ray Star LLC results.", preserved verbatim | The repository establishes no generic replacement | Owner (product/copy) |
 | `[ ]` A semantic scrim role, retiring the audience preview's `bg-black/20` (§5) | Naming a new role is a design-system decision, not a mechanical swap | Design-system decision |
 | `[ ]` Whether `Notice` may carry positioning and elevation, so `QueueStatusIndicator`'s fixed floating banner (`fixed bottom-4 right-4 z-ds-toast`, `shadow-ds-lg`, its local `QueueNotice`) can be absorbed | `Notice`'s `className` contract is margin and width only, so this is a component change, not a migration | Design-system decision |
 | `[ ]` `rem` instead of `px` for the `--ds-*` contract | Zoom scales both (WCAG 2.2 SC 1.4.4 is met), but `px` ignores a user's default font-size preference; it would be its own campaign with its own visual review | Recorded, not scheduled |
@@ -411,7 +410,7 @@ are fully approved, §7 is permanent.
 | Employers sign the verification portal by drawing or typing | `SignatureInput` (`shared/components/signature`) wraps the pad in a `SegmentedControl` Draw \| Type choice, Draw by default; a typed name is stored as `TEXT_SIGNATURE:<name>` and never rasterised; the method travels with the response and the server refuses a mislabelled one; the DQ-file PDF prints a typed name in an oblique face under "(typed)"; switching method clears the mark |
 | Editable matrices and tables on phones | The §3 table rule; the SMS recruiter matrix is one card per row under 768px and a table with its name column pinned above it |
 | Work lists on phones | `DataTable` `mobilePresentation="cards"`, laid out by `mobileRole`, for rows worked one at a time and never compared: the candidate lists (Company Leads with its checkboxes, under "Select all" and "Sort by"), Unfinished applications, Referral Links, E-Docs Sent Documents and the settings lists. A cell's label is its column's `mobileLabel` (without roles, else its header); `''` gives an actions cell the card's width |
-| AI Integrations → Logs (`AiLogsPanel.jsx`) | A list page in its tab: `ListToolbar` (feature segments, "Errors only", search, Filters for provider and dates), `DataTable embedded` at `density="compact"`, cards on a phone; full detail in a dialog reached by activating the row; status column `xl` (a non-wrapping `Badge` plus detail text) |
+| AI Integrations → Log (`AiLogTab.jsx`) | A list page in its tab: `ListToolbar` (Result segments, search, Filters for job, service and dates), `DataTable embedded` at `density="compact"`, the job first and pinned, cards on a phone; full detail in a dialog reached by activating the row; Result column `xl` (a `Badge` over its line) |
 | Guided tour removed (owner) | A reintroduced tour must first answer the dialog question — a blocking backdrop needs `role="dialog"`, a focus move and Escape — starting from a named close control and step progress announced in text |
 | Facebook Integrations flag stays off (owner) | The visible "not production-ready" notice stays with it; `scripts/audit-facebook-lead-tenancy.mjs` is a read-only report |
 | `Modal` and `ConfirmDialog` live in `design-system/patterns/modal` | Import them from `@design-system/patterns`; the `shared` barrel does not re-export them. The domain modals (`CallOutcomeModal`, `CompanyChooserModal`, `FeatureLockedModal`) stay in `shared` |
@@ -495,11 +494,10 @@ read them.
 
 - No rule replaces the old hand-composed notice and avatar-disc checks: a
   tinted block or a hand-drawn initials disc passes lint.
-- `e2e/table-layout.spec.cjs` measures real records on 15 of its 18 screens (on
-  the AI Providers tab, the model versions table only); on the 3 marked `empty`
-  the fixtures show none, so only headers and the empty state are measured.
+- `e2e/table-layout.spec.cjs` measures real records on each of its 17 screens
+  (on AI Integrations' Services tab, the services list).
   Tables no fixture renders are not measured at all (campaign results and
-  report, stats backfill preview, the SMS line wallet and number matrix); some
+  report, the SMS line wallet and number matrix); some
   screens have no baseline at all, e.g. the campaign editor and the schema
   editors' edit mode.
 - `index.html` is pinned by tests (`pageShell.test.js`), not a rule.
@@ -524,9 +522,9 @@ it does:
 | Empty / error / loading state | `patterns/page-state` |
 | Stacking layers | `tokens/foundation.css` → `--ds-z-*`; `tests/stackingLayers.test.js` |
 | Icons | `icons/` (`Icon` + glyph tokens); one recorded exception, `VOEDocument.jsx` (§5) |
-| Table | `components/data-table` (`ds-native-table` only for the one hidden table, §5); 44px header, `reserveSelection`, `mobileStatus`, `getRowDetail`, `2xl`/`3xl`, `cellPadding` |
+| Table | `components/data-table` (`ds-native-table` only for a native table §5 approves, none now); 44px header, `reserveSelection`, `mobileStatus`, `getRowDetail`, `2xl`/`3xl`, `cellPadding` |
 | Pressed state; toned button; compact icon-button step | `components/button` → `pressed`, `tone`, `IconButton size="xs"` (pressed also `components/chip`) |
-| Navigation and external links; tab strip; tab strip of links (`TabNav`, views with their own address: the Leads tabs; **Needs review**: no 1440/412 or visual-contract review yet); single-select toggle group; file picker | `components/link`, `components/tabs`, `components/segmented`, `components/file-input` |
+| Navigation and external links; tab strip; tab strip of links (`TabNav`, views with their own address: the Leads tabs; a segmented tray measures its row to the fraction of a pixel, `rowContentWidth`, since a whole-pixel width under browser zoom made the Leads tabs flip layouts until React threw; **Needs review**: no 1440/412 or visual-contract review yet); single-select toggle group; file picker | `components/link`, `components/tabs`, `components/segmented`, `components/file-input` |
 | Interactive pill / chip; person or organisation disc; selectable record card (also the rows of one card, `frame="row"`: the settings menu) | `components/chip` (`Chip` + `ChipGroup`), `components/avatar`, `components/selectable-card` |
 | Editable-in-place value; collapsible section; icon-only control's name on hover/focus | `components/form` → `Input variant="inline"`; `components/disclosure` (rail and `variant="card"`); `components/tooltip` (folded sidebar) |
 | Section rail (page and step; an item's description line is drawn beside its button, so its visible text stays its name — WCAG 2.5.3); status notice / callout | `components/section-navigation`; `components/notice` |

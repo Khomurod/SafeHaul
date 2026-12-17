@@ -14,7 +14,7 @@ jest.mock('../../ai/credentials/store', () => require('./aiRouter.support').cred
 jest.mock('../../ai/providers', () => require('./aiRouter.support').providersMock());
 
 const { runAiTask } = require('../../ai/router/router');
-const { AiError } = require('../../ai/router/errors');
+const { AiError, ALL_CATEGORIES } = require('../../ai/router/errors');
 const { CAPABILITIES } = require('../../ai/registry/capabilities');
 const { MODEL_VERSIONS } = require('../../ai/registry/modelVersions');
 const { TASK_TYPES, PRIVACY, defineTask } = require('../../ai/tasks/contract');
@@ -240,14 +240,24 @@ describe('what the router records', () => {
         // The watcher reads this trail as `provider=category` pairs.
         const down = fail('provider_unavailable', { status: 503 });
         vendors({
-            mistral: fail('model_unavailable', { status: 404 }), groq: down, gemini: down, openrouter: down, huggingface: down,
+            mistral: fail('model_unavailable', { status: 404 }),
+            groq: down,
+            gemini: down,
+            openrouter: down,
+            huggingface: down,
+            anthropic: down,
         });
 
         const error = await runAiTask(readTask(), MISTRAL_FIRST).catch((thrown) => thrown);
 
         expect(error.category).toBe('all_providers_failed');
         expect(error.detail).toContain('[mistral=model_unavailable, groq=provider_unavailable, gemini=provider_unavailable');
-        const trail = error.detail.match(/\[(.*)\]/)[1].split(', ').map((pair) => pair.split('=')[0]);
+        // Six providers' pairs pass the 200 characters a detail keeps, so the
+        // pairs are read as the watcher reads them: whole ones only.
+        const trail = error.detail.match(/\b[a-z0-9-]+=[a-z_]+\b/g)
+            .filter((pair) => ALL_CATEGORIES.includes(pair.split('=')[1]))
+            .map((pair) => pair.split('=')[0]);
+        expect(trail.length).toBeGreaterThanOrEqual(5);
         expect(new Set(trail).size).toBe(trail.length);
         expect(error.failureCategories[0]).toBe('model_unavailable');
     });

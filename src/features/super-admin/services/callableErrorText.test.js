@@ -47,7 +47,7 @@ describe('callableErrorText', () => {
 
 describe('the consoles keep their own sentences', () => {
     it('AI, vault, release, alerts and leads', () => {
-        expect(describeAiError(failure('not-found'))).toBe('That provider or credential field is not recognised.');
+        expect(describeAiError(failure('not-found'))).toBe('That service or key is not recognised.');
         expect(describeVaultError(failure('already-exists'))).toBe('That key already has a stored value.');
         expect(describeReleaseError(failure('aborted', ''))).toBe('A release is already running.');
         expect(describeReleaseError(failure('internal'))).toBe('That release action could not be completed.');

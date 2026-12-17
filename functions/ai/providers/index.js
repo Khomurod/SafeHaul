@@ -14,6 +14,7 @@
 const { groqAdapter } = require('./groq');
 const { geminiAdapter } = require('./gemini');
 const { cloudflareAdapter } = require('./cloudflare');
+const { anthropicAdapter } = require('./anthropic');
 const { createOpenAiCompatibleAdapter } = require('./openaiCompatible');
 const { AiError } = require('../router/errors');
 
@@ -59,6 +60,7 @@ const ADAPTERS = Object.freeze({
     sambanova: sambanovaAdapter,
     openrouter: openrouterAdapter,
     huggingface: huggingfaceAdapter,
+    anthropic: anthropicAdapter,
 });
 
 /**

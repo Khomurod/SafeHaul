@@ -29,7 +29,6 @@ control in each case:
 | Templates | `addDoc` / `updateDoc` | `isCompanyTeam()` |
 | Public slug resolution | `getDocs` over `public_profiles` where `appSlug == x` | Public read on the sanitized `public_profiles` mirror — **not** on `companies` |
 | Unified search | Parallel `getDocs` queries | `isSuperAdmin()` |
-| Performance data | Raw read from `stats_daily` | `isCompanyAdmin()` |
 | Campaign status | `updateDoc` on `bulk_sessions` | `isCompanyTeam()` |
 
 `public_profiles` is a projection that deliberately strips `features`,
@@ -46,7 +45,7 @@ urgent.
 
 ### D. Background triggers
 
-Firestore triggers drive stats aggregation, PDF sealing, notifications and
+Firestore triggers drive the dashboard counters, PDF sealing, notifications and
 driver-profile sync. See the App Brief for the full inventory.
 
 ---

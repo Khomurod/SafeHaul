@@ -142,9 +142,8 @@ export const SYSTEM_PROBES = [
     },
     {
         /*
-         * The native-table contract, which the one native table left (the
-         * Analytics chart's `sr-only` text equivalent) carries: these are the
-         * numbers that make it the same table as `DataTable`.
+         * The native-table contract, which an approved native table carries:
+         * these are the numbers that make it the same table as `DataTable`.
          */
         story: 'patterns-native-table--default',
         label: 'a native table is the same table as DataTable',

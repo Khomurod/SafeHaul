@@ -48,8 +48,8 @@ import { plainErrorMessage } from '@shared/utils/plainErrorMessage';
  *     announces correctly. The `'free'` / `'paid'` values are unchanged.
  *  3. **The tab strip was colour-only** — `border-b-4` plus a blue/purple text
  *     colour, with no `role="tab"`, no `aria-selected` and no arrow-key
- *     movement. It is now a real WAI-ARIA tab interface with roving focus,
- *     matching `AnalyticsView`.
+ *     movement. It is now a real WAI-ARIA tab interface with roving focus, the
+ *     design system's `TabList`.
  *  4. **Three `<select>`s had no accessible name at all** — "Role" (×2) and
  *     "Assign to Company" were bare `<label>` elements with no `htmlFor`, and no
  *     `<select>` carried an `id`. `FormField` now owns the association.

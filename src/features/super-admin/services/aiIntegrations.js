@@ -1,6 +1,6 @@
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '@lib/firebase';
-import { callableErrorText } from './callableErrorText';
+import { callableErrorText, serverMessage } from './callableErrorText';
 
 /**
  * Client for the Super Admin AI Integrations callables.
@@ -28,7 +28,7 @@ export { isReauthCancelled } from './environmentVault';
  */
 export function describeAiError(error, fallback = 'That operation could not be completed.') {
     return callableErrorText(error, fallback, {
-        'not-found': 'That provider or credential field is not recognised.',
+        'not-found': 'That service or key is not recognised.',
     });
 }
 
@@ -39,7 +39,7 @@ export async function listAiProviders() {
 }
 
 /**
- * AI transactions for the Logs tab.
+ * AI requests for the Log tab (`useAiLog`).
  *
  * `ai_telemetry` is server-only in the security rules, so there is no
  * `onSnapshot` alternative here — this callable is the only way to read it.
@@ -96,6 +96,30 @@ export async function setAiProviderPriority(providerIds) {
     const call = httpsCallable(functions, 'setAiProviderPriority');
     const result = await call({ providerIds });
     return result.data;
+}
+
+/**
+ * Gives one AI job its own order, or (`providerIds: null`) sends it back to the
+ * default order. The server refuses the whole list when an id is unknown or
+ * repeated, a service cannot do the job, or none reads the job's largest
+ * request, and says why.
+ */
+export async function setAiJobProviderOrder(jobId, providerIds) {
+    const call = httpsCallable(functions, 'setAiJobProviderOrder');
+    const result = await call({ jobId, providerIds });
+    return result.data;
+}
+
+/**
+ * Text for a refused job order. The server's own sentence, whole: it names the
+ * service and the job, and its colons are part of it, where `describeAiError`
+ * would cut everything before the first one.
+ */
+export function describeJobOrderError(error, fallback = 'That order could not be saved.') {
+    return callableErrorText(error, fallback, {
+        'invalid-argument': serverMessage,
+        'not-found': 'That job or service is not recognised.',
+    });
 }
 
 export async function updateAiProviderConfig(providerId, settings) {
@@ -192,24 +216,4 @@ export async function diagnoseAiCredentialAccess() {
     return {
         generations: [unwrap(gen2, 'v2'), unwrap(gen1, 'v1')],
     };
-}
-
-// --- Research & Media -----------------------------------------------------
-
-export async function listMediaProviders() {
-    const call = httpsCallable(functions, 'listMediaProviders');
-    const result = await call({});
-    return result.data;
-}
-
-export async function saveMediaCredential(providerId, field, value) {
-    const call = httpsCallable(functions, 'saveMediaCredential');
-    const result = await call({ providerId, field, value });
-    return result.data;
-}
-
-export async function deleteMediaCredential(providerId, field) {
-    const call = httpsCallable(functions, 'deleteMediaCredential');
-    const result = await call({ providerId, field });
-    return result.data;
 }

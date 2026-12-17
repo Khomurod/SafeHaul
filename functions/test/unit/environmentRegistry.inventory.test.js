@@ -86,7 +86,30 @@ const isTestFile = (file) => /\.(test|spec)\.(js|jsx|mjs|cjs|ts|tsx)$/.test(file
 const read = (file) => fs.readFileSync(file, 'utf8');
 
 /**
- * Forward scan: every way SafeHaul names a configuration key.
+ * Every way one file names a configuration key.
+ *
+ * A `secrets: [...]` deploy binding lists secret names as strings. An array of
+ * objects under a field that happens to be called `secrets`, such as the AI
+ * key-access report a browser-test mock returns, is data and names no key, so
+ * that pattern refuses braces between the brackets.
+ */
+function keysNamedIn(source, file) {
+    const keys = [];
+    for (const match of source.matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) keys.push(match[1]);
+    for (const match of source.matchAll(/import\.meta\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) keys.push(match[1]);
+    for (const match of source.matchAll(/defineSecret\(\s*["']([A-Za-z0-9_]+)["']/g)) keys.push(match[1]);
+    for (const match of source.matchAll(/secrets:\s*\[([^\]{}]*)\]/g)) {
+        for (const quoted of match[1].matchAll(/["']([A-Za-z0-9_]+)["']/g)) keys.push(quoted[1]);
+    }
+    if (/\.ya?ml$/.test(file)) {
+        for (const match of source.matchAll(/secrets\.([A-Za-z0-9_]+)/g)) keys.push(match[1]);
+        for (const match of source.matchAll(/vars\.([A-Za-z0-9_]+)/g)) keys.push(match[1]);
+    }
+    return keys;
+}
+
+/**
+ * Forward scan: every configuration key SafeHaul names.
  * Test files are excluded — they stub existing keys and introduce none.
  */
 function referencedKeys() {
@@ -102,18 +125,7 @@ function referencedKeys() {
     for (const file of ALL_FILES) {
         if (isTestFile(file)) continue;
         if (file.includes(SELF_DESCRIBING)) continue;
-        const source = read(file);
-
-        for (const match of source.matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) record(match[1], file);
-        for (const match of source.matchAll(/import\.meta\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) record(match[1], file);
-        for (const match of source.matchAll(/defineSecret\(\s*["']([A-Za-z0-9_]+)["']/g)) record(match[1], file);
-        for (const match of source.matchAll(/secrets:\s*\[([^\]]*)\]/g)) {
-            for (const quoted of match[1].matchAll(/["']([A-Za-z0-9_]+)["']/g)) record(quoted[1], file);
-        }
-        if (/\.ya?ml$/.test(file)) {
-            for (const match of source.matchAll(/secrets\.([A-Za-z0-9_]+)/g)) record(match[1], file);
-            for (const match of source.matchAll(/vars\.([A-Za-z0-9_]+)/g)) record(match[1], file);
-        }
+        for (const key of keysNamedIn(read(file), file)) record(key, file);
     }
 
     return found;
@@ -121,6 +133,23 @@ function referencedKeys() {
 
 const REFERENCED = referencedKeys();
 const REGISTERED_KEYS = new Set(GLOBAL_ENTRIES.map((entry) => entry.key));
+
+describe('environment registry — what names a key', () => {
+    it('reads the secret names a deploy binding lists', () => {
+        const binding = "exports.f = onCall({ cors: true, secrets: ['SMS_ENCRYPTION_KEY', 'BULK_WORKER_SECRET'] }, handler);";
+        expect(keysNamedIn(binding, 'functions/f.js')).toEqual(['SMS_ENCRYPTION_KEY', 'BULK_WORKER_SECRET']);
+    });
+
+    it('ignores a data field called secrets that holds objects, as the AI key-access report does', () => {
+        const report = [
+            "secrets: [{",
+            "  field: 'apiKey', label: 'API key', secretId: 'SAFEHAUL_AI_OPENROUTER_APIKEY', exists: null, readable: false,",
+            "  reason: 'permission_denied',",
+            "}],",
+        ].join('\n');
+        expect(keysNamedIn(report, 'e2e/helpers/callables.cjs')).toEqual([]);
+    });
+});
 
 describe('environment registry — completeness', () => {
     it('scans a meaningful slice of the repository', () => {
@@ -189,6 +218,9 @@ describe('environment registry — coverage of each required area', () => {
             'FACEBOOK_APP_ID',
             'FACEBOOK_APP_SECRET',
             'FACEBOOK_VERIFY_TOKEN',
+            // Send from Gmail's OAuth client, read at run time rather than bound.
+            'GMAIL_OAUTH_CLIENT_ID',
+            'GMAIL_OAUTH_CLIENT_SECRET',
             'PROCESS_BULK_BATCH_URL',
             // The GitHub App the Super Admin Release Management screen uses to
             // start a production promotion. Inventoried like every other
@@ -216,8 +248,9 @@ describe('environment registry — coverage of each required area', () => {
         ));
 
         expect([...registered].sort()).toEqual([...expected].sort());
-        // Eight supported providers, each with at least one credential field.
-        expect(AI_PROVIDERS).toHaveLength(8);
+        // Nine supported providers, each with at least one credential field.
+        expect(AI_PROVIDERS).toHaveLength(9);
+        expect(registered.has('SAFEHAUL_AI_ANTHROPIC_APIKEY')).toBe(true);
     });
 
     it('keeps AI credentials read-only in this console, since AI Integrations owns them', () => {
@@ -230,6 +263,22 @@ describe('environment registry — coverage of each required area', () => {
             // The vault must not attempt to read an AI credential itself:
             // reveal belongs to AI Integrations, under its own audit.
             expect(row.availability).toBe(AVAILABILITY.NOT_RETRIEVABLE);
+        }
+    });
+
+    it('lists the Gmail OAuth client as read at run time, never read back here', () => {
+        const rows = GLOBAL_ENTRIES.filter((entry) => entry.key.startsWith('GMAIL_OAUTH_'));
+        expect(rows.map((row) => [row.key, row.sensitivity])).toEqual([
+            ['GMAIL_OAUTH_CLIENT_ID', 'internal'],
+            ['GMAIL_OAUTH_CLIENT_SECRET', 'critical'],
+        ]);
+        for (const row of rows) {
+            expect(row.source).toBe('secret-manager');
+            expect(row.availability).toBe(AVAILABILITY.NOT_RETRIEVABLE);
+            expect(row.unavailableReason).toBe('Read at run time by the email functions; change it in Secret Manager.');
+            // No `secrets: [...]` binding, so no deploy is needed for a new version.
+            expect(row.requiresDeployment).toBe(false);
+            expect(row.permissions).toMatchObject({ editable: false, replaceable: false, addable: false, deletable: false });
         }
     });
 
@@ -266,8 +315,10 @@ describe('environment registry — coverage of each required area', () => {
 
     it('covers the other stored integration credentials', () => {
         expect(COMPANY_TEMPLATES.email_config.fields.map((f) => f.field)).toEqual(
-            expect.arrayContaining(['smtpHost', 'smtpPort', 'smtpUser', 'smtpPass']),
+            expect.arrayContaining(['smtpHost', 'smtpPort', 'smtpUser', 'smtpPass', 'gmailEmail', 'gmailRefreshToken']),
         );
+        const token = COMPANY_TEMPLATES.email_config.fields.find((f) => f.field === 'gmailRefreshToken');
+        expect(token).toMatchObject({ sensitivity: 'critical', notRetrievable: true, editable: false, deletable: false });
         expect(COMPANY_TEMPLATES.facebook_page.fields.map((f) => f.field)).toContain('accessToken');
     });
 

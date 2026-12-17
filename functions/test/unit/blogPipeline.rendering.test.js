@@ -17,6 +17,7 @@ jest.mock('firebase-functions/v2/scheduler', () => require('./blogPipeline.suppo
 jest.mock('../../firebaseAdmin', () => require('./blogPipeline.support').firebaseAdminMock());
 jest.mock('../../shared/rateLimiter', () => require('./blogPipeline.support').rateLimiterMock());
 jest.mock('../../ai/tasks/articleGeneration', () => require('./blogPipeline.support').articleGenerationMock());
+jest.mock('../../ai/tasks/articleEditorReview', () => require('./blogPipeline.support').articleEditorReviewMock());
 jest.mock('../../blog/media/credentials', () => require('./blogPipeline.support').mediaCredentialsMock());
 
 const store = require('../../blog/store');
@@ -97,10 +98,96 @@ describe('public rendering', () => {
         expect(res.body).toContain('https://www.pexels.com/license/');
     });
 
+    it("credits a chosen Unsplash photo with the links Unsplash asks for, its referral parameters included", async () => {
+        const utm = 'utm_source=safehaul&amp;utm_medium=referral';
+        mockPosts.set('2026-08-02_industry-news', {
+            ...PUBLISHED,
+            image: {
+                provider: 'unsplash',
+                photoId: 'abc',
+                imageUrl: 'https://images.unsplash.com/photo-abc?fm=jpg&w=1080',
+                sourceUrl: 'https://unsplash.com/photos/abc?utm_source=safehaul&utm_medium=referral',
+                creator: 'Sam <Lens>',
+                creatorUrl: 'https://unsplash.com/@samlens?utm_source=safehaul&utm_medium=referral',
+                providerName: 'Unsplash',
+                providerUrl: 'https://unsplash.com/?utm_source=safehaul&utm_medium=referral',
+                licenceName: 'Unsplash License',
+                licenceUrl: 'https://unsplash.com/license',
+                attributionText: 'Photo by Sam <Lens> on Unsplash',
+                altText: 'A school bus at a rural stop',
+                selection: { chosen: true, score: 8, reason: 'SECRET-REASON shows a US school bus.' },
+            },
+        });
+
+        const res = await call(`/news/${PUBLISHED.slug}`);
+        const credit = res.body.match(/<figcaption class="news-credit">(.*?)<\/figcaption>/s)[1];
+
+        expect(credit).toBe(
+            `<a href="https://unsplash.com/photos/abc?${utm}" rel="nofollow noopener" target="_blank">Photo</a> by `
+            + `<a href="https://unsplash.com/@samlens?${utm}" rel="nofollow noopener" target="_blank">Sam &lt;Lens&gt;</a> on `
+            + `<a href="https://unsplash.com/?${utm}" rel="nofollow noopener" target="_blank">Unsplash</a> · `
+            + '<a href="https://unsplash.com/license" rel="nofollow noopener" target="_blank">Unsplash License</a>',
+        );
+        // The check's own reasoning is internal, on the page and in the cards.
+        expect(res.body).not.toContain('SECRET-REASON');
+        const cards = await call('/api/news/latest');
+        expect(JSON.stringify(cards.body)).not.toContain('SECRET-REASON');
+        expect(cards.body.posts[0].image).toMatchObject({
+            creatorUrl: 'https://unsplash.com/@samlens?utm_source=safehaul&utm_medium=referral',
+            providerName: 'Unsplash',
+            providerUrl: 'https://unsplash.com/?utm_source=safehaul&utm_medium=referral',
+        });
+    });
+
+    it('credits a chosen Pexels photo as "Photo by … on Pexels", linking the photo, the photographer and Pexels', async () => {
+        mockPosts.set('2026-08-02_industry-news', {
+            ...PUBLISHED,
+            image: {
+                ...PUBLISHED.image,
+                photoId: '1',
+                creatorUrl: 'https://www.pexels.com/@jane',
+                providerName: 'Pexels',
+                providerUrl: 'https://www.pexels.com',
+            },
+        });
+
+        const res = await call(`/news/${PUBLISHED.slug}`);
+
+        expect(res.body).toContain(
+            '<a href="https://www.pexels.com/photo/1/" rel="nofollow noopener" target="_blank">Photo</a> by '
+            + '<a href="https://www.pexels.com/@jane" rel="nofollow noopener" target="_blank">Jane Photographer</a> on '
+            + '<a href="https://www.pexels.com/" rel="nofollow noopener" target="_blank">Pexels</a>',
+        );
+    });
+
+    it('keeps the stored attribution text for a record without credit links, and drops an unsafe link', async () => {
+        mockPosts.set('2026-08-02_industry-news', {
+            ...PUBLISHED,
+            image: { ...PUBLISHED.image, providerName: 'Pexels', providerUrl: 'javascript:alert(1)' },
+        });
+        const res = await call(`/news/${PUBLISHED.slug}`);
+        expect(res.body).toContain('Photo by Jane Photographer on Pexels · <a href="https://www.pexels.com/license/"');
+        expect(res.body).not.toContain('javascript:');
+    });
+
     it('links to its sources', async () => {
         const res = await call(`/news/${PUBLISHED.slug}`);
         expect(res.body).toContain('https://www.federalregister.gov/documents/2026/07/30/x');
         expect(res.body).toContain('Federal Register');
+    });
+
+    it('dates its sources month first, by the UTC day they carry', async () => {
+        mockPosts.set('2026-08-02_industry-news', {
+            ...PUBLISHED,
+            sources: [
+                ...PUBLISHED.sources,
+                { title: 'Carrier survey', publisher: 'ATA', url: 'https://www.trucking.org/survey', publishedAt: '2026-07-31T23:30:00.000Z' },
+            ],
+        });
+        const res = await call(`/news/${PUBLISHED.slug}`);
+        expect(res.body).toContain('Federal Register, 07/30/2026</li>');
+        expect(res.body).toContain('ATA, 07/31/2026</li>');
+        expect(res.body).not.toContain('2026-07-3');
     });
 
     it('states that the article is not legal advice', async () => {
@@ -115,11 +202,40 @@ describe('public rendering', () => {
         expect(res.body).not.toContain('wordCount');
     });
 
+    it("keeps the editor's scores, bar and remarks off every public page, card and feed", async () => {
+        mockPosts.set('2026-08-02_industry-news', {
+            ...PUBLISHED,
+            editorReview: {
+                scores: { usefulness: 9, specifics: 9, clarity: 9, novelty: 9, headline: 9, sources: 9 },
+                overall: 8.7,
+                bar: 7.6,
+                revised: true,
+                remarks: ['SECRET-REMARK cut the second section.'],
+                firstReview: { overall: 6.1, remarks: ['SECRET-FIRST-REMARK open with the date.'] },
+                transactionIds: ['txn-review-secret'],
+                firstDraftTransactionIds: ['txn-first-draft-secret'],
+            },
+        });
+
+        const surfaces = await Promise.all([
+            call(`/news/${PUBLISHED.slug}`), call('/news'), call('/news/feed.xml'), call('/sitemap.xml'), call('/api/news/latest'),
+        ]);
+        expect(surfaces.map((res) => res.statusCode)).toEqual([200, 200, 200, 200, 200]);
+        for (const res of surfaces) {
+            const body = typeof res.body === 'string' ? res.body : JSON.stringify(res.body);
+            for (const internal of ['SECRET-REMARK', 'SECRET-FIRST-REMARK', 'txn-review-secret', 'txn-first-draft-secret', 'editorReview', '8.7', '7.6']) {
+                expect({ internal, found: body.includes(internal) }).toEqual({ internal, found: false });
+            }
+        }
+        // The store's public shape is where that is decided.
+        const [listed] = await store.listPublished();
+        expect(listed).not.toHaveProperty('editorReview');
+    });
+
     it('serves the index with the published article', async () => {
         const res = await call('/news');
         expect(res.statusCode).toBe(200);
-        expect(res.body).toContain(PUBLISHED.title);
-        expect(res.body).toContain('Read Article');
+        expect(res.body).toContain(`<h2 id="lead-title"><a href="/news/${PUBLISHED.slug}">${PUBLISHED.title}</a></h2>`);
     });
 
     it('returns the latest cards as JSON for the static landing page', async () => {
@@ -141,9 +257,8 @@ describe('public rendering', () => {
         expect(sitemap.statusCode).toBe(200);
         expect(sitemap.headers['Content-Type']).toMatch(/xml/);
         expect(sitemap.body).toContain(`https://safehaul.io/news/${PUBLISHED.slug}`);
-        // The root only redirects to /news (firebase.json), and a sitemap lists
-        // the pages a search engine should keep, not a redirect.
-        expect(sitemap.body).not.toContain('<loc>https://safehaul.io/</loc>');
+        // The root is the home page (web/index.html), the first page listed.
+        expect(sitemap.body).toContain('<loc>https://safehaul.io/</loc>');
         expect(sitemap.body).toContain('<loc>https://safehaul.io/news</loc>');
 
         const feed = await call('/news/feed.xml');

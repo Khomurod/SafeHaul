@@ -8,11 +8,11 @@ import { phoneColumnsFor, reservedText, useTrayWraps } from './segmentedGroup';
 /**
  * The WAI-ARIA tab pattern.
  *
- * Nine screens had hand-rolled this — `DocumentsManager`, `AnalyticsView`,
- * `CreateView`, `AiIntegrationsView`, `CampaignsDashboard`, `AudienceBuilder`
- * (twice), `DossierSidebar`, `EditorInspector` and `NotificationBell` — and
- * seven of them had written the same `handleTabKeyDown` with the same
- * arrow/Home/End arithmetic. Each copy is a chance to get roving `tabIndex`
+ * Screens had hand-rolled this — `DocumentsManager`, `CreateView`,
+ * `AiIntegrationsView`, `CampaignsDashboard`, `AudienceBuilder` (twice),
+ * `DossierSidebar`, `EditorInspector` and `NotificationBell` among them — and
+ * most had written the same `handleTabKeyDown` with the same arrow/Home/End
+ * arithmetic. Each copy is a chance to get roving `tabIndex`
  * wrong, and two earlier copies did: they had `role="tab"` with no
  * `aria-selected` and no arrow-key movement, which is a tablist that announces
  * itself as one and then does not behave like one.

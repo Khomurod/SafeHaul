@@ -188,8 +188,27 @@ describe('copies (CC)', () => {
     });
 });
 
+describe('the dates the employer reads', () => {
+    it('are month first in the email and the request document, and stored as they came', async () => {
+        await send({ employmentStartDate: '2021-01', employmentEndDate: '2024-01-15' });
+
+        const html = mockSendDynamicEmail.mock.calls[0][3];
+        const { deadlineDate, employer } = mockBuildRequestPdf.mock.calls[0][0];
+        const stored = verificationDocs.get('pev-token-123456');
+        const expected = new Date(stored.expiresAt.toMillis())
+            .toLocaleDateString('en-US', { timeZone: 'UTC', month: '2-digit', day: '2-digit', year: 'numeric' });
+        expect(deadlineDate).toBe(expected);
+        expect(html).toContain(`>${expected}</td>`);
+        expect(html).toContain(`This link expires on ${expected}.`);
+        expect(html).toContain('01/2021 to 01/15/2024');
+        // The document formats the employment dates itself (pevRequestPdf.test.js).
+        expect(employer).toMatchObject({ startDate: '2021-01', endDate: '2024-01-15' });
+        expect(stored).toMatchObject({ employmentStartDate: '2021-01', employmentEndDate: '2024-01-15' });
+    });
+});
+
 describe('reminders', () => {
-    const params = { applicantName: 'John Driver', employerName: 'Old Carrier', companyName: 'Carrier', token: 't', baseUrl: 'https://x.test', deadlineDate: '2026-11-21', employmentDates: 'a to b' };
+    const params = { applicantName: 'John Driver', employerName: 'Old Carrier', companyName: 'Carrier', token: 't', baseUrl: 'https://x.test', deadlineDate: '11/21/2026', employmentDates: 'a to b' };
 
     it('attach the stored request document again', async () => {
         await sendReminderEmail('co-1', 'hr@oldcarrier.com', params, 'first_reminder', 'John Driver', 'companies/co-1/applications/app-1/pev_requests/x.pdf');

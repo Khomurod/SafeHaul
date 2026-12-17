@@ -35,12 +35,16 @@ const SENDER_FILES = [
     // Manager-backed keys are configured. Without the binding every one of
     // those rows would report "missing", which looks like an outage.
     'environmentVault/index.js',
+    // Send from Gmail: the refresh token is sealed and opened with the same key.
+    'gmailConnection.js',
 ];
 
 // Every function that reads a company's stored SMTP password (shared/smtpSettings.js),
-// to send through emailService.js or to verify it. A password stored encrypted
-// (`enc:v1:`) is decrypted in the calling function, so each binds the secret on
-// its own trigger options: without it the decrypt throws and nothing is sent.
+// to send through emailService.js or to verify it, or opens its connected Gmail's
+// refresh token to send through Gmail (shared/gmail/gmailAccess.js). A password
+// or token stored encrypted (`enc:v1:`) is decrypted in the calling function, so
+// each binds the secret on its own trigger options: without it the decrypt
+// throws and nothing is sent.
 const SMTP_PASSWORD_READERS = [
     ['notifySigner.js', 'notifySigner'],                                         // signing-request email
     ['resendSignerOnCorrection.js', 'resendSignerOnCorrection'],                 // the same, after a correction
@@ -54,6 +58,15 @@ const SMTP_PASSWORD_READERS = [
     ['saveEmailSettings.js', 'saveEmailSettings'],                               // verifies the settings it saves
     ['companyApplications/invite.js', 'mintApplicationInvite'],                  // "Email to driver": the application link
     ['applicationChanges.js', 'createChangeReview'],                             // "Email review link to driver"
+    ['signedCopyDelivery.js', 'sendSignedDocumentCopy'],                         // a signed copy to the signer
+    ['sendTestEmail.js', 'sendTestEmail'],                                       // "Send test email" to the admin
+];
+
+// Every function that seals or opens a company's Gmail refresh token
+// (`gmailConnection.js`): the same key, bound on each function's own options.
+const GMAIL_TOKEN_HANDLERS = [
+    ['gmailConnection.js', 'completeGmailConnection'],                           // seals the new token, opens a replaced one to revoke it
+    ['gmailConnection.js', 'disconnectGmail'],                                   // opens the token to revoke it
 ];
 
 /** The text from `exports.<name> =` to the function's handler: its options, in every SDK form. */
@@ -63,7 +76,7 @@ function definitionHead(src, name) {
 }
 
 describe('SMS_ENCRYPTION_KEY secret bindings', () => {
-    test.each(SMTP_PASSWORD_READERS)('%s: %s binds SMS_ENCRYPTION_KEY on its own options', (rel, name) => {
+    test.each([...SMTP_PASSWORD_READERS, ...GMAIL_TOKEN_HANDLERS])('%s: %s binds SMS_ENCRYPTION_KEY on its own options', (rel, name) => {
         const head = definitionHead(fs.readFileSync(path.join(ROOT, rel), 'utf8'), name);
         expect(head).not.toBeNull();
         expect(head).toMatch(/secrets:\s*\[[^\]]*['"]SMS_ENCRYPTION_KEY['"]/);

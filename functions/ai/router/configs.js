@@ -11,27 +11,37 @@
  */
 
 const { PROVIDERS } = require('../registry/providers');
-const { orderProviders, readProviderOrder } = require('./order');
+const { jobForTaskType } = require('../registry/jobs');
+const { orderProviders, orderProvidersForJob, readRoutingOrders } = require('./order');
 const store = require('../credentials/store');
 /**
- * The order the router will actually walk: the operator's stored order applied
- * to the registry rows, or the registry order when there is no usable override.
+ * The order the router will actually walk for a task: its job's own order when
+ * an operator set one that still covers the job (only the providers it lists),
+ * otherwise the default order — the operator's stored order applied to the
+ * registry rows, or the registry order when there is no usable override. A task
+ * outside every job (`health_check`) and a call with no task type walk the
+ * default order.
  *
- * `deps.providerOrder` is the injection seam that lets ordering be asserted
- * without a Firestore double, the same way `deps.providers` does for the
- * registry itself.
+ * `deps.providerOrder` (the default order) and `deps.jobOrders` (each job's
+ * own, by job id) are the injection seams that let ordering be asserted without
+ * a Firestore double, the same way `deps.providers` does for the registry
+ * itself. The document is read once, and only for a seam the task needs and
+ * was not given.
  */
-async function resolveProviderOrder(deps) {
+async function resolveProviderOrder(deps, taskType = null) {
     const registryProviders = deps.providers || PROVIDERS;
     try {
-        const stored = deps.providerOrder !== undefined
-            ? deps.providerOrder
-            : await readProviderOrder();
-        return orderProviders(registryProviders, stored);
+        const job = jobForTaskType(taskType);
+        const injected = deps.providerOrder !== undefined && (!job || deps.jobOrders !== undefined);
+        const stored = injected ? null : await readRoutingOrders();
+        const defaultOrder = deps.providerOrder !== undefined ? deps.providerOrder : stored.providerIds;
+        const jobOrders = deps.jobOrders !== undefined ? deps.jobOrders : stored?.byJob;
+        return orderProvidersForJob(registryProviders, defaultOrder, job ? jobOrders?.[job.id] : null, job);
     } catch (error) {
-        // `readProviderOrder` already promises never to throw; this is the
+        // `readRoutingOrders` already promises never to throw; this is the
         // belt to its braces. An unreadable *preference* must never be able to
-        // stop AI working — the registry order is always a valid answer.
+        // stop AI working — the registry order is always a valid answer, for a
+        // job's tasks as for any other.
         console.warn(`[ai/router] Could not resolve provider order; using the registry default. ${error?.message || ''}`);
         return orderProviders(registryProviders, []);
     }

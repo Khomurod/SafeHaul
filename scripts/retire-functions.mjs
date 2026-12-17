@@ -179,6 +179,16 @@ export const RETIREMENTS = Object.freeze([
         since: '79bdaef59b244788f68209c83dd2b3577444c891',
         names: Object.freeze(['migrateGroqCredential']),
     }),
+    Object.freeze({
+        // The call statistics: the triggers that counted calls into `stats_daily`
+        // and Super Admin's rebuild. Maintenance's rebuild panel, their last
+        // caller, went in `c8f6c5d`; no release calls a trigger.
+        id: 'call-stats',
+        since: 'c8f6c5d4557120b8a6138799f49a7bc31c40f2dd',
+        names: Object.freeze([
+            'onActivityLogCreated', 'onLeadsActivityLogCreated', 'backfillCompanyStats', 'backfillAllStats',
+        ]),
+    }),
 ]);
 
 export const REGION = 'us-central1';

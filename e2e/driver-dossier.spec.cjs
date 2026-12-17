@@ -556,3 +556,35 @@ test.describe('Driver Dossier on a loaded record', () => {
     expect(gap.space, 'space under the last card at the end of the section').toBeGreaterThanOrEqual(16);
   });
 });
+
+/*
+ * The owner's browser is Russian, and that is where dates read day first: a
+ * date the app shows must read month first whatever the device's language. A
+ * Russian browser, the loaded record, and its stored days and months.
+ */
+test.describe('Driver Dossier dates in a Russian browser', () => {
+  test.use({ locale: 'ru-RU' });
+  test.describe.configure({ timeout: 120_000 });
+
+  test('read month first, never day first @mobile', async ({ page }) => {
+    const dialog = await openLoadedDossier(page);
+    expect(await page.evaluate(() => new Date(2026, 10, 28).toLocaleDateString()), 'the browser reads dates day first')
+      .toBe('28.11.2026');
+
+    // The summary's dates, in the app's one style.
+    await expect(dialog.getByText('Sep 14, 1986').first()).toBeVisible();
+
+    // The full record shows each stored day and month in that style too.
+    await dialog.getByRole('button', { name: 'Full Application' }).click();
+    await expect(dialog.getByText('Sep 14, 1986').first()).toBeVisible();
+    await expect(dialog.getByText('Mar 31, 2029').first()).toBeVisible();
+    await expect(dialog.getByText('Apr 2021').first()).toBeVisible();
+    await expect(dialog.getByText('1986-09-14')).toHaveCount(0);
+
+    // An employer's dates on Previous Employment.
+    await dialog.getByRole('tab', { name: /^Previous Employment/ }).click();
+    await expect(dialog.getByText('Apr 2021 to Apr 2026')).toBeVisible();
+    await expect(dialog.getByText('Aug 2017 to Mar 2021')).toBeVisible();
+    await expect(dialog.getByText(/\d{2}\.\d{2}\.\d{4}/)).toHaveCount(0);
+  });
+});

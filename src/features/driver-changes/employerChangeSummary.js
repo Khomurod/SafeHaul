@@ -22,14 +22,18 @@
  * is new by definition; the server mints its id when the change is proposed, so a
  * `proposedValue` read back from a pending change always has one.
  *
- * Values only, no React: the portal renders it, and this decides it.
+ * Values only, no React: the portal renders it, and this decides it. A date
+ * reads in the app's words ("Jun 2022", `formatStoredDate`) once the stored
+ * values are compared.
  */
+
+import { formatStoredDate } from '@shared/utils/helpers';
 
 /** The fields a driver is shown, in the order they read. Not the whole row. */
 const SUMMARY_FIELDS = Object.freeze([
     ['companyName', 'Company'],
-    ['startDate', 'From'],
-    ['endDate', 'To'],
+    ['startDate', 'From', formatStoredDate],
+    ['endDate', 'To', formatStoredDate],
     ['position', 'Position'],
     ['reasonForLeaving', 'Reason for leaving'],
     ['dotNumber', 'USDOT number'],
@@ -91,8 +95,10 @@ export function summarizeEmployerChange(original, proposed) {
             continue;
         }
         const fields = SUMMARY_FIELDS
-            .map(([key, label]) => ({ label, from: valueOf(previous.row, key), to: valueOf(row, key) }))
-            .filter((field) => field.from !== field.to);
+            .filter(([key]) => valueOf(previous.row, key) !== valueOf(row, key))
+            .map(([key, label, shown = (value) => value]) => (
+                { label, from: shown(valueOf(previous.row, key)), to: shown(valueOf(row, key)) }
+            ));
         if (fields.length === 0) {
             unchanged += 1;
             continue;

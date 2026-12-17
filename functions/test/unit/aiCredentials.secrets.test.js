@@ -34,6 +34,8 @@ describe('secret naming', () => {
         }
         expect(secretManager.buildSecretId('groq', 'apiKey')).toBe('SAFEHAUL_AI_GROQ_APIKEY');
         expect(secretManager.buildSecretId('cloudflare', 'apiToken')).toBe('SAFEHAUL_AI_CLOUDFLARE_APITOKEN');
+        // The name the owner grants runtime access to, if grants are per secret.
+        expect(secretManager.buildSecretId('anthropic', 'apiKey')).toBe('SAFEHAUL_AI_ANTHROPIC_APIKEY');
         // A provider removed from the registry is as unknown as one never in it.
         expect(() => secretManager.buildSecretId('github-models', 'token')).toThrow(/Unknown AI provider/);
     });

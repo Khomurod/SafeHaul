@@ -9,6 +9,7 @@
  * this exact source tree.
  */
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import {
@@ -32,13 +33,15 @@ assert('A1. a Cloud Functions change runs only the functions lane',
     JSON.stringify(chosen(['functions/leads/onLead.js'])));
 
 // The catalog builds only the design system, so a feature change cannot alter it.
-assert('A2. a feature-only frontend change skips the backend, rules and catalog lanes',
+// The functions lane runs because its tests read feature files (A9).
+assert('A2. a feature-only frontend change skips the rules and catalog lanes',
     JSON.stringify(chosen(['src/features/campaigns/CampaignCard.jsx']))
-        === JSON.stringify(['frontend_build', 'frontend_e2e', 'frontend_unit'].sort()),
+        === JSON.stringify(['frontend_build', 'frontend_e2e', 'frontend_unit', 'functions'].sort()),
     JSON.stringify(chosen(['src/features/campaigns/CampaignCard.jsx'])));
 
-assert('A3. an e2e spec change runs only the browser lane',
-    JSON.stringify(chosen(['e2e/login.spec.cjs'])) === JSON.stringify(['frontend_e2e']));
+assert('A3. an e2e spec change runs the browser lane and the functions lane that scans it',
+    JSON.stringify(chosen(['e2e/login.spec.cjs'])) === JSON.stringify(['frontend_e2e', 'functions']),
+    JSON.stringify(chosen(['e2e/login.spec.cjs'])));
 
 assert('A4. a documentation-only change runs no test lane',
     chosen(['docs/RUNBOOK.md', 'README.md', 'CLAUDE.md', '.claude/settings.json']).length === 0,
@@ -50,12 +53,12 @@ assert('A4. a documentation-only change runs no test lane',
 // claiming MVR checks the product does not run. That site is gone; `web/` is the
 // public Hosting root now, `src/tests/hostingConfig.test.js` covers it in the
 // `frontend_unit` lane. The directory changed, the lesson did not.
-assert('A5. a public-site change runs the lane that holds its tests',
-    JSON.stringify(chosen(['web/privacy.html'])) === JSON.stringify(['frontend_unit']),
+assert('A5. a public-site change runs the lanes that hold its tests',
+    JSON.stringify(chosen(['web/privacy.html'])) === JSON.stringify(['frontend_unit', 'functions']),
     JSON.stringify(chosen(['web/privacy.html'])));
 
-assert('A5b. a public-site change still skips the backend, rules and browser lanes',
-    ['functions', 'rules', 'frontend_e2e', 'frontend_build', 'storybook']
+assert('A5b. a public-site change still skips the rules, browser, build and catalog lanes',
+    ['rules', 'frontend_e2e', 'frontend_build', 'storybook']
         .every((lane) => !chosen(['web/assets/css/news-foundation.css']).includes(lane)),
     JSON.stringify(chosen(['web/assets/css/news-foundation.css'])));
 
@@ -103,13 +106,67 @@ assert('A6. a mixed frontend + backend change runs both sides',
 
 assert('A8. an application-screen baseline runs the browser lane, not the catalog',
     JSON.stringify(chosen(['e2e/visual/__screenshots__/app.spec.cjs/company-leads-mobile.png']))
-        === JSON.stringify(['frontend_e2e']),
+        === JSON.stringify(['frontend_e2e', 'functions']),
     JSON.stringify(chosen(['e2e/visual/__screenshots__/app.spec.cjs/company-leads-mobile.png'])));
 
 assert('A8b. a catalog baseline runs the catalog lane, not the browser lane',
     JSON.stringify(chosen(['e2e/visual/__screenshots__/catalog.spec.cjs/button-desktop.png']))
-        === JSON.stringify(['frontend_unit', 'storybook']),
+        === JSON.stringify(['frontend_unit', 'functions', 'storybook']),
     JSON.stringify(chosen(['e2e/visual/__screenshots__/catalog.spec.cjs/button-desktop.png'])));
+
+/*
+ * A9 — a change to anything a Cloud Functions test reads selects the functions
+ * lane. The set is read from the tests: one that climbs to the repository root
+ * names what it reads there as a path (`'../../../web/index.html'`), as segments
+ * (`'..', '..', '..', 'src', 'app'`) or relative to the root (`path.join(REPO_ROOT,
+ * 'src')`, a list of roots to scan). A named file must select the lane, and so
+ * must every tracked file in a named directory but its Markdown, which no such
+ * test reads and which affects no lane. A literal that only looks like a path
+ * errs towards demanding more.
+ */
+{
+    const root = resolvePath(here, '..');
+    const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
+    const named = new Map();
+    for (const test of tracked.filter((file) => file.startsWith('functions/test/') && file.endsWith('.js'))) {
+        const depth = test.split('/').length - 1;
+        const up = '../'.repeat(depth);
+        const source = readFileSync(resolvePath(root, test), 'utf8');
+        const literals = [...source.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((match) => match[2]);
+        const climb = new RegExp(`(?:(['"])\\.\\.\\1\\s*,\\s*){${depth}}((?:(['"])[^'"\\n]+\\3\\s*,?\\s*)*)`, 'g');
+        const climbs = [...source.matchAll(climb)];
+        if (climbs.length === 0 && !literals.some((literal) => `${literal}/`.startsWith(up))) continue;
+        const joined = climbs.map((match) => [...match[2].matchAll(/['"]([^'"]+)['"]/g)].map((part) => part[1]).join('/'));
+        const relative = literals.map((literal) => (literal.startsWith(up) ? literal.slice(up.length) : literal));
+        for (const raw of [...relative, ...joined]) {
+            const path = raw.replace(/\/+$/, '');
+            if (!path || path.includes('${') || /^(functions|node_modules)(\/|$)/.test(path)) continue;
+            if (!tracked.some((file) => file === path || file.startsWith(`${path}/`))) continue;
+            named.set(path, [...(named.get(path) || []), test]);
+        }
+    }
+    const read = [...named.keys()].flatMap((path) => (tracked.includes(path)
+        ? [path]
+        : tracked.filter((file) => file.startsWith(`${path}/`) && !file.endsWith('.md'))));
+    const missed = read.filter((file) => !(lanesForPath(file) ?? LANE_NAMES).includes('functions'));
+    const readers = (file) => [...new Set([...named].filter(([path]) => file === path || file.startsWith(`${path}/`))
+        .flatMap(([, tests]) => tests))].join(', ');
+    const areas = ['e2e/', 'src/features/', 'web/'];
+    assert('A9. the scan finds the Cloud Functions tests that read e2e/, src/features/ and web/',
+        areas.every((area) => read.some((file) => file.startsWith(area))),
+        `not found: ${areas.filter((area) => !read.some((file) => file.startsWith(area))).join(', ')}`
+            + ' — if no test reads it any more, the planner may leave it out of the functions lane');
+    assert(`A9. every file a Cloud Functions test reads outside functions/ selects its lane (${read.length} files)`,
+        missed.length === 0,
+        `${missed.length} without it, among them ${missed.slice(0, 4).map((file) => `${file} (read by ${readers(file)})`).join('; ')}`);
+}
+
+// The change sets that once left it out: the planner selected no lane that runs
+// the inventory test, CI stayed green, and `main` broke.
+for (const path of ['e2e/login.spec.cjs', 'e2e/visual/app.spec.cjs', 'src/features/campaigns/CampaignCard.jsx', 'web/index.html']) {
+    assert(`A9b. a change touching only ${path} runs the functions lane`,
+        chosen([path]).includes('functions'), JSON.stringify(chosen([path])));
+}
 
 /* ========================================================================== */
 console.log('\nB. Conservative fallback to the full suite');

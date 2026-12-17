@@ -5,6 +5,7 @@ import { collection, addDoc, deleteField, getDoc, getDocs, deleteDoc, doc, order
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { Icon, Upload } from '@design-system/icons';
 import { logActivity } from '@shared/utils/activityLogger';
+import { formatDate } from '@shared/utils/helpers';
 import {
   Button, Card, FieldMessage, FileInput, FormField, Input, Notice, Select,
 } from '@/design-system/components';
@@ -354,7 +355,7 @@ export function DQFileTab({ companyId, applicationId, collectionName = 'applicat
       applicationId,
       'dq_file_updated',
       day
-        ? `Set the valid-until date of DQ file: ${file.fileType} - ${file.fileName} to ${day}`
+        ? `Set the valid-until date of DQ file: ${file.fileType} - ${file.fileName} to ${formatDate(day)}`
         : `Cleared the valid-until date of DQ file: ${file.fileType} - ${file.fileName}`,
       'user'
     );

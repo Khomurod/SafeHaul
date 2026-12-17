@@ -149,6 +149,23 @@ describe('the daily job', () => {
     expect(row().verification.status).toBe('No Response (Good Faith Documented)');
   });
 
+  it('dates the reminder month first: the deadline\'s UTC day, and the stored employment months', async () => {
+    seedApplication();
+    seedRequest('live-token', { daysAgo: 6 });
+    const deadline = new Date(verificationDocs.get('live-token').expiresAt.toMillis())
+      .toLocaleDateString('en-US', { timeZone: 'UTC', month: '2-digit', day: '2-digit', year: 'numeric' });
+
+    await processVerificationReminders();
+
+    const [[, , , html]] = emailsTo('hr@oldcarrier.test');
+    expect(deadline).toMatch(/^\d\d\/\d\d\/\d{4}$/);
+    expect(html).toContain(`>${deadline}</td>`);
+    expect(html).toContain('01/2021 to 01/2024');
+    expect(html).not.toMatch(/\d{4}-\d\d/);
+    // What is stored keeps its own format.
+    expect(verificationDocs.get('live-token')).toMatchObject({ employmentStartDate: '2021-01', employmentEndDate: '2024-01' });
+  });
+
   it('never overwrites a Completed row with "no response"', async () => {
     // A result uploaded before uploads completed their request.
     seedApplication({ status: 'Completed', resultUrl: 'https://files.test/r.pdf', history: [{ action: 'Result Uploaded' }] });

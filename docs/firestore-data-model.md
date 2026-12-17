@@ -77,6 +77,8 @@ Used by Cloud Functions with Admin SDK:
 | `rate_limits/{key}` | Token-bucket rate limiting |
 | `company_api_keys/{keyId}` | A company's API keys: `companyId`, `name`, `hash` (SHA-256 of the key; the key itself is never stored), `scopes`, `createdAt`/`createdBy`/`createdByName`, `lastUsedAt`, `revokedAt`/`revokedBy`/`revokedByName`. Denied to every client, **including Super Admins**; written only by [`companyApi/keyCallables.js`](../functions/companyApi/keyCallables.js) |
 | `api_audit/{id}` | One record per company-API request: `keyId`, `companyId`, `route`, `status`, `applicationId`, `version`, `documents` (count), `ssnIncluded`, `address`, `at`. No driver data. Deleted 90 days on by the TTL policy on `expiresAt` |
+| `oauth_states/{sha256(state)}` | One pending "Connect Gmail": `kind`, `companyId`, `uid`, `codeVerifier`, `redirectUri`, `expiresAt`. Taken once by [`gmailConnection.js`](../functions/gmailConnection.js); deleted ten minutes on by the TTL policy on `expiresAt` |
+| `gmail_grants/{sub}` | The companies holding a Gmail token for one Google account (`companyIds`), so a token is revoked at Google only when the last one lets go. Emptied, it stays one minute as the revoke window (`revokingUntil`), then the TTL policy on `expiresAt` deletes it |
 | `processing_status/{id}` | Trigger idempotency (e.g. `app_{companyId}_{appId}`) |
 | `orphaned_signature_cleanup` | Digital sealing maintenance |
 | `environment_audit_log/{id}` | Super Admin Environment & Integrations vault audit trail. Written only by the vault callables; `src/firestore.rules` denies every client read and write, **including Super Admins**, so it cannot be forged or read around the callable. Fields: `actorUid`, `actorEmail`, `action`, `result`, `entryId`, `key`, `integration`, `scope`, `companyId`, `source`, `category`, `sensitivity`, `availability`, `reason`, `valueLength`, `timestamp`. It never stores a plaintext value, ciphertext, a partial value or a token fragment — see [`functions/environmentVault/audit.js`](../functions/environmentVault/audit.js). |
@@ -94,18 +96,18 @@ Used by Cloud Functions with Admin SDK:
 | `campaign_drafts/{id}` | read/write: team; no client writes `launchClaim`, nor changes `launchedAt`/`sessionId` once launched | Campaign wizard persistence; `launchClaim` (a launch running), `launchedAt` and `sessionId` are written by `initBulkSession` |
 | `segments/{id}` | read: team · write: admin | Smart segments |
 | `segments/{id}/members/{id}` | read: team · write: admin | Segment membership |
-| `stats_daily/{dateId}` | read: team | Aggregated daily stats (server-written) |
+| `stats_daily/{dateId}` | read: team | Old daily call counts; no screen reads them and the app's code no longer writes them (the still-deployed triggers do until they are deleted) |
 | `internal_stats/{docId}` | read: team · write: **denied** | Dashboard KPI rollups (server-only writes) |
 | `notifications/{id}` | read: team · create: admin · update: team · delete: admin | The bell; who sees it and who has read it below |
 | `feature_alerts/{id}` | read/write: team or super | Scheduled deactivation warning analytics |
-| `system_settings/email_config` | server only | SMTP credentials; the password encrypted (`enc:v1:`) |
+| `system_settings/email_config` | server only | SMTP settings, or the connected Gmail (`provider: 'gmail'`) and its `gmailStatus`; the password and the Gmail refresh token encrypted (`enc:v1:`) |
 | `settings/{docId}` | read: team · write: admin | Custom questions, ATS SMS templates, etc. |
 | `signing_requests/{id}` | read: team, recipient, super · create: team · update: team or recipient (limited fields) · delete: admin | E-sign envelopes; company signature and `signedCopy` below |
 | `signing_requests/{id}/secrets/{id}` | create: team · read/update/delete: **denied** | `accessToken`; Functions only after create |
 | `applications/{applicationId}` | see below | Core applicant record |
 | `leads/{leadId}` | team read/write with `companyId` immutability + ATS status enums | CRM leads |
 | `referral_links/{code}` | read: team · create: team, as `createdBy`, `code` = id, `active` true, listed fields only · update: creator or admin, only `active` → false and `deactivatedAt` · delete: none | Driver referral links: `{ companyId, code, referrerName, referrerPhone?, createdBy, createdByName, active, createdAt, deactivatedAt? }`. A lead or application that came through one carries `referral: { code, referrerName }` |
-| `team/{userId}` | read: team · write: admin | Company roster metadata |
+| `team/{userId}` | read: team · write: admin | The member's `role`, read by the server's access check ([`companyAccess.js`](../functions/shared/companyAccess.js)). Older records may still carry two retired numbers, `callGoal` and `contactGoal`, that nothing reads |
 | `integrations/{integrationId}` | read/update: admin · create/delete: super | Encrypted SMS provider config |
 
 ### Server-only company subcollections (no rules)
@@ -400,17 +402,18 @@ Custom claims are set via `onMembershipWrite` and `onCompanyActivationChange` ([
 
 ## Shared AI platform and News & Insights (server-only)
 
-All four are denied to every client, including Super Admins. The consoles read
-them through narrow callables, so no browser needs a direct read and none can
-forge a record.
+All of these are denied to every client, including Super Admins. The consoles
+read them through narrow callables, so no browser needs a direct read and none
+can forge a record.
 
 | Collection | Contents | Why closed |
 | --- | --- | --- |
 | `ai_provider_config/{providerId}` | enabled flag, non-secret settings (Cloudflare account id, model overrides), health, consecutive failures, cooldown, last-test result | Holds no credential value, but still reveals which vendors a deployment uses and which are failing |
 | `ai_telemetry/{id}` | one document per AI transaction: task type, required capabilities, outcome, latency, fallback count, final provider/model, a shape-only `inputSummary`, and a bounded `attempts[]` array recording each provider's turn (category, HTTP status, vendor code, latency, schema validity, token counts). `expiresAt` drives the 30-day TTL declared in `firestore.indexes.json`. Never prompts, images, response text or credentials | Diagnostic only; a client could otherwise forge entries or enumerate failures. Read by Super Admin through `listAiTelemetry` |
-| `blog_posts/{publicationDate}_{themeId}` | title, slug, excerpt, sanitized content blocks, theme, status, sources, image licence metadata, SEO, generation record, knowledge version, duplicate-prevention fingerprints, timestamps | The article *content* is public, but the document also carries tombstones, source fingerprints and provider/model records. The public surface is the server-rendered `/news` routes, which filter to published and strip metadata |
-
-| `blog_runs/{runId}` | one document per publication slot per run: `outcome`, the pipeline `stage` that refused, `slotKey`, `themeId`, `publicationDate`, `trigger`, safe `detail`, `slug` when something published, the generation and verification `transactionId`s, the fact-check's own `verificationSupported` verdict, provider/model/fallback count, `createdAt` and `expiresAt` (30-day TTL) | Diagnostic only, and forgeable if a client could write it. Read by Super Admin through `listBlogRuns` |
+| `blog_posts/{publicationDate}_{themeId}` | title, slug, excerpt, key points (`keyPoints`), sanitized content blocks, theme, format (`format`), status, sources, image licence metadata, the images it replaced (`previousImages`) and the replacement's records (`imageBackfill`, `imageBackfillAttempts`), SEO, generation record, the editor's scores (`editorReview`), knowledge version, duplicate-prevention fingerprints, timestamps | The article *content* is public, but the document also carries tombstones, source fingerprints and provider/model records. The public surface is the server-rendered `/news` routes, which filter to published and strip metadata |
+| `blog_settings/editorLessons` | the blog editor's standing notes, at most 20, newest first: `text`, `addedAt`, `lastSeenAt`, `times` | Internal working state of the blog; no rule names it, so clients are refused. Read by Super Admin through `listBlogPosts` |
+| `blog_days/{publicationDate}` | a day the editor closed without an article: `closed`, `reason`, `slotKey`, `themeId`, `detail`, `closedAt` | The scheduler's record of a skipped day; no rule names it, so clients are refused |
+| `blog_runs/{runId}` | one document per publication slot per run: `outcome`, the pipeline `stage` that refused, `slotKey`, `themeId`, `publicationDate`, `trigger`, safe `detail`, `slug` when something published, the generation and verification `transactionId`s, the editor's (`editorTransactionIds`) and a revised article's first draft's (`firstDraftTransactionIds`), the fact-check's own `verificationSupported` verdict, provider/model/fallback count, `createdAt` and `expiresAt` (30-day TTL) | Diagnostic only, and forgeable if a client could write it. Read by Super Admin through `listBlogRuns` |
 
 `blog_posts` uses `${publicationDate}_${themeId}` as its id deliberately: that
 pair is the uniqueness constraint, so `create()` refusing a duplicate *is* the

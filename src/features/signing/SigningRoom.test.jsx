@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '@shared/components/feedback';
 
@@ -274,6 +274,34 @@ describe('SigningRoom', () => {
     }
   });
 
+  // Each field's box sits above every field's touch margin: the page's fields
+  // share one isolated layer, and no field is a stacking context of its own,
+  // so a later field's margin cannot swallow a tap on an earlier field's box.
+  it('lays every field box over every touch margin, in one layer per page', async () => {
+    const { container } = await renderRoomPastConsent();
+    const overlays = [...container.querySelectorAll('[data-field-id]')];
+    const layer = overlays[0].parentElement;
+    expect(layer).toHaveClass('isolate');
+    for (const overlay of overlays) {
+      expect(overlay.parentElement).toBe(layer);
+      expect(overlay.style.zIndex).toBe('');
+    }
+    // The 4% x 3% checkbox is smaller than a finger: it reaches out, beneath the boxes.
+    const margin = container.querySelector('[data-field-id="check1"] [data-touch-margin]');
+    expect(margin).toHaveClass('z-ds-layer-1');
+    expect(container.querySelector('[data-field-id="check1"] input').closest('.z-ds-layer-2')).not.toBeNull();
+    fireEvent.click(margin);
+    expect(container.querySelector('[data-field-id="check1"] input')).toBeChecked();
+  });
+
+  it('does not zoom when a small field takes the focus on a desktop', async () => {
+    const { container } = await renderRoomPastConsent();
+    const input = container.querySelector('[data-signer-input="text1"]');
+    input.getBoundingClientRect = () => ({ left: 100, top: 200, right: 258.9, bottom: 210.4, width: 158.9, height: 10.4 });
+    act(() => { input.focus(); });
+    expect(screen.getAllByText('100%').length).toBeGreaterThan(0);
+  });
+
   it('overlays become interactive once the page canvas paints', async () => {
     const { container } = await renderRoomPastConsent();
     const overlay = container.querySelector('[data-field-id="check1"]');
@@ -428,11 +456,15 @@ describe('SigningRoom — migrated shell presentation', () => {
     expect(screen.getByText(/Signing as:/)).toBeInTheDocument();
   });
 
-  it('announces the remaining-field count instead of relying on chip colour', async () => {
+  it('announces the fields left to fill in words, on a neutral chip', async () => {
     await renderRoomPastConsent();
     const statuses = await screen.findAllByRole('status');
-    const progress = statuses.find((n) => /remaining|left|complete|Done/i.test(n.textContent));
+    const progress = statuses.find((n) => /to fill|All done/i.test(n.textContent));
     expect(progress).toBeTruthy();
+    // Four required fields, none filled: "4 to fill" on screen, the whole phrase for a screen reader.
+    expect(progress).toHaveTextContent('4 required fields to fill');
+    expect(progress.querySelector('.ds-badge')).toHaveAttribute('data-tone', 'neutral');
+    expect(progress.querySelector('.ds-visually-hidden')).toHaveTextContent('required fields');
   });
 
   it('exposes the zoom controls as a labelled group of named buttons', async () => {

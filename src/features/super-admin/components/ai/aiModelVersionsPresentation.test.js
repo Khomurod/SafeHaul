@@ -8,7 +8,7 @@ import {
     formatCheckedAt,
 } from './aiModelVersionsPresentation';
 
-describe('the model versions table\'s words', () => {
+describe('the Models section\'s words', () => {
     it.each([
         ['ok', 'success', 'Working'],
         ['failing', 'danger', 'Failing'],
@@ -31,10 +31,14 @@ describe('the model versions table\'s words', () => {
     it('says why a service is not checked before what its account answered', () => {
         expect(describeServiceState({ state: 'off', account: 'key' })).toMatchObject({ label: 'Off' });
         expect(describeServiceState({ state: 'not_set_up', account: null })).toMatchObject({ label: 'Not set up' });
-        expect(describeServiceState({ state: 'key_unreadable', account: 'key' })).toMatchObject({ tone: 'danger', label: 'Credential unreadable' });
+        expect(describeServiceState({ state: 'key_unreadable', account: 'key' })).toMatchObject({ tone: 'danger', label: "Key can't be read" });
         expect(describeServiceState({ state: 'ready', account: 'key' })).toMatchObject({ tone: 'danger', label: 'Key refused' });
         expect(describeServiceState({ state: 'ready', account: 'quota' })).toMatchObject({ tone: 'danger', label: 'Allowance used up' });
-        expect(describeServiceState({ state: 'ready', account: null })).toEqual({ tone: 'success', label: 'On', note: null });
+    });
+
+    it('has nothing to say about a service the check looks at without a problem', () => {
+        // The services list above already says it works; a second "Working" here is noise.
+        expect(describeServiceState({ state: 'ready', account: null })).toBeNull();
     });
 
     it('names why the last check ran, and refuses a time that is not one', () => {

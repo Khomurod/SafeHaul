@@ -40,7 +40,7 @@ export function ResumeApplicationDialog({ prompt, loading, error, onContinue, on
 
     const started = prompt.startedAt ? new Date(prompt.startedAt) : null;
     const when = started && !Number.isNaN(started.getTime())
-        ? started.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })
+        ? started.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
         : null;
 
     if (confirmingStartOver) {

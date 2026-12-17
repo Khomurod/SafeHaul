@@ -136,6 +136,87 @@ function blocksToPlainText(blocks) {
     )).join('\n');
 }
 
+/**
+ * Words a full stop follows inside a sentence: titles, "Nos.", "St.", the
+ * months and the like. With initials ("J.") and dotted abbreviations
+ * ("U.S.", "C.F.R.", "e.g."), never taken for the end of one. "No." is one
+ * only before a number or a code (`endsSentence`).
+ */
+const ABBREVIATIONS = new Set([
+    'mr', 'mrs', 'ms', 'dr', 'jr', 'sr', 'st', 'nos', 'vs', 'etc', 'inc', 'co', 'corp', 'ltd', 'gov',
+    'sen', 'rep', 'dept', 'approx', 'est', 'fig', 'vol', 'sec', 'ave', 'blvd', 'jan', 'feb', 'mar', 'apr',
+    'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
+]);
+
+/**
+ * Whether the stop at `at` ends a sentence: not after an initial or an
+ * abbreviation, and not followed by a word in lower case. "No." is "number"
+ * before a number or a code ("No. 5", "Docket No. FMCSA-2026-0101"), and
+ * anywhere else the word "no", which can end a sentence.
+ */
+function endsSentence(text, at, end) {
+    if (/^\s*[a-z]/.test(text.slice(end))) return false;
+    if (text[at] !== '.') return true;
+    const word = (/[A-Za-z.]+$/.exec(text.slice(0, at)) || [''])[0];
+    if (word.toLowerCase() === 'no') return !/^\s*\S*\d/.test(text.slice(end));
+    return !/^[A-Za-z]$/.test(word) && !/[A-Za-z]\.[A-Za-z]/.test(word) && !ABBREVIATIONS.has(word.toLowerCase());
+}
+
+/** A stop that may end a sentence, with any closing quote or bracket, before a space or the end. */
+const SENTENCE_STOP = /[.!?]["'’”)\]]*(?=\s|$)/g;
+
+/**
+ * How many sentences a text holds, by the rules `clipToSentence` cuts by: a
+ * stop after "U.S.", "Jan." or an initial ends none.
+ *
+ * @param {unknown} value
+ * @returns {number} 0 for an empty text
+ */
+function sentenceCount(value) {
+    const text = cleanText(value);
+    if (!text) return 0;
+    let inside = 0;
+    for (const match of text.matchAll(SENTENCE_STOP)) {
+        const at = match.index + match[0].length;
+        if (at < text.length && endsSentence(text, match.index, at)) inside += 1;
+    }
+    return inside + 1;
+}
+
+/**
+ * A summary (an excerpt, a meta description) of at most `maxChars`, cut only
+ * where a reader would not see a cut: after the last whole sentence that fits,
+ * when that leaves at least `minChars`; else after the last whole word, with
+ * an ellipsis. Never inside a word, as a plain `slice` did ("compliance ch"),
+ * nor after "U.S." or "No.", which end no sentence. Only a single word longer
+ * than the whole limit is cut, as nothing else can be.
+ *
+ * @param {unknown} value
+ * @param {number} maxChars
+ * @param {{ minChars?: number }} [options] the shortest a sentence cut may leave
+ * @returns {string}
+ */
+function clipToSentence(value, maxChars, { minChars = 0 } = {}) {
+    const text = cleanText(value);
+    if (text.length <= maxChars) return text;
+    let end = -1;
+    for (const match of text.slice(0, maxChars + 1).matchAll(SENTENCE_STOP)) {
+        const at = match.index + match[0].length;
+        if (at <= maxChars && endsSentence(text, match.index, at)) end = at;
+    }
+    if (end > 0 && end >= minChars) return text.slice(0, end);
+    const room = text.slice(0, maxChars);
+    const space = room.lastIndexOf(' ');
+    const words = (space > 0 ? room.slice(0, space) : room.slice(0, maxChars - 1)).replace(/[\s,;:–—-]+$/, '');
+    return `${words}…`;
+}
+
+/** The first sentence of a text, bounded: an article's opening line. */
+function firstSentence(value) {
+    const [sentence] = cleanText(value, 1000).split(/(?<=[.!?])\s+/);
+    return cleanText(sentence, 240);
+}
+
 function wordCount(blocks) {
     const text = blocksToPlainText(blocks);
     return text ? text.split(/\s+/).filter(Boolean).length : 0;
@@ -177,10 +258,13 @@ module.exports = {
     SLUG_PATTERN,
     escapeHtml,
     cleanText,
+    clipToSentence,
+    sentenceCount,
     safeUrl,
     sanitizeBlocks,
     renderBlocksToHtml,
     blocksToPlainText,
+    firstSentence,
     wordCount,
     slugify,
     isValidSlug,

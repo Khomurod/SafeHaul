@@ -237,6 +237,83 @@ describe('a version this account cannot use', () => {
     });
 });
 
+/**
+ * Anthropic's error responses, in the envelope its API reference documents:
+ * `{ type: 'error', error: { type, message }, request_id }`.
+ */
+describe('Anthropic\'s HTTP failures', () => {
+    async function failWith(status, type, { headers = {}, message = 'x' } = {}) {
+        const fetchImpl = async () => ({
+            ok: false,
+            status,
+            headers: { get: (name) => headers[name] ?? null },
+            text: async () => JSON.stringify({ type: 'error', error: { type, message }, request_id: 'req_011CSHoEeqs5C35K2UUqR7Fy' }),
+            json: async () => ({}),
+        });
+        return getAdapter(getProvider('anthropic'))
+            .execute(contextFor('anthropic', { fetchImpl, model: 'claude-sonnet-5-5' }))
+            .catch((error) => error);
+    }
+
+    it('reads a refused key as unauthorized, which ends only Anthropic\'s turn', async () => {
+        expect(await failWith(401, 'authentication_error'))
+            .toMatchObject({ category: 'unauthorized', status: 401, vendorCode: 'authentication_error' });
+        expect((await failWith(403, 'permission_error')).category).toBe('unauthorized');
+    });
+
+    it('reads a model this account cannot use as an unavailable model', async () => {
+        // Anthropic answers a model that does not exist and one the account may
+        // not use with the same 404.
+        expect(await failWith(404, 'not_found_error'))
+            .toMatchObject({ category: 'model_unavailable', vendorCode: 'not_found_error' });
+    });
+
+    it('reads a 429 as a rate limit, and keeps the wait retry-after states', async () => {
+        const error = await failWith(429, 'rate_limit_error', { headers: { 'retry-after': '12' } });
+
+        expect(error).toMatchObject({
+            category: 'rate_limited', vendorCode: 'rate_limit_error', retryAfterMs: 12000, retryAfterHintMs: 12000,
+        });
+    });
+
+    it('reads a 429 with no stated wait, such as a spend cap, as a rate limit with nothing to size the pause by', async () => {
+        // The spend-cap 429 never carries retry-after, so the cooldown is the full one.
+        const error = await failWith(429, 'rate_limit_error');
+
+        expect(error.category).toBe('rate_limited');
+        expect(error.retryAfterMs).toBeNull();
+        expect(error.retryAfterHintMs).toBeNull();
+    });
+
+    it('reads 402 billing_error as a spent allowance, which earns a quota cooldown', async () => {
+        expect(await failWith(402, 'billing_error'))
+            .toMatchObject({ category: 'quota_exceeded', vendorCode: 'billing_error' });
+    });
+
+    it.each([
+        [529, 'overloaded_error'],
+        [500, 'api_error'],
+        [504, 'timeout_error'],
+    ])('reads %s %s as the vendor being unavailable, not a quota', async (status, type) => {
+        const error = await failWith(status, type);
+
+        expect(error).toMatchObject({ category: 'provider_unavailable', status, vendorCode: type });
+        expect(error.retryable).toBe(true);
+    });
+
+    it('reads 400 invalid_request_error as a request this vendor rejected', async () => {
+        expect(await failWith(400, 'invalid_request_error'))
+            .toMatchObject({ category: 'provider_request_rejected', vendorCode: 'invalid_request_error' });
+    });
+
+    it('never carries Anthropic\'s error message forward', async () => {
+        const error = await failWith(400, 'invalid_request_error', { message: 'Cannot read the licence of John Doe' });
+
+        expect(error.detail).toBe('HTTP 400');
+        expect(JSON.stringify({ ...error, message: error.message })).not.toContain('John Doe');
+    });
+});
+
 describe('timeouts', () => {
     it('aborts a provider that does not answer within its budget', async () => {
         const fetchImpl = (url, options) => new Promise((_resolve, reject) => {

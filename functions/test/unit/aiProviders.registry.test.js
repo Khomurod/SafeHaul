@@ -21,7 +21,7 @@ describe('registry and adapter coverage', () => {
         for (const provider of PROVIDERS) {
             expect(() => getAdapter(provider)).not.toThrow();
         }
-        expect(Object.keys(ADAPTERS)).toHaveLength(8);
+        expect(Object.keys(ADAPTERS)).toHaveLength(9);
     });
 
     it('declares vision support consistently with its capability list', () => {
@@ -155,6 +155,35 @@ describe('Mistral runs on the tier a free key actually has', () => {
         const mistral = getProvider('mistral');
         for (const capability of [CAPABILITIES.TEXT, CAPABILITIES.STRUCTURED_JSON, CAPABILITIES.VISION]) {
             expect(resolveModel(mistral, capability, {})).toMatch(/^ministral-/);
+        }
+    });
+});
+
+describe('Anthropic Claude', () => {
+    const anthropic = getProvider('anthropic');
+
+    it('comes last by default, and can serve every lane, photos and several pages included', () => {
+        // It has no free tier. An order an operator saved before it existed
+        // puts it after the providers that order names.
+        expect(PROVIDERS.at(-1).id).toBe('anthropic');
+        for (const capability of [
+            CAPABILITIES.TEXT, CAPABILITIES.STRUCTURED_JSON, CAPABILITIES.VISION,
+            CAPABILITIES.MULTI_IMAGE, CAPABILITIES.LONG_CONTEXT, CAPABILITIES.ARTICLE_WRITING,
+        ]) {
+            expect(anthropic.capabilities).toContain(capability);
+        }
+        expect(anthropic.secretFields.map((field) => field.name)).toEqual(['apiKey']);
+    });
+
+    it('leads every lane with Sonnet 5.5 and keeps Haiku 5.5 as the spare', () => {
+        for (const capability of anthropic.capabilities) {
+            expect(resolveModels(anthropic, capability, {})).toEqual(['claude-sonnet-5-5', 'claude-haiku-5-5']);
+        }
+    });
+
+    it('pins only the Sonnet and Haiku lines, never a pricier one', () => {
+        for (const versions of Object.values(anthropic.modelVersions)) {
+            for (const version of versions) expect(version).toMatch(/^claude-(sonnet|haiku)-/);
         }
     });
 });

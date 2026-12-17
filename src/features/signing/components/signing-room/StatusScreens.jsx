@@ -140,7 +140,7 @@ export function SigningAlreadySignedScreen({ signedAt, onReturnToDocuments }) {
     const headingId = `signing-already-signed-${useId().replace(/:/g, '')}`;
     const signedOn = signedAt ? new Date(signedAt) : null;
     const when = signedOn && Number.isFinite(signedOn.getTime())
-        ? ` It was signed on ${signedOn.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}.`
+        ? ` It was signed on ${signedOn.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}.`
         : '';
     return (
         <StatusPage labelledBy={headingId}>

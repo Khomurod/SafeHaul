@@ -1,6 +1,6 @@
 import React from 'react';
 import { Icon, Briefcase, FileText, CheckCircle2, AlertTriangle, Clock, ShieldCheck, Send, ExternalLink, Plus, RefreshCcw, X } from '@design-system/icons';
-import { formatDate, getFieldValue } from '@shared/utils/helpers';
+import { formatDate, formatStoredDate, getFieldValue } from '@shared/utils/helpers';
 import { Modal } from '@design-system/patterns';
 import { Badge, Button, Card, IconButton } from '@/design-system/components';
 import { BLOCKED_TAB_MESSAGE, openApplicationFile } from '@features/applications/services/openApplicationFile';
@@ -82,7 +82,7 @@ export function PEVEmployerCard({
                                 </div>
                                 <div className="mt-ds-1 flex flex-wrap items-center gap-x-ds-4 gap-y-ds-1">
                                     <span className="flex items-center gap-ds-1 text-ds-xs font-medium text-ds-content-secondary">
-                                        <Icon icon={Clock} size="xs" /> {getFieldValue(emp.startDate)} to {getFieldValue(emp.endDate)}
+                                        <Icon icon={Clock} size="xs" /> {getFieldValue(formatStoredDate(emp.startDate))} to {getFieldValue(formatStoredDate(emp.endDate))}
                                     </span>
                                     <span className="text-ds-xs font-medium text-ds-content-secondary">
                                         {getFieldValue(emp.city)}, {getFieldValue(emp.state)}

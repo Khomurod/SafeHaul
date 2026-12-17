@@ -172,6 +172,13 @@ function exportFunctions(wanted) {
   // REFACTOR: Sanitized callable for Email Settings UI — never returns smtpPass
   if (wanted('getEmailSettingsMeta')) exports.getEmailSettingsMeta = require('./getEmailSettingsMeta').getEmailSettingsMeta;
 
+  // Send from Gmail: connect a company's Gmail through Google's consent page, or disconnect it
+  if (wanted('startGmailConnection')) exports.startGmailConnection = require('./gmailConnection').startGmailConnection;
+  if (wanted('completeGmailConnection')) exports.completeGmailConnection = require('./gmailConnection').completeGmailConnection;
+  if (wanted('disconnectGmail')) exports.disconnectGmail = require('./gmailConnection').disconnectGmail;
+  // "Send test email": the company's email, Gmail or SMTP, to the admin's own address
+  if (wanted('sendTestEmail')) exports.sendTestEmail = require('./sendTestEmail').sendTestEmail;
+
   if (wanted('backfillPublicProfiles')) exports.backfillPublicProfiles = require('./companyAdmin').backfillPublicProfiles;
   // Hourly reconciler: rewrites public profiles left behind by a change to the
   // projection itself, which the onWrite trigger alone can never reach.
@@ -193,17 +200,8 @@ function exportFunctions(wanted) {
   if (wanted('verifyLineConnection')) exports.verifyLineConnection = require('./integrations/index').verifyLineConnection;
   if (wanted('saveSmsLineAssignments')) exports.saveSmsLineAssignments = require('./integrations/index').saveSmsLineAssignments;
 
-  // 11. Stats Aggregation
-  if (wanted('onActivityLogCreated')) exports.onActivityLogCreated = require('./statsAggregator').onActivityLogCreated;
-  if (wanted('onLeadsActivityLogCreated')) exports.onLeadsActivityLogCreated = require('./statsAggregator').onLeadsActivityLogCreated; // NEW: Leads trigger
-
   // 12. Activity-log retention (B2): stamp expiresAt for the eventual TTL policy.
   if (wanted('stampActivityLogExpiry')) exports.stampActivityLogExpiry = require('./activityLogRetention').stampActivityLogExpiry;
-
-  // 13. Stats Backfill (Admin Tools)
-  // CALL-3 FIX: These functions are called by StatsBackfillPanel.jsx and were previously missing.
-  if (wanted('backfillCompanyStats')) exports.backfillCompanyStats = require('./statsBackfill').backfillCompanyStats;
-  if (wanted('backfillAllStats')) exports.backfillAllStats = require('./statsBackfill').backfillAllStats;
 
   // 14. Compliance (SMS opt-out)
 
@@ -263,6 +261,11 @@ function exportFunctions(wanted) {
   // decision. The LEADS were kept, so the one that reads them survives. Any rebuilt
   // capture is to be built fresh rather than restored from what is left.
   if (wanted('listLandingLeads')) exports.listLandingLeads = require('./landing/callables').listLandingLeads;
+  // The home page's contact form (`/api/contact` on both public-site targets),
+  // built fresh rather than restored: it stores into the same collection, so
+  // Website Leads lists old and new leads together, and tells the operator's
+  // alert chat. See functions/landing/websiteLead.js.
+  if (wanted('submitWebsiteLead')) exports.submitWebsiteLead = require('./landing/websiteLead').submitWebsiteLead;
 
   // 18. Feature Scheduler
   if (wanted('enforceFeatureSchedules')) exports.enforceFeatureSchedules = require('./featureScheduler').enforceFeatureSchedules;
@@ -292,6 +295,8 @@ function exportFunctions(wanted) {
   if (wanted('deleteAiCredential')) exports.deleteAiCredential = require('./ai/callables').deleteAiCredential;
   if (wanted('setAiProviderEnabled')) exports.setAiProviderEnabled = require('./ai/callables').setAiProviderEnabled;
   if (wanted('setAiProviderPriority')) exports.setAiProviderPriority = require('./ai/callables').setAiProviderPriority;
+  // One job's own provider order (licence photos, PSP/MVR reports, ...), beside the default order above.
+  if (wanted('setAiJobProviderOrder')) exports.setAiJobProviderOrder = require('./ai/callables').setAiJobProviderOrder;
   if (wanted('updateAiProviderConfig')) exports.updateAiProviderConfig = require('./ai/callables').updateAiProviderConfig;
   if (wanted('testAiProvider')) exports.testAiProvider = require('./ai/callables').testAiProvider;
   if (wanted('diagnoseAiModelPins')) exports.diagnoseAiModelPins = require('./ai/callables').diagnoseAiModelPins;
@@ -325,6 +330,8 @@ function exportFunctions(wanted) {
   if (wanted('saveMediaCredential')) exports.saveMediaCredential = require('./blog/callables').saveMediaCredential;
   if (wanted('deleteMediaCredential')) exports.deleteMediaCredential = require('./blog/callables').deleteMediaCredential;
   if (wanted('runBlogPublicationNow')) exports.runBlogPublicationNow = require('./blog/callables').runBlogPublicationNow;
+  // Blog Posts → Pictures of older articles: count them, or give a round of them the picture a new article would get.
+  if (wanted('replaceArticleImages')) exports.replaceArticleImages = require('./blog/imageBackfill').replaceArticleImages;
 
   // 19. Legacy Compatibility Callables (frontend contract preservation)
   if (wanted('backfillEmployerFields')) exports.backfillEmployerFields = require('./legacyCompat').backfillEmployerFields;

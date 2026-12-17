@@ -5,20 +5,12 @@
  * placeholders are the contract. "Total Applications" read the leads' count, and
  * a count's failure was the list's flag: each count now has its own.
  *
- * The Dashboard is also where activity is read: the period figures that were
- * the Analytics screen sit below the totals. That section has its own suite
- * (`../views/AnalyticsView.test.jsx`); here it only needs its place.
+ * The four totals are the whole screen: it shows no call figures.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { axe } from 'vitest-axe';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('../views/AnalyticsView', () => ({
-    AnalyticsView: () => (
-        <section aria-label="Activity" data-testid="activity-section"><h3>Activity</h3></section>
-    ),
-}));
+import { describe, expect, it } from 'vitest';
 
 import { DashboardView } from './DashboardView';
 
@@ -101,23 +93,23 @@ describe('DashboardView — failure is announced, not colour-only (defect)', () 
     });
 });
 
-describe('DashboardView — one screen with the platform totals and the activity', () => {
-    it('is one screen under one h2: the four totals, then the Activity section', () => {
+describe('DashboardView — the platform totals and nothing else', () => {
+    it('is one screen under one h2 holding the four totals, with no section below them', () => {
         const { container } = renderView();
 
         expect([...container.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Dashboard']);
-        const activity = screen.getByTestId('activity-section');
-        const lastTotal = screen.getByText('Total Leads');
-        expect(lastTotal.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(container.querySelectorAll('h3, h4, section, table')).toHaveLength(0);
+        expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 
-    it('shows the activity while the totals are still loading, and when they failed', () => {
-        const { unmount } = renderView({ statsLoading: true });
-        expect(screen.getByTestId('activity-section')).toBeInTheDocument();
-        unmount();
-
-        renderView({ statsError: { ...NO_ERRORS, companyCount: true, userCount: true, appCount: true, leadCount: true } });
-        expect(screen.getByTestId('activity-section')).toBeInTheDocument();
+    it.each([
+        ['loaded', {}],
+        ['loading', { statsLoading: true }],
+        ['failed', { statsError: { ...NO_ERRORS, companyCount: true, userCount: true, appCount: true, leadCount: true } }],
+    ])('says nothing about calls, recruiters or activity when %s', (_state, props) => {
+        const { container } = renderView(props);
+        expect(container.textContent).not.toMatch(/call|recruiter|activity|export|performance/i);
     });
 });
 

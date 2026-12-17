@@ -13,6 +13,13 @@ const SITE_NAME = 'SafeHaul';
 const SECTION_NAME = 'SafeHaul News & Insights';
 const AUTHOR = 'SafeHaul Editorial Team';
 
+/** Where the pages' "Log in" goes. */
+const APP_URL = 'https://app.safehaul.io';
+/** Where "Book a walkthrough" goes: the home page's contact form, as on the home page. */
+const WALKTHROUGH_URL = '/#contact';
+/** The product in one line, as the home page's opening says it. */
+const PRODUCT_LINE = 'Applications, the DQ file, signed documents and previous-employment verification in one place.';
+
 /** Cards on the landing page and in the index. */
 const LATEST_LIMIT = 3;
 const INDEX_LIMIT = 30;
@@ -25,17 +32,25 @@ const INDEX_LIMIT = 30;
 const CACHE_CONTROL = 'public, max-age=300, s-maxage=600, stale-while-revalidate=60';
 const NO_STORE = 'no-store';
 
+/**
+ * A product cover (`../media/productCovers.js`) changes only when it is
+ * redrawn, so it is kept far longer than a page: a day in browsers, a week at
+ * the CDN.
+ */
+const COVER_CACHE_CONTROL = 'public, max-age=86400, s-maxage=604800';
+
 function articleUrl(slug) {
     return `${ORIGIN}/news/${slug}`;
 }
 
+/** "Nov 29, 2026": the date as the pages show it. */
 function formatDisplayDate(publicationDate) {
     // Parsed as UTC noon so the displayed date matches `publicationDate`
     // regardless of the renderer's own timezone.
     const parsed = new Date(`${publicationDate}T12:00:00Z`);
     return Number.isNaN(parsed.getTime())
-        ? publicationDate
-        : parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+        ? String(publicationDate ?? '')
+        : parsed.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 /** ISO 8601 timestamp for metadata. */
@@ -77,14 +92,26 @@ function safeImageSrc(value) {
     return /^\/(?!\/)[A-Za-z0-9._~\-/]*$/.test(raw) ? raw : null;
 }
 
+/**
+ * An image address a crawler can fetch from anywhere: `safeImageSrc`'s, with a
+ * root-relative path (the illustration, a product cover) made absolute on the
+ * public origin. Open Graph, the Twitter card and JSON-LD need the whole
+ * address; the page's own `<img>` and the JSON cards keep the path.
+ */
+function absoluteImageUrl(value) {
+    const src = safeImageSrc(value);
+    return src && src.startsWith('/') ? `${ORIGIN}${src}` : src;
+}
+
 /** BlogPosting JSON-LD. Built from a plain object and serialized, so no injection. */
 function renderJsonLd(post) {
+    const image = absoluteImageUrl(post.image?.imageUrl);
     const data = {
         '@context': 'https://schema.org',
         '@type': 'BlogPosting',
         headline: post.title,
         description: post.seo?.metaDescription || post.excerpt,
-        image: post.image?.imageUrl ? [post.image.imageUrl] : undefined,
+        image: image ? [image] : undefined,
         datePublished: isoDate(post),
         dateModified: post.modifiedAt || isoDate(post),
         author: { '@type': 'Organization', name: AUTHOR, url: ORIGIN },
@@ -125,6 +152,11 @@ function toCard(post) {
                 licenceName: post.image.licenceName,
                 licenceUrl: post.image.licenceUrl,
                 sourceUrl: post.image.sourceUrl,
+                // The credit's links, where the record has them (newer photos).
+                creator: post.image.creator || null,
+                creatorUrl: post.image.creatorUrl || null,
+                providerName: post.image.providerName || null,
+                providerUrl: post.image.providerUrl || null,
             }
             : null,
     };
@@ -135,15 +167,20 @@ module.exports = {
     SITE_NAME,
     SECTION_NAME,
     AUTHOR,
+    APP_URL,
+    WALKTHROUGH_URL,
+    PRODUCT_LINE,
     LATEST_LIMIT,
     INDEX_LIMIT,
     CACHE_CONTROL,
     NO_STORE,
+    COVER_CACHE_CONTROL,
     articleUrl,
     formatDisplayDate,
     isoDate,
     readingMinutes,
     safeImageSrc,
+    absoluteImageUrl,
     renderJsonLd,
     toCard,
 };

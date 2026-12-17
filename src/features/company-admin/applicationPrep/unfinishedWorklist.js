@@ -112,7 +112,7 @@ export function describeActivity(entry, now) {
     const when = daysAgo(entry?.updatedAt, now);
     if (when === null) return 'Unknown';
     if (when !== 'today' && when !== 'yesterday') return when;
-    const time = new Date(millisOf(entry.updatedAt)).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const time = new Date(millisOf(entry.updatedAt)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     return `${when === 'today' ? 'Today' : 'Yesterday'}, ${time}`;
 }
 

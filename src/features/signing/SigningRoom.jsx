@@ -8,15 +8,14 @@ import { httpsCallable } from 'firebase/functions';
 import { functions } from '@lib/firebase';
 import { isFieldLocked } from '@features/signing/utils/prefillEngine';
 import { isCompanySignatureField, withoutCompanySignatureValues } from '@features/signing/utils/companySignature';
-import { isTerminalSubmitRefusal, useSigningEnvelope } from '@features/signing/hooks/useSigningEnvelope';
+import { e2eSigningFixture, isTerminalSubmitRefusal, useSigningEnvelope } from '@features/signing/hooks/useSigningEnvelope';
 import {
     sortFieldsForFlow,
     isFieldComplete,
     findFirstIncompleteField,
     findNextField,
 } from '@features/signing/utils/signerFieldFlow';
-import { ensureFieldVisible } from '@features/signing/utils/fieldViewport';
-import { clampSignerZoom } from '@features/signing/utils/envelopePdfZoom';
+import { comfortableFieldZoom, ensureFieldVisible } from '@features/signing/utils/fieldViewport';
 import { SignatureSheet } from '@features/signing/components/SignatureSheet';
 // The document viewport — pdf.js wiring, page stack, painted-page gating,
 // fit-width math and the load-error/retry state — lives in
@@ -28,18 +27,11 @@ import { requestNewLink } from '@shared/services/requestNewLink';
 import { isSignedStatus, rememberSignedHere } from '@features/signing/utils/alreadySigned';
 import { useSigningDraftWriter } from '@features/signing/hooks/useSigningDraftWriter';
 import { usePdfZoomGestures } from '@features/signing/hooks/usePdfZoomGestures';
-import { getE2EQueryParam, isE2ETestMode } from '@lib/runtime/e2eMode';
 import { useIsMobile } from '@shared/hooks';
 import { useToast } from '@shared/components/feedback';
-import { Button, IconButton } from '@/design-system/components';
-import { Icon, CheckCircle, ChevronDown, AlertTriangle, ZoomIn, ZoomOut } from '@design-system/icons';
+import { Badge, Button, IconButton } from '@/design-system/components';
+import { Icon, CheckCircle, ChevronDown, ZoomIn, ZoomOut } from '@design-system/icons';
 import { plainErrorMessage } from '@shared/utils/plainErrorMessage';
-
-// Focused fields smaller than this (CSS px) trigger an automatic zoom bump on
-// touch devices — at fit-width on a phone, a 5%-height field is ~18px and
-// unusable for typing. 2.5x cap keeps the bump from being disorienting.
-const MIN_COMFORTABLE_FIELD_PX = 22;
-const AUTO_ZOOM_MAX = 2.5;
 
 // The 2-second highlight that marks the field a signer was just sent to. Named
 // so the add and remove calls cannot drift apart, and tokenised so the flash
@@ -169,20 +161,23 @@ export default function SigningRoom() {
     /**
      * KEYBOARD FIX: When the virtual keyboard opens it covers the lower ~45%
      * of the screen without resizing the layout viewport. Nudge the document
-     * scroller so the focused field sits in the visible band, and — on touch
-     * screens — bump the zoom first when the field is too small to type into.
+     * scroller so the focused field sits in the visible band, and — on a phone —
+     * zoom first when the field is too small to type into: to about 28px tall
+     * (16px typing), never wider than the screen less a margin each side, the
+     * field landing wholly in view (`comfortableFieldZoom`, `zoomToElement`).
      */
     const handleFieldFocus = useCallback((e) => {
         const el = e.target;
-        if (isMobile) {
+        if (isMobile && scrollerEl) {
             const rect = el.getBoundingClientRect();
-            if (rect.height > 0 && rect.height < MIN_COMFORTABLE_FIELD_PX) {
-                const target = clampSignerZoom(
-                    Math.min(AUTO_ZOOM_MAX, zoom * (MIN_COMFORTABLE_FIELD_PX + 6) / rect.height),
-                );
-                if (target > zoom + 0.1) {
-                    zoomToElement(el, target);
-                }
+            const target = comfortableFieldZoom({
+                zoom,
+                fieldWidth: rect.width,
+                fieldHeight: rect.height,
+                viewWidth: scrollerEl.clientWidth,
+            });
+            if (target > zoom + 0.1) {
+                zoomToElement(el, target);
             }
         }
         ensureFieldVisible(el, scrollerEl);
@@ -262,7 +257,7 @@ export default function SigningRoom() {
 
         setSubmitting(true);
         try {
-            if (isE2ETestMode && getE2EQueryParam('e2eSign', '') === 'mock') {
+            if (e2eSigningFixture()) {
                 clearSavedDraft();
                 rememberSignedHere(companyId, requestId);
                 if (postApplyReturnPath) markRequestSigned(companyId, requestId);
@@ -341,23 +336,19 @@ export default function SigningRoom() {
 
     const zoomLabel = `${Math.round(zoom * 100)}%`;
 
-    // Progress is stated by text and an icon, never the chip colour alone, and the
-    // remaining count is announced so a signer using a screen reader learns when
-    // the document becomes submittable.
+    // Progress is a quiet neutral chip stated in words, and the count is
+    // announced so a signer using a screen reader learns when the document
+    // becomes submittable ("3 required fields to fill", "All done: every
+    // required field is filled").
     const progressChip = requiredFields.length > 0 && (
-        <p
-            role="status"
-            className={`flex items-center gap-ds-1 whitespace-nowrap rounded-ds-lg px-ds-3 py-ds-1 text-ds-xs font-bold ${
-                remainingCount === 0
-                    ? 'bg-ds-status-success-bg text-ds-status-success-fg'
-                    : 'bg-ds-status-warning-bg text-ds-status-warning-fg'
-            }`}
-        >
-            {remainingCount === 0 ? (
-                <><Icon icon={CheckCircle} size="sm" /> <span className="hidden sm:inline">All fields complete</span><span className="sm:hidden">Done</span></>
-            ) : (
-                <><Icon icon={AlertTriangle} size="sm" /> {remainingCount} <span className="hidden sm:inline">field{remainingCount > 1 ? 's' : ''} remaining</span><span className="sm:hidden">left</span></>
-            )}
+        <p role="status" className="shrink-0">
+            <Badge tone="neutral">
+                {remainingCount === 0 ? (
+                    <>All done<span className="ds-visually-hidden">: every required field is filled</span></>
+                ) : (
+                    <>{remainingCount} <span className="ds-visually-hidden">required field{remainingCount > 1 ? 's' : ''} </span>to fill</>
+                )}
+            </Badge>
         </p>
     );
 

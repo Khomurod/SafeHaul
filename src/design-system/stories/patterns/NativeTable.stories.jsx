@@ -17,14 +17,14 @@ const meta = {
     docs: {
       description: {
         component: [
-          '**Status: Approved, for one table.** Every table in the product is `DataTable` —',
-          'display tables, editable matrices and rows of per-row controls alike. One native',
-          '`<table>` remains: the `sr-only` text equivalent of the Analytics activity chart.',
+          '**Status: Approved; no table uses it now.** Every table in the product is `DataTable` —',
+          'display tables, editable matrices and rows of per-row controls alike. No native',
+          '`<table>` remains in feature code.',
           '`ds/native-table` refuses a `<table>` in any file roadmap §5 does not approve, and',
           'an approved one carries `ds-native-table` on every branch of its class list.',
           '',
-          'The class keeps such a table the same table as `DataTable` should it ever be',
-          'shown: header, divider, row surface, cell padding and row height from the same',
+          'The class would keep an approved native table the same table as `DataTable`:',
+          'header, divider, row surface, cell padding and row height from the same',
           '`--ds-table-*` roles, and `data-density="compact"` mirroring `DataTable`\'s prop.',
           'Selection, sorting, pagination, states, a pinned column and cards on a phone are',
           '`DataTable`\'s; a new need for any of them is a reason to use `DataTable`.',

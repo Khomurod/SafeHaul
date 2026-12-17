@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LEAD_IMPORT_PLACEHOLDERS } from '@/config/leadImportPlaceholders';
+import { pretendDeviceLocale } from '@/tests/deviceLocale.support';
 
 let posted;
 beforeAll(async () => {
@@ -43,6 +44,22 @@ describe('the import worker', () => {
             isEmailPlaceholder: false,
             driverType: 'OTR',
         });
+    });
+});
+
+describe('the import worker\'s row limit', () => {
+    it('states the counts US style, whatever the device speaks', async () => {
+        const restore = pretendDeviceLocale('ru-RU');
+        try {
+            const rows = Array.from({ length: 5001 }, (_, index) => `5551${String(index).padStart(6, '0')}`);
+            await self.onmessage({ data: { buffer: new TextEncoder().encode(`Phone\n${rows.join('\n')}\n`).buffer, fileType: 'text/csv', fileName: 'leads.csv' } });
+            expect(posted).toEqual({
+                success: false,
+                error: 'File has 5,001 rows, which exceeds the 5,000-row limit. Please split the file into smaller batches.',
+            });
+        } finally {
+            restore();
+        }
     });
 });
 

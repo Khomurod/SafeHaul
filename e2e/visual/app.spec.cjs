@@ -44,8 +44,8 @@
 const { test, expect } = require('@playwright/test');
 const { freezeClock, settle, SHOT } = require('./settle.cjs');
 const {
-    AI_TELEMETRY, API_KEYS, BACKFILL_PREVIEW, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, SMS_OPT_OUTS, TEAM_ROSTER,
-    WEBSITE_LEADS, serveCallables,
+    AI_PROVIDERS, AI_TELEMETRY, API_KEYS, BLOG_IMAGE_SOURCES, BLOG_OLD_PICTURES, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY,
+    SMS_OPT_OUTS, TEAM_ROSTER, WEBSITE_LEADS, serveCallables,
 } = require('../helpers/callables.cjs');
 const { uploadLeadFile } = require('../helpers/leadImport.cjs');
 const { APPLY_SCREEN_CODE, holdRequests } = require('../helpers/holdRequest.cjs');
@@ -187,15 +187,31 @@ const SCREENS = [
     {
         name: 'super-admin-blog-posts',
         url: '/super-admin/blog-posts?e2eAuth=super_admin',
-        callables: { listBlogPosts: BLOG_POSTS, listBlogRuns: BLOG_RUNS },
-        ready: (page) => page.getByText('Why drivers stay: five retention habits', { exact: true }),
+        callables: {
+            listBlogPosts: BLOG_POSTS, listBlogRuns: BLOG_RUNS, listMediaProviders: BLOG_IMAGE_SOURCES,
+            replaceArticleImages: BLOG_OLD_PICTURES,
+        },
+        // The articles, the image sources card and the older articles' count load on their own.
+        ready: (page) => [
+            page.getByText('Why drivers stay: five retention habits', { exact: true }),
+            page.getByRole('button', { name: 'Add Unsplash Access key' }),
+            page.getByText('42 articles still have a picture chosen the old way.', { exact: true }),
+        ],
     },
     {
         name: 'super-admin-ai-logs',
         url: '/super-admin/ai-integrations?e2eAuth=super_admin',
-        callables: { listAiTelemetry: AI_TELEMETRY },
-        open: (page) => page.getByRole('tab', { name: 'Logs' }).click(),
-        ready: (page) => page.getByText('Request rejected by vendor', { exact: true }),
+        // The services' list too: it names each request's job and service.
+        callables: { listAiProviders: AI_PROVIDERS, listAiTelemetry: AI_TELEMETRY },
+        // On a phone the Log tab sits below the Super Admin menu, so clicking it
+        // scrolls the page by a varying amount; a scrolled full-page shot draws the
+        // sticky masthead where the viewport was. Back to the top before the shot.
+        open: async (page) => {
+            await page.getByRole('tab', { name: 'Log' }).click();
+            await page.getByText('Anthropic Claude, Mistral, then Groq', { exact: true }).waitFor();
+            await page.evaluate(() => window.scrollTo(0, 0));
+        },
+        ready: (page) => page.getByText('Anthropic Claude, Mistral, then Groq', { exact: true }),
     },
     {
         name: 'super-admin-environment',
@@ -213,9 +229,8 @@ const SCREENS = [
         name: 'super-admin',
         url: '/super-admin?e2eAuth=super_admin',
         /*
-         * The totals and the Activity section, not the banner heading — and
-         * this is why `ready` is worth choosing carefully rather than
-         * defaulting to `<h1>`.
+         * The totals, not the banner heading — and this is why `ready` is worth
+         * choosing carefully rather than defaulting to `<h1>`.
          *
          * `<h1>Super Admin</h1>` is in the banner and present on first paint, so
          * waiting on it lets the screenshot race the three metric cards: mid-load
@@ -230,62 +245,8 @@ const SCREENS = [
          * Either settled sentence: E2E mode has no backend, so the lists come
          * back empty from the cache and every count, which only the server can
          * answer, fails. The cards say "Error" for a count that failed, never 0.
-         *
-         * The Activity section below loads on its own, so it is waited on too:
-         * its tab strip appears only once the period's figures are read (the
-         * companies list comes back empty from the cache, so the period has no
-         * calls; its dates come from the frozen clock), and its error state is
-         * the other way it can settle. Whichever of the two arrives last, the
-         * screenshot waits for it.
          */
-        ready: (page) => [
-            page.getByText(/^(Platform totals loaded\.|\d+ of \d+ platform totals failed to load: .+\.)$/),
-            page.getByRole('tablist', { name: 'Activity views' })
-                .or(page.getByRole('heading', { name: 'Activity could not be loaded' })),
-        ],
-    },
-    /*
-     * The Activity section's two performance tables, with made-up figures
-     * (`e2eAnalytics=mock`): without them the period has no calls and each
-     * table shows only its empty message. Waits on the platform totals for the
-     * reason given above. Pressing the tab scrolls the page to it, so the page
-     * goes back to the top first: a full-page shot of a scrolled page draws the
-     * sticky masthead where the viewport was, over the cards.
-     */
-    {
-        name: 'super-admin-activity-companies',
-        url: '/super-admin?e2eAuth=super_admin&e2eAnalytics=mock',
-        open: (page) => openActivityTab(page, 'Company Performance'),
-        ready: (page) => [
-            page.getByText(/^(Platform totals loaded\.|\d+ of \d+ platform totals failed to load: .+\.)$/),
-            page.getByRole('rowheader', { name: 'Sample Haulage' }),
-        ],
-    },
-    {
-        name: 'super-admin-activity-recruiters',
-        url: '/super-admin?e2eAuth=super_admin&e2eAnalytics=mock',
-        open: (page) => openActivityTab(page, 'Recruiter Stats'),
-        ready: (page) => [
-            page.getByText(/^(Platform totals loaded\.|\d+ of \d+ platform totals failed to load: .+\.)$/),
-            page.getByRole('rowheader', { name: 'Riley Sample' }),
-        ],
-    },
-    /*
-     * Maintenance after a dry run of the stats backfill, answered with fourteen
-     * made-up days (`BACKFILL_PREVIEW`), so the preview's 256px cap shows. The
-     * page goes back to the top after the click, as for the Activity tabs.
-     */
-    {
-        name: 'super-admin-backfill-preview',
-        url: '/super-admin/maintenance?e2eAuth=super_admin',
-        callables: { backfillCompanyStats: BACKFILL_PREVIEW },
-        open: async (page) => {
-            await page.getByLabel('Company ID').fill('e2e-company-artificial');
-            await page.getByRole('button', { name: 'Dry-Run (Preview)' }).click();
-            await page.getByRole('rowheader', { name: '2026-10-01' }).waitFor();
-            await page.evaluate(() => window.scrollTo(0, 0));
-        },
-        ready: (page) => page.getByRole('rowheader', { name: '2026-10-01' }),
+        ready: (page) => page.getByText(/^(Platform totals loaded\.|\d+ of \d+ platform totals failed to load: .+\.)$/),
     },
     /* The companies list on three made-up companies (`e2eCompanies=mock`). */
     {
@@ -315,7 +276,9 @@ const SCREENS = [
      * A company's applications dialog, opened from the companies table on made-up
      * companies and drivers (`e2eCompanies=mock`). Opened by keyboard: on a phone
      * the table scrolls sideways under its pinned name column. Focusing the
-     * button scrolls the page, so it goes back to the top, as for the Activity tabs.
+     * button scrolls the page, so it goes back to the top: a full-page shot of a
+     * scrolled page draws the sticky masthead where the viewport was, over the
+     * content.
      */
     {
         name: 'super-admin-company-applications',
@@ -407,6 +370,28 @@ const SCREENS = [
         url: '/sign/e2e-company/e2e-request?token=e2e-token&e2eSign=mock',
         ready: (page) => page.getByRole('heading', { level: 1 }).first(),
     },
+    /*
+     * The fields a signer fills, over a real one-page agreement
+     * (`?e2eSign=document`): consent given, the page painted at fit-width, every
+     * field still empty but the company's locked value. The `mock` page above is
+     * blank with fields 10% apart; this one has them as closely spaced as a real
+     * form, where text sized to the box and the to-fill tint show.
+     */
+    {
+        name: 'signing-room-document',
+        url: '/sign/e2e-company/e2e-document?token=e2e-token&e2eSign=document',
+        open: async (page) => {
+            await page.getByRole('button', { name: /I Agree - Proceed to Sign/i }).click();
+            // The page's canvas first: until the document loads, no page (and
+            // so no "Rendering page 1") is shown at all.
+            await expect(page.locator('[data-signing-page="1"] canvas')).toBeVisible({ timeout: 30_000 });
+            await expect(page.getByText(/Rendering page 1/)).toHaveCount(0, { timeout: 30_000 });
+        },
+        ready: (page) => [
+            page.locator('[data-signing-page="1"] canvas'),
+            page.locator('[data-signer-input="name"]'),
+        ],
+    },
     {
         name: 'change-review-portal',
         url: '/review-change/e2e-token-1?e2eReview=mock',
@@ -447,12 +432,6 @@ const SCREENS = [
         ready: (page) => page.getByText('Okonkwo-Fairweather', { exact: true }),
     },
 ];
-
-/** Presses one of the Activity section's tabs, then puts the page back at the top. */
-async function openActivityTab(page, name) {
-    await page.getByRole('tab', { name }).click();
-    await page.evaluate(() => window.scrollTo(0, 0));
-}
 
 const WIDTHS = [
     { label: 'desktop', width: 1440, height: 900 },

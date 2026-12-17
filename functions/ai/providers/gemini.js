@@ -37,8 +37,11 @@ const INTERACTIONS_PATH = '/interactions';
  */
 const THINKING_HEADROOM_TOKENS = 2048;
 
-/** `data:image/png;base64,AAAA` → `{ mimeType, data }`. */
-function splitDataUrl(dataUrl) {
+/**
+ * `data:image/png;base64,AAAA` → `{ mimeType, data }`. Anthropic's adapter
+ * splits its images the same way, naming itself as the provider.
+ */
+function splitDataUrl(dataUrl, providerId = 'gemini') {
     const match = /^data:([^;,]+);base64,(.+)$/s.exec(dataUrl || '');
     if (!match) {
         // A backstop, not the gate. The router validates every image data URL
@@ -48,9 +51,9 @@ function splitDataUrl(dataUrl) {
         // Deliberately not `invalid_request`: that category is task-fatal, so
         // raising it from inside an adapter aborted the entire provider walk
         // from whichever vendor happened to be first — making one adapter's
-        // view of an image everyone's problem. This ends Gemini's turn and lets
-        // the next provider try.
-        throw new AiError('provider_request_rejected', 'Image was not a base64 data URL.', { providerId: 'gemini' });
+        // view of an image everyone's problem. This ends the provider's turn and
+        // lets the next provider try.
+        throw new AiError('provider_request_rejected', 'Image was not a base64 data URL.', { providerId });
     }
     return { mimeType: match[1], data: match[2] };
 }

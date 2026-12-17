@@ -2,7 +2,8 @@ const { test, expect } = require('@playwright/test');
 const { measureTables } = require('../scripts/table-layout/measureTables.cjs');
 const { freezeClock, settle } = require('./visual/settle.cjs');
 const {
-    AI_TELEMETRY, API_KEYS, BACKFILL_PREVIEW, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, TEAM_ROSTER, WEBSITE_LEADS, serveCallables,
+    AI_MODEL_VERSIONS, AI_PROVIDERS, AI_TELEMETRY, API_KEYS, BLOG_POSTS, BLOG_RUNS, ENVIRONMENT_INVENTORY, TEAM_ROSTER,
+    WEBSITE_LEADS, serveCallables,
 } = require('./helpers/callables.cjs');
 const { uploadLeadFile } = require('./helpers/leadImport.cjs');
 
@@ -36,39 +37,10 @@ const { uploadLeadFile } = require('./helpers/leadImport.cjs');
  * Not covered, because no fixture renders the table without Firestore: a
  * company's alert interactions (read from its `feature_alerts`) and the
  * dossier's own tables. The import-leads preview is covered: the screen picks
- * a made-up file, as a person would; so is the stats backfill preview, from a
- * dry run answered by `callables`, a finished campaign's results (its report),
- * from the `e2eCampaign=mock` seed, and a company's applications dialog and the
- * Unified Driver Database, from the `e2eCompanies=mock` seed.
+ * a made-up file, as a person would; so are a finished campaign's results (its
+ * report), from the `e2eCampaign=mock` seed, and a company's applications dialog
+ * and the Unified Driver Database, from the `e2eCompanies=mock` seed.
  */
-
-// Two services as `getAiModelVersions` returns them (shape:
-// `AiIntegrationsView.contract.support.jsx`), with the longest version ids and
-// notes the card shows. Only the model versions table has rows: the provider
-// list's callable is not served, so that table stays empty.
-const AI_MODEL_VERSIONS = {
-    autoSelect: true,
-    running: false,
-    lastRunAt: '2026-10-08T08:25:00.000Z',
-    generatedAt: '2026-10-08T12:00:00.000Z',
-    providers: [
-        {
-            id: 'gemini', displayName: 'Google Gemini', state: 'ready', account: null,
-            checkedAt: '2026-10-08T08:25:00.000Z', reason: null,
-            lanes: [
-                { id: 'vision', status: 'ok', suggested: null, models: [{ id: 'gemini-3.7-flash', result: 'passed' }, { id: 'gemini-3.6-flash', result: 'busy' }] },
-                { id: 'text', status: 'failing', suggested: ['gemini-3.5-flash'], models: [{ id: 'gemini-3.5-flash-lite', result: 'misread' }] },
-            ],
-        },
-        {
-            id: 'groq', displayName: 'Groq', state: 'not_set_up', account: null, checkedAt: null, reason: null,
-            lanes: [
-                { id: 'vision', status: 'unknown', suggested: null, models: [{ id: 'qwen/qwen3.8-27b', result: null }] },
-                { id: 'text', status: null, suggested: null, models: [{ id: 'openai/gpt-oss-20b', result: null }] },
-            ],
-        },
-    ],
-};
 
 const SCREENS = [
     { name: 'applications', url: '/company/drivers/applications?e2eAuth=company_admin', row: 'James McDonald' },
@@ -143,19 +115,25 @@ const SCREENS = [
         row: 'ARTIFICIAL_OPTIONAL_WEBHOOK_URL',
     },
     {
+        // Every service, with the longest badges ("Can't do SafeHaul's work",
+        // "Resting until …") and a test's line under one of them.
         name: 'super admin ai integrations',
         url: '/super-admin/ai-integrations?e2eAuth=super_admin',
-        row: 'Google Gemini',
-        table: 'AI model versions',
-        callables: { getAiModelVersions: AI_MODEL_VERSIONS },
+        open: (page) => page.getByRole('tab', { name: 'Services' }).click(),
+        row: 'Cloudflare Workers AI',
+        table: 'AI services',
+        callables: { listAiProviders: AI_PROVIDERS, getAiModelVersions: AI_MODEL_VERSIONS },
     },
     {
+        // Every result, the longest service list ("Anthropic Claude, Mistral,
+        // then Groq") and the longest line under a result, with the jobs and
+        // the services' names from their list.
         name: 'super admin ai logs',
         url: '/super-admin/ai-integrations?e2eAuth=super_admin',
-        open: (page) => page.getByRole('tab', { name: 'Logs' }).click(),
-        row: 'Request rejected by vendor',
-        table: 'AI transactions',
-        callables: { listAiTelemetry: AI_TELEMETRY },
+        open: (page) => page.getByRole('tab', { name: 'Log' }).click(),
+        row: 'Anthropic Claude, Mistral, then Groq',
+        table: 'AI requests',
+        callables: { listAiProviders: AI_PROVIDERS, listAiTelemetry: AI_TELEMETRY },
     },
     {
         name: 'super admin blog posts',
@@ -168,28 +146,6 @@ const SCREENS = [
         url: '/super-admin/website-leads?e2eAuth=super_admin',
         callables: { listLandingLeads: WEBSITE_LEADS },
         row: 'Marisol Quintero-Abernathy',
-    },
-    {
-        name: 'super admin activity companies',
-        url: '/super-admin?e2eAuth=super_admin&e2eAnalytics=mock',
-        open: (page) => page.getByRole('tab', { name: 'Company Performance' }).click(),
-        row: 'Northern Plains Refrigerated Transport Cooperative',
-        table: 'Company performance for the selected period',
-    },
-    {
-        name: 'super admin activity recruiters',
-        url: '/super-admin?e2eAuth=super_admin&e2eAnalytics=mock',
-        open: (page) => page.getByRole('tab', { name: 'Recruiter Stats' }).click(),
-        row: 'Alexandra Montgomery-Okonkwo',
-        table: 'Recruiter performance for the selected period',
-    },
-    {
-        name: 'super admin stats backfill preview',
-        url: '/super-admin/maintenance?e2eAuth=super_admin',
-        callables: { backfillCompanyStats: BACKFILL_PREVIEW },
-        open: runBackfillDryRun,
-        row: '2026-10-14',
-        table: 'Backfill preview by day',
     },
     {
         name: 'campaign results',
@@ -227,12 +183,6 @@ async function openFinishedCampaign(page) {
 async function openCompanyApplications(page) {
     await page.getByRole('button', { name: 'View applications for Artificial Freight Lines' }).focus();
     await page.keyboard.press('Enter');
-}
-
-/** Asks for a dry run of one made-up company, as an operator would. */
-async function runBackfillDryRun(page) {
-    await page.getByLabel('Company ID').fill('e2e-company-artificial');
-    await page.getByRole('button', { name: 'Dry-Run (Preview)' }).click();
 }
 
 const WIDTHS = [

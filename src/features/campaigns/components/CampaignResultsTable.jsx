@@ -56,7 +56,7 @@ const RESULT_COLUMNS = [
         render: (log) => (
             <span className="inline-flex items-center gap-ds-1 text-ds-xs font-medium text-ds-content-muted">
                 <Icon icon={Clock} size="xs" />
-                {log.timestamp?.toDate ? log.timestamp.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Pending'}
+                {log.timestamp?.toDate ? log.timestamp.toDate().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : 'Pending'}
             </span>
         ),
     },

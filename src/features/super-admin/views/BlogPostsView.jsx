@@ -5,6 +5,7 @@ import { Badge, Button, Card, DataTable, FieldMessage, IconButton } from '@/desi
 import { PageHeader, Stack } from '@/design-system/layouts';
 import { ConfirmDialog } from '@design-system/patterns';
 import { useToast } from '@shared/components/feedback';
+import { formatStoredDate } from '@shared/utils/helpers';
 
 import {
     deleteBlogPost,
@@ -16,6 +17,11 @@ import {
 } from '../services/blogPosts';
 import { useReauthGuard } from '../hooks/useReauthGuard';
 import { BlogRunLedger } from '../components/blog/BlogRunLedger';
+import { BlogImageSourcesCard } from '../components/blog/BlogImageSourcesCard';
+import { BlogImageBackfillCard } from '../components/blog/BlogImageBackfillCard';
+import { BlogQualitySummary } from '../components/blog/BlogQualitySummary';
+import { describeScoreNote, formatScore } from '../components/blog/blogQualityPresentation';
+import { describeQuietCheck } from '../components/blog/blogPublicationPresentation';
 
 /**
  * Super Admin → Blog Posts.
@@ -27,12 +33,22 @@ import { BlogRunLedger } from '../components/blog/BlogRunLedger';
  *
  * The publication date is shown because two articles can share a subject and the
  * date is what distinguishes them; a status badge appears only once a post has
- * been removed, so the common case stays a plain list.
+ * been removed, so the common case stays a plain list. Each article's editor's
+ * score sits beside it, with the bar it met; above the list, the bar a new
+ * article must reach, the average it comes from, and the editor's standing
+ * notes (`BlogQualitySummary`).
  *
  * Deletion goes through the same guards as every other privileged action:
  * exact super-admin role, recent authentication, a shared confirmation dialog
  * naming the article, server-side authorization and a value-free audit record.
  * The post leaves the public site immediately.
+ *
+ * Below the articles and their publication runs, which answer one question
+ * between them, sits the one setting the blog has: the image sources its
+ * articles take pictures from, and their keys (`BlogImageSourcesCard`). Under
+ * it, Pictures of older articles gives the articles published before the
+ * photo check a new picture (`BlogImageBackfillCard`), and counts again when a
+ * key changes. Both share this view's re-authentication prompt.
  *
  * Its `PageHeader` is level 2: the Super Admin masthead owns the single `<h1>`.
  */
@@ -40,6 +56,8 @@ export function BlogPostsView() {
     const { showSuccess, showError, showInfo } = useToast();
 
     const [posts, setPosts] = useState([]);
+    /** The editor's figures; `undefined` until read, and from a server older than the editor. */
+    const [quality, setQuality] = useState(undefined);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
@@ -58,6 +76,9 @@ export function BlogPostsView() {
     const [runs, setRuns] = useState(null);
     const [runsLoading, setRunsLoading] = useState(false);
     const [runsError, setRunsError] = useState(null);
+    /** Counts the image-source key changes, so the older articles' card checks again. */
+    const [keyChanges, setKeyChanges] = useState(0);
+    const countKeyChange = useCallback(() => setKeyChanges((changes) => changes + 1), []);
 
     /**
      * The control that opened the dialog. `ConfirmDialog` restores focus to
@@ -74,6 +95,7 @@ export function BlogPostsView() {
         try {
             const result = await listBlogPosts();
             setPosts(result.posts || []);
+            setQuality(result.quality);
         } catch (error) {
             setLoadError(describeBlogError(error, 'The article list could not be loaded.'));
         } finally {
@@ -124,7 +146,8 @@ export function BlogPostsView() {
                 showSuccess(`Published ${result.published} article(s).`);
             } else {
                 // A run that publishes nothing is usually correct — the day's
-                // article is out, or not due yet — so it is reported as information.
+                // article is out, not due yet, or today has none at all — so it
+                // is reported as information (`describeQuietCheck`).
                 // `detail` is the part worth reading. For a generation failure
                 // the router builds a per-provider trail —
                 // "groq=rate_limited, gemini=schema_validation_failed" —
@@ -134,10 +157,7 @@ export function BlogPostsView() {
                 const reasons = result.results
                     .map((entry) => (entry.detail ? `${entry.outcome}: ${entry.detail}` : entry.outcome))
                     .join('; ');
-                const idle = result.dueCount === 0
-                    ? 'Nothing is due yet: the day’s article publishes from 07:00 Chicago time.'
-                    : 'Today’s article is already published.';
-                showInfo(result.attempted === 0 ? idle : `Nothing new was published (${reasons}).`);
+                showInfo(result.attempted === 0 ? describeQuietCheck(result) : `Nothing new was published (${reasons}).`);
             }
             await load();
             // The run that just happened is the one an operator most wants to
@@ -169,8 +189,27 @@ export function BlogPostsView() {
             header: 'Published',
             width: 'sm',
             render: (post) => (
-                <span className="text-ds-sm text-ds-content-secondary">{post.publicationDate}</span>
+                <span className="text-ds-sm text-ds-content-secondary">{formatStoredDate(post.publicationDate)}</span>
             ),
+        },
+        {
+            key: 'score',
+            header: 'Score',
+            mobileLabel: 'Editor’s score',
+            // `md`: the score, and under it the bar it met and "revised".
+            width: 'md',
+            align: 'end',
+            render: (post) => {
+                const note = describeScoreNote(post);
+                // One element: on a phone card a value sits beside its label in
+                // a grid, and a second child would wrap under the label.
+                return (
+                    <div>
+                        <span className="block font-medium tabular-nums text-ds-content">{formatScore(post.score)}</span>
+                        {note && <span className="block text-ds-xs text-ds-content-secondary">{note}</span>}
+                    </div>
+                );
+            },
         },
         {
             key: 'actions',
@@ -224,7 +263,7 @@ export function BlogPostsView() {
                 level={2}
                 headingRef={headingRef}
                 title="Blog Posts"
-                description="Articles published automatically to SafeHaul News & Insights. Three articles publish each day, one per theme. Deleting one removes it from the site, the index, the feed and the sitemap immediately."
+                description="Articles published automatically to SafeHaul News & Insights. Three articles publish a week, on Monday (industry news), Wednesday (recruiting) and Friday (SafeHaul), each once an AI editor has scored it at or above the quality bar; one still below the bar after a revision is not published, and that day has none. Deleting one removes it from the site, the index, the feed and the sitemap immediately."
                 count={loading || loadError ? undefined : posts.length}
                 countLabel={posts.length === 1 ? 'article' : 'articles'}
                 actions={(
@@ -254,6 +293,8 @@ export function BlogPostsView() {
                 </Card>
             )}
 
+            <BlogQualitySummary quality={quality} loading={loading && quality === undefined} />
+
             <DataTable
                 ariaLabel="Published blog posts"
                 density="compact"
@@ -265,7 +306,7 @@ export function BlogPostsView() {
                 loadingLabel="Loading articles"
                 empty={{
                     title: 'No articles have been published yet.',
-                    description: 'The scheduler publishes one article a day once an AI provider is configured.',
+                    description: 'The scheduler publishes three articles a week, on Monday, Wednesday and Friday, once an AI provider is configured.',
                 }}
             />
 
@@ -278,6 +319,10 @@ export function BlogPostsView() {
                 retentionDays={runs?.retentionDays}
                 onRefresh={loadRuns}
             />
+
+            <BlogImageSourcesCard runGuarded={runGuarded} onKeysChanged={countKeyChange} />
+
+            <BlogImageBackfillCard runGuarded={runGuarded} refreshKey={keyChanges} />
 
             {deleteTarget && (
                 <ConfirmDialog

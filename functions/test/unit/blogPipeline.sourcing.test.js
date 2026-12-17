@@ -18,6 +18,7 @@ jest.mock('firebase-functions/v2/scheduler', () => require('./blogPipeline.suppo
 jest.mock('../../firebaseAdmin', () => require('./blogPipeline.support').firebaseAdminMock());
 jest.mock('../../shared/rateLimiter', () => require('./blogPipeline.support').rateLimiterMock());
 jest.mock('../../ai/tasks/articleGeneration', () => require('./blogPipeline.support').articleGenerationMock());
+jest.mock('../../ai/tasks/articleEditorReview', () => require('./blogPipeline.support').articleEditorReviewMock());
 jest.mock('../../blog/media/credentials', () => require('./blogPipeline.support').mediaCredentialsMock());
 
 const themes = require('../../blog/pipeline/themes');
@@ -223,10 +224,12 @@ describe('claim verification against the knowledge package', () => {
         // refused as a claim that SafeHaul runs MVR checks.
         mockGenerateArticle.mockResolvedValue({
             article: draftArticle({
+                // Before "What this means for your fleet", which ends the body.
                 blocks: [
-                    ...draftArticle().blocks,
+                    ...draftArticle().blocks.slice(0, -2),
                     { type: 'heading', level: 2, text: 'What a carrier should do' },
                     { type: 'paragraph', text: 'Before hiring, run an MVR check on every applicant and a pre-employment Clearinghouse query. This article is not legal advice.' },
+                    ...draftArticle().blocks.slice(-2),
                 ],
             }),
             providerId: 'groq',

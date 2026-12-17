@@ -27,6 +27,15 @@
 const mockPosts = new Map();
 
 /**
+ * `blog_settings` (the editor's standing notes) and `blog_days` (a day the
+ * editor closed), kept apart from the posts so a settings document is never
+ * read as an article.
+ */
+const mockSettings = new Map();
+const mockDays = new Map();
+const mockCollections = { blog_settings: mockSettings, blog_days: mockDays };
+
+/**
  * Rows written to the run ledger.
  *
  * Kept separately because the assertions that matter most here are about the
@@ -39,6 +48,7 @@ const mockLedger = [];
 // AI tasks are mocked at the task boundary. Routing has its own suite.
 const mockGenerateArticle = jest.fn();
 const mockVerifyArticleClaims = jest.fn();
+const mockReviewArticle = jest.fn();
 
 function httpsMock() {
     class HttpsError extends Error {
@@ -64,17 +74,26 @@ function firebaseAdminMock() {
         admin: { firestore: { FieldValue: { serverTimestamp, delete: () => '__delete__' } } },
         db: {
             collection: (name) => {
+                // `blog_runs` reads back the rows `add` recorded, as the ledger stores them.
+                const docs = name === 'blog_runs'
+                    ? new Map(mockLedger.map((row, index) => [`run-${index + 1}`, row]))
+                    : mockCollections[name] || mockPosts;
                 const makeQuery = (filters = [], order = null, limit = null) => ({
                     where: (field, op, value) => makeQuery([...filters, { field, op, value }], order, limit),
                     orderBy: (field, direction) => makeQuery(filters, { field, direction }, limit),
                     limit: (count) => makeQuery(filters, order, count),
+                    // A projection reads fewer fields; the rows here are whole either way.
+                    select: () => makeQuery(filters, order, limit),
                     get: async () => {
-                        let rows = [...mockPosts.entries()].map(([id, data]) => ({ id, data }));
+                        let rows = [...docs.entries()].map(([id, data]) => ({ id, data }));
                         for (const filter of filters) {
                             rows = rows.filter(({ data }) => {
                                 const actual = data[filter.field];
                                 if (filter.op === '==') return actual === filter.value;
+                                // A range never matches a document without the field, as in Firestore.
+                                if (actual === undefined || actual === null) return false;
                                 if (filter.op === '>=') return String(actual) >= String(filter.value);
+                                if (filter.op === '>') return String(actual) > String(filter.value);
                                 return true;
                             });
                         }
@@ -94,22 +113,22 @@ function firebaseAdminMock() {
                     ...makeQuery(),
                     doc: (id) => ({
                         get: async () => ({
-                            exists: mockPosts.has(id),
-                            data: () => mockPosts.get(id),
+                            exists: docs.has(id),
+                            data: () => docs.get(id),
                         }),
                         create: async (data) => {
-                            if (mockPosts.has(id)) {
+                            if (docs.has(id)) {
                                 const error = new Error('ALREADY_EXISTS');
                                 error.code = 6;
                                 throw error;
                             }
-                            mockPosts.set(id, { ...data, publishedAt: serverTimestamp() });
+                            docs.set(id, { ...data, publishedAt: serverTimestamp() });
                         },
                         update: async (patch) => {
-                            mockPosts.set(id, { ...(mockPosts.get(id) || {}), ...patch });
+                            docs.set(id, { ...(docs.get(id) || {}), ...patch });
                         },
                         set: async (patch) => {
-                            mockPosts.set(id, { ...(mockPosts.get(id) || {}), ...patch });
+                            docs.set(id, { ...(docs.get(id) || {}), ...patch });
                         },
                     }),
                     add: async (data) => {
@@ -122,8 +141,10 @@ function firebaseAdminMock() {
             runTransaction: async (handler) => {
                 const writes = [];
                 const result = await handler({
+                    get: (ref) => ref.get(),
                     getAll: (...refs) => Promise.all(refs.map((ref) => ref.get())),
                     create: (ref, data) => { writes.push(() => ref.create(data)); },
+                    set: (ref, data) => { writes.push(() => ref.set(data)); },
                 });
                 for (const write of writes) await write();
                 return result;
@@ -143,6 +164,29 @@ function articleGenerationMock() {
     };
 }
 
+function articleEditorReviewMock() {
+    return {
+        ...jest.requireActual('../../ai/tasks/articleEditorReview'),
+        reviewArticle: (...args) => mockReviewArticle(...args),
+    };
+}
+
+/**
+ * The editor's answer as `reviewArticle` returns it: every point scored
+ * `points`, the overall worked out as the task does.
+ */
+function editorAnswer(points = 8, over = {}) {
+    const scores = {
+        usefulness: points, specifics: points, clarity: points, novelty: points, headline: points, sources: points,
+    };
+    return {
+        review: { scores, overall: points, remarks: [], lessons: [], ...over },
+        transactionId: 'txn-review-1',
+        providerId: 'anthropic',
+        model: 'editor-model',
+    };
+}
+
 const mediaCredentialsMock = () => ({
     readAllMediaCredentials: jest.fn().mockResolvedValue(new Map()),
     writeMediaSecret: jest.fn(),
@@ -150,7 +194,18 @@ const mediaCredentialsMock = () => ({
     buildMediaSecretId: jest.requireActual('../../blog/media/credentials').buildMediaSecretId,
 });
 
-/** A generated draft long enough to clear the minimum word count. */
+/** The three key points every article has. */
+const KEY_POINTS = Object.freeze([
+    'The agency revised what carriers must retain to show hours-of-service compliance.',
+    'Interstate carriers, owner-operators and safety managers are affected.',
+    'Compare the records you keep today with the amended text.',
+]);
+
+/**
+ * A generated draft long enough to clear the minimum word count, with the one
+ * structure every article has: three key points, and "What this means for
+ * your fleet" with its steps.
+ */
 function draftArticle(overrides = {}) {
     // Long enough to clear the production MIN_WORD_COUNT of 450. The threshold
     // is deliberately not lowered for the sake of a fixture.
@@ -162,6 +217,7 @@ function draftArticle(overrides = {}) {
         title: 'FMCSA Updates Hours-of-Service Documentation Requirements for 2026',
         metaDescription: 'The agency has revised what carriers must retain to show hours-of-service compliance. Here is what changed and what fleets should do next.',
         excerpt: 'A revision to hours-of-service recordkeeping changes what carriers must retain. We explain the change and the practical steps for a fleet.',
+        keyPoints: [...KEY_POINTS],
         imageQuery: 'semi truck highway',
         imageAltText: 'A semi truck travelling on an interstate highway at dusk',
         blocks: [
@@ -172,6 +228,8 @@ function draftArticle(overrides = {}) {
             { type: 'list', items: ['Interstate carriers', 'Owner-operators', 'Safety managers'] },
             { type: 'heading', level: 2, text: 'What to do next' },
             { type: 'paragraph', text: paragraph },
+            { type: 'heading', level: 2, text: 'What this means for your fleet' },
+            { type: 'list', items: ['Compare your retained records with the amended text.', 'Brief your safety team on the change.', 'Confirm how the rule applies to your operation.'] },
         ],
         ...overrides,
     };
@@ -191,8 +249,11 @@ const NEWS_ITEM = {
     publishedAt: '2026-07-30',
 };
 
-/** A feed fetch that answers the Federal Register API and nothing else. */
-function researchFetch(items = [NEWS_ITEM, SECOND_ITEM]) {
+/**
+ * A feed fetch that answers the Federal Register API and nothing else, every
+ * document of one type (a rule, unless a suite asks for a notice).
+ */
+function researchFetch(items = [NEWS_ITEM, SECOND_ITEM], { type = 'Rule' } = {}) {
     return async (url) => {
         if (url.includes('federalregister.gov')) {
             return {
@@ -204,7 +265,7 @@ function researchFetch(items = [NEWS_ITEM, SECOND_ITEM]) {
                         html_url: item.url,
                         abstract: item.summary,
                         publication_date: item.publishedAt,
-                        type: 'Rule',
+                        type,
                     })),
                 }),
                 text: async () => '',
@@ -220,7 +281,13 @@ function researchFetch(items = [NEWS_ITEM, SECOND_ITEM]) {
 function resetBlogState() {
     jest.clearAllMocks();
     mockPosts.clear();
+    mockSettings.clear();
+    mockDays.clear();
     mockLedger.length = 0;
+    // An editor that passes every draft at 8 out of 10, over the starting bar
+    // of 7, so a suite about another stage publishes as it did before the
+    // editor existed. `blogPipeline.editor.test.js` scores below it.
+    mockReviewArticle.mockResolvedValue(editorAnswer(8));
     mockGenerateArticle.mockResolvedValue({
         article: draftArticle(),
         providerId: 'groq',
@@ -240,15 +307,21 @@ function resetBlogState() {
 
 module.exports = {
     mockPosts,
+    mockSettings,
+    mockDays,
     mockLedger,
     mockGenerateArticle,
     mockVerifyArticleClaims,
+    mockReviewArticle,
     httpsMock,
     schedulerMock,
     firebaseAdminMock,
     rateLimiterMock,
     articleGenerationMock,
+    articleEditorReviewMock,
     mediaCredentialsMock,
+    editorAnswer,
+    KEY_POINTS,
     draftArticle,
     researchFetch,
     resetBlogState,

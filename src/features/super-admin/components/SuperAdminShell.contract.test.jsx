@@ -10,8 +10,7 @@
  *  - the global search input had no label,
  *  - the clear-search control had no accessible name,
  *  - the nav had no accessible name and signalled the active view by colour only,
- * and that the screen is in the address, including the addresses of screens
- * that were merged into another.
+ * and that the screen is in the address, old addresses included.
  *
  * All company/user names below are artificial.
  */
@@ -284,7 +283,7 @@ describe('Super Admin shell — the screen in the address', () => {
     });
 });
 
-describe('Super Admin shell — the addresses of merged screens', () => {
+describe('Super Admin shell — old addresses', () => {
     const view = () => screen.getByTestId('view-router');
     const address = () => screen.getByTestId('address');
 
@@ -300,7 +299,7 @@ describe('Super Admin shell — the addresses of merged screens', () => {
         );
     }
 
-    it('opens Maintenance from the old Stats Backfill address, keeping the query string', async () => {
+    it('opens Maintenance from the old stats-backfill address, keeping the query string', async () => {
         renderShellAfter(['/super-admin/stats-backfill?e2eAuth=super_admin']);
 
         expect(view()).toHaveAttribute('data-active-view', 'maintenance');
@@ -309,7 +308,7 @@ describe('Super Admin shell — the addresses of merged screens', () => {
         expect(within(nav).getByRole('button', { name: 'Maintenance' })).toHaveAttribute('aria-current', 'page');
     });
 
-    it('opens the Dashboard from the old Analytics address, keeping the query string', async () => {
+    it('opens the Dashboard from the old analytics address, keeping the query string', async () => {
         renderShellAfter(['/super-admin/analytics?e2eAuth=super_admin']);
 
         expect(view()).toHaveAttribute('data-active-view', 'dashboard');

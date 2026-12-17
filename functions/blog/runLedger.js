@@ -67,6 +67,9 @@ const STAGE = Object.freeze({
     CLAIM_CHECK: 'claim_check',
     VERIFICATION: 'verification',
     ORIGINALITY: 'originality',
+    // The editor's score against the bar, after every check and before the
+    // image (`pipeline/editor.js`).
+    EDITOR: 'editor',
     IMAGE: 'image',
     PUBLICATION: 'publication',
 });
@@ -87,6 +90,10 @@ const STAGE_BY_OUTCOME = Object.freeze({
     // SafeHaul, the other that a factual claim was not supported by its sources.
     skipped_prohibited_claim: STAGE.CLAIM_CHECK,
     skipped_unsupported_claims: STAGE.VERIFICATION,
+    // Below the bar after one revision, and an editor that could not review:
+    // one stage, two outcomes, because only the first closes the day.
+    skipped_quality: STAGE.EDITOR,
+    skipped_unreviewed: STAGE.EDITOR,
 });
 
 const KNOWN_STAGES = new Set(Object.values(STAGE));
@@ -95,11 +102,13 @@ const KNOWN_STAGES = new Set(Object.values(STAGE));
  * The stage a result belongs to.
  *
  * Derived from the outcome, unless the pipeline named one explicitly. The
- * override exists for exactly one case today and it is a real one: an image with
+ * override exists for two cases today, both the image stage's: an image with
  * incomplete licence metadata is refused with the `skipped_validation` outcome,
  * and calling that a validation problem would hide the only stage an operator
- * could act on. The outcome vocabulary is a published contract, so the stage
- * carries the extra precision rather than the outcome list growing a synonym.
+ * could act on; and an article published with the SafeHaul illustration because
+ * no photo fitted is `published` with its reason in `detail`. The outcome
+ * vocabulary is a published contract, so the stage carries the extra precision
+ * rather than the outcome list growing a synonym.
  */
 function stageFor(outcome, explicit) {
     if (typeof explicit === 'string' && KNOWN_STAGES.has(explicit)) return explicit;
@@ -110,6 +119,11 @@ function shortText(value, limit = MAX_DETAIL_CHARS) {
     if (typeof value !== 'string') return null;
     const trimmed = value.trim();
     return trimmed ? trimmed.slice(0, limit) : null;
+}
+
+/** Transaction ids, at most a few, each bounded. */
+function idList(value, max = 4) {
+    return (Array.isArray(value) ? value : []).map((id) => shortText(id, 64)).filter(Boolean).slice(0, max);
 }
 
 /**
@@ -124,7 +138,9 @@ function shortText(value, limit = MAX_DETAIL_CHARS) {
  * @param {object} entry.slot `{ key, themeId, publicationDate }`
  * @param {string} [entry.detail] the pipeline's own short explanation
  * @param {string} [entry.trigger] `scheduled` or `manual`
- * @param {object} [entry.transactions] `{ generation, verification }` ids
+ * @param {object} [entry.transactions] `{ generation, verification, editor,
+ *   firstDraft }`: the draft that decided the run and its fact-check, each of
+ *   the editor's reviews, and the draft it sent back for revision
  * @param {object} [entry.verification] `{ supported, unsupportedClaimCount }`
  */
 async function recordSlotRun(entry) {
@@ -146,6 +162,11 @@ async function recordSlotRun(entry) {
             // timeline could not be connected by anything at all.
             generationTransactionId: shortText(entry?.transactions?.generation, 64),
             verificationTransactionId: shortText(entry?.transactions?.verification, 64),
+            // Added with the editor: its reviews, and, once it asked for a
+            // revision, the first draft's generation and fact-check. The two
+            // fields above are then the revision's.
+            editorTransactionIds: idList(entry?.transactions?.editor),
+            firstDraftTransactionIds: idList(entry?.transactions?.firstDraft),
             // The fact-check *verdict*, which is not the same fact as whether the
             // fact-check transaction succeeded. `supported: false` is a valid
             // response, so the transaction is a success and the article is
@@ -202,6 +223,8 @@ async function readRecentSlotRuns(limit = DEFAULT_PAGE) {
                 trigger: data.trigger || null,
                 generationTransactionId: data.generationTransactionId || null,
                 verificationTransactionId: data.verificationTransactionId || null,
+                editorTransactionIds: idList(data.editorTransactionIds),
+                firstDraftTransactionIds: idList(data.firstDraftTransactionIds),
                 verificationSupported: typeof data.verificationSupported === 'boolean'
                     ? data.verificationSupported
                     : null,
