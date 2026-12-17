@@ -13,7 +13,8 @@
  *  4. Every PDF the app opens gets `PDF_DOCUMENT_OPTIONS`: each `<Document>` as
  *     its `options`, each direct `getDocument` call in its parameters. Without
  *     them pdf.js 6 leaves out scanned, faxed and JPEG 2000 images
- *     (`pdfDecoders.js`), and such a page opens blank.
+ *     (`pdfDecoders.js`), and such a page opens blank; with them the page
+ *     fetches the decoders and says when it cannot (`pdfDecoderFetch.js`).
  *
  * Scope from `git ls-files`, like the other tree-shape guards.
  */
@@ -22,6 +23,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PDF_DECODER_BASE } from '@lib/pdf/pdfDecoders';
+import { PdfDecoderDataFactory } from '@lib/pdf/pdfDecoderFetch';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const sourceFiles = execFileSync('git', ['ls-files', '-z', 'src'], { cwd: root, encoding: 'utf8' })
@@ -63,7 +65,10 @@ describe('pdf.js worker wiring', () => {
 
     it('opens PDFs with the decoders this site serves, under one unchanging object', async () => {
         const { PDF_DOCUMENT_OPTIONS } = await import('@lib/pdf/pdfWorker');
-        expect(PDF_DOCUMENT_OPTIONS).toEqual({ wasmUrl: `${PDF_DECODER_BASE}/` }); // pdf.js needs the slash
+        expect(PDF_DOCUMENT_OPTIONS).toEqual({
+            wasmUrl: `${PDF_DECODER_BASE}/`, // pdf.js needs the slash
+            BinaryDataFactory: PdfDecoderDataFactory,
+        });
         expect(Object.isFrozen(PDF_DOCUMENT_OPTIONS)).toBe(true);
     });
 

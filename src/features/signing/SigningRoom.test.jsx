@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '@shared/components/feedback';
+import { PdfDecoderDataFactory } from '@lib/pdf/pdfDecoderFetch';
 
 const getEnvelopeFn = vi.fn();
 
@@ -307,6 +308,38 @@ describe('SigningRoom', () => {
     const overlay = container.querySelector('[data-field-id="check1"]');
     expect(overlay.closest('.pointer-events-none')).toBeNull();
     expect(screen.queryByText(/Rendering page 1/i)).not.toBeInTheDocument();
+  });
+
+  // pdf.js fetches a scan's decoder through the page while it draws the page;
+  // without one it paints the page with the scan left out and calls it drawn.
+  it('shows the load error, not a page missing its scan, when no image decoder can be had', async () => {
+    const { container } = await renderRoomPastConsent();
+    // The site answers both the decoder and its JavaScript copy with the app's
+    // own page, as Hosting does after a rollback to a release without them.
+    const appPage = {
+      ok: true, status: 200, statusText: 'OK',
+      headers: { get: () => 'text/html; charset=utf-8' },
+      arrayBuffer: async () => new TextEncoder().encode('<!doctype html>').buffer,
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => appPage));
+    try {
+      await act(async () => {
+        await expect(new PdfDecoderDataFactory({ wasmUrl: '/pdf/pdfjs-test/' })
+          .fetch({ kind: 'wasmUrl', filename: 'jbig2.wasm' })).rejects.toThrow('Unable to load wasm data');
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(screen.getByText("Couldn't load the document")).toBeInTheDocument();
+    expect(screen.queryByTestId('pdf-document')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-field-id]')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Try again/ }));
+    await waitFor(() => {
+      expect(container.querySelector('[data-field-id="check1"]')?.closest('.pointer-events-none')).toBeNull();
+    });
+    expect(screen.queryByText("Couldn't load the document")).not.toBeInTheDocument();
   });
 
   // The local draft keeps what the signer typed through a refresh. It is written

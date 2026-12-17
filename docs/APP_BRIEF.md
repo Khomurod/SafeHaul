@@ -1672,7 +1672,13 @@ log failed (a count of `status == 'failed'`, what `retryFailedAttempts` reads).
   serves the decoders from this site under `/pdf/pdfjs-<version>/`
   (`pdfDecoders.js`), as it serves the OCR engine. A pdfjs-dist upgrade must
   update `PDF_DECODER_BASE` or the build stops; `legacyBuild.test.js` draws
-  such images with the served files.
+  such images with the served files. pdf.js fetches a decoder only when a page
+  needs one; if neither it nor its JavaScript copy can be had, pdf.js paints
+  the page without the scan. The app fetches them for pdf.js
+  (`pdfDecoderFetch.js`), and then the signing room shows "Couldn't load the
+  document" with Try again, so no signer fills fields over a blank scan.
+  Finish & Submit still checks only the required values, as for any document
+  that fails to load.
 - **`workers: 1` in the Playwright CI config is deliberate** (contention flakes);
   sharding across runners is the sanctioned speed-up, and a single green run is
   **not** evidence to change it.

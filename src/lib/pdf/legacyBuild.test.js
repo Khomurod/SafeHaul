@@ -5,15 +5,17 @@
  * gives react-pdf the legacy build; `public/` serves that build's worker; and
  * the two read a PDF where the newest built-ins are missing. It also has to
  * draw scans and faxes: the site serves every image decoder that worker asks
- * for (`pdfDecoders.js`), and the two draw such images with them.
+ * for (`pdfDecoders.js`), and the two draw such images with them, fetched
+ * through the page as the app fetches them (`pdfDecoderFetch.js`).
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { build } from 'vite';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import viteConfig from '../../../vite.config.js';
-import { PDF_DECODER_FILES } from './pdfDecoders';
+import { PdfDecoderDataFactory, onPdfDecoderUnavailable } from './pdfDecoderFetch';
+import { PDF_DECODER_BASE, PDF_DECODER_FILES } from './pdfDecoders';
 import { releasePdfDocument } from './releasePdfDocument';
 
 const root = resolve(__dirname, '../../..');
@@ -181,19 +183,43 @@ describe('the pdf.js the application ships', () => {
         expect(Object.keys(PDF_DECODER_FILES)).toEqual(expect.arrayContaining(asked));
     });
 
-    // In the browser the decoders are fetched from `PDF_DECODER_BASE`; here, from
-    // the installed files the build copies there.
+    // The installed files the build copies under `PDF_DECODER_BASE`.
     const decoders = `${dirname(require.resolve(PDF_DECODER_FILES['jbig2.wasm']))}/`;
+    const TYPES = { '.wasm': 'application/wasm', '.js': 'text/javascript; charset=utf-8' };
+
+    /** This site, as the build serves it: each decoder under PDF_DECODER_BASE, and the app's page for anything else. */
+    async function site(url) {
+        const name = url.startsWith(`${PDF_DECODER_BASE}/`) ? url.slice(PDF_DECODER_BASE.length + 1) : '';
+        if (!Object.hasOwn(PDF_DECODER_FILES, name)) {
+            return new Response('<!doctype html>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
+        }
+        const type = TYPES[name.slice(name.lastIndexOf('.'))] ?? 'text/plain; charset=utf-8';
+        return new Response(readFileSync(require.resolve(PDF_DECODER_FILES[name])), { headers: { 'content-type': type } });
+    }
 
     it.each([
-        ['as WebAssembly', true],
-        ['as plain JavaScript, where WebAssembly is off', false],
-    ])('draws scanned, faxed and JPEG 2000 images with those decoders, %s', async (_, useWasm) => {
+        // As in the browser: the app's options, the page fetching each decoder from this site.
+        ['as WebAssembly, fetched as the app fetches them', { wasmUrl: `${PDF_DECODER_BASE}/`, BinaryDataFactory: PdfDecoderDataFactory },
+            [`${PDF_DECODER_BASE}/jbig2.wasm`, `${PDF_DECODER_BASE}/openjpeg.wasm`]],
+        // Here the worker imports the JavaScript copy itself, from the installed files.
+        ['as plain JavaScript, where WebAssembly is off', { wasmUrl: decoders, useWasm: false }, []],
+    ])('draws scanned, faxed and JPEG 2000 images with those decoders, %s', async (_, options, fetched) => {
         for (const source of Object.values(PDF_DECODER_FILES)) {
             expect(`${dirname(require.resolve(source))}/`, source).toBe(decoders); // one directory, as served
         }
-        for (const [kind, data] of Object.entries(IMAGES)) {
-            expect(await draw(data, { wasmUrl: decoders, useWasm }), kind).toEqual({ square: 0, margin: 255 });
+        const siteFetch = vi.fn(site);
+        vi.stubGlobal('fetch', siteFetch);
+        const heard = [];
+        const stopListening = onPdfDecoderUnavailable((url) => heard.push(url));
+        try {
+            for (const [kind, data] of Object.entries(IMAGES)) {
+                expect(await draw(data, options), kind).toEqual({ square: 0, margin: 255 });
+            }
+        } finally {
+            stopListening();
+            vi.unstubAllGlobals();
         }
+        expect([...new Set(siteFetch.mock.calls.map(([url]) => url))]).toEqual(fetched);
+        expect(heard).toEqual([]);
     });
 });

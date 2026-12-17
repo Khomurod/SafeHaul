@@ -12,7 +12,8 @@
  * the build and serves it on the dev server, at the same URL, under a directory
  * that names the pdf.js version, so a browser never pairs one version's decoder
  * with another's worker. Nothing is committed. `pdfWorker.js` hands the
- * directory to every PDF the app opens; `legacyBuild.test.js` checks the list
+ * directory to every PDF the app opens, whose page fetches the decoders and says
+ * when it cannot (`pdfDecoderFetch.js`); `legacyBuild.test.js` checks the list
  * against what the installed worker asks for and draws such images with it.
  *
  * Plain constants and no imports: `vite.config.js` reads this module in Node.

@@ -14,6 +14,7 @@ import { Button } from '@/design-system/components';
 import { ErrorState } from '@design-system/patterns';
 import { Document, Page } from 'react-pdf';
 import { PDF_DOCUMENT_OPTIONS } from '@lib/pdf/pdfWorker';
+import { onPdfDecoderUnavailable } from '@lib/pdf/pdfDecoderFetch';
 import { Icon, Loader2, AlertTriangle, RefreshCw } from '@design-system/icons';
 
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -107,6 +108,12 @@ export function SigningDocumentView({
         }
         setDocError(null);
     }, [request?.pdfUrl]);
+
+    // A scanned or faxed page needs an image decoder fetched from this site.
+    // Without one pdf.js still paints the page, the scan left out, and its fields
+    // would wake over a blank page: show the load error instead, whose Try again
+    // opens the document afresh (`pdfDecoderFetch.js`).
+    useEffect(() => onPdfDecoderUnavailable(() => setDocError('decoder_unavailable')), []);
 
     // Watch every page against the scroller, a margin beyond what is visible.
     // Without IntersectionObserver, every page paints, as before.

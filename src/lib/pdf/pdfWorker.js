@@ -18,6 +18,7 @@ import { pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import { PDF_DECODER_BASE } from './pdfDecoders';
+import { PdfDecoderDataFactory } from './pdfDecoderFetch';
 
 export const PDF_WORKER_SRC = '/pdf.worker.min.mjs';
 
@@ -25,10 +26,15 @@ export const PDF_WORKER_SRC = '/pdf.worker.min.mjs';
  * What every PDF the app opens is loaded with: the `options` of each react-pdf
  * Document and the parameters of each direct `pdfjs.getDocument` call. Without
  * `wasmUrl` pdf.js 6 leaves out scanned, faxed and JPEG 2000 images
- * (`pdfDecoders.js`). One frozen object, so react-pdf sees the same options on
- * every render and never reloads the document for them.
+ * (`pdfDecoders.js`); the decoders are fetched by `PdfDecoderDataFactory`, which
+ * says when one cannot be had (`pdfDecoderFetch.js`). One frozen object, so
+ * react-pdf sees the same options on every render and never reloads the
+ * document for them.
  */
-export const PDF_DOCUMENT_OPTIONS = Object.freeze({ wasmUrl: `${PDF_DECODER_BASE}/` });
+export const PDF_DOCUMENT_OPTIONS = Object.freeze({
+    wasmUrl: `${PDF_DECODER_BASE}/`,
+    BinaryDataFactory: PdfDecoderDataFactory,
+});
 
 if (pdfjs?.GlobalWorkerOptions) {
     // The version in the address: a browser may keep this site's files for a while
