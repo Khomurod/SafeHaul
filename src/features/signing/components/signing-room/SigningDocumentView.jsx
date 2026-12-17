@@ -66,6 +66,10 @@ export function SigningDocumentView({
     const measuredDoc = useRef(null);
     const [docError, setDocError] = useState(null);
     const [docReloadKey, setDocReloadKey] = useState(0);
+    // When the document on screen began loading (`performance.now()`): a decoder
+    // asked for before then belonged to a document since replaced, or to the
+    // attempt Try again discarded.
+    const loadingSince = useRef(0);
     const [scrollerWidth, setScrollerWidth] = useState(() => window.innerWidth);
 
     const isE2EMockShell =
@@ -96,6 +100,7 @@ export function SigningDocumentView({
     // RACE FIX: Reset per-document render state when pdfUrl changes to prevent
     // stale pages/aspects bleeding into a different document.
     useEffect(() => {
+        loadingSince.current = performance.now();
         setPageAspects({});
         setNearPages(new Set());
         measuredDoc.current = null;
@@ -113,7 +118,9 @@ export function SigningDocumentView({
     // Without one pdf.js still paints the page, the scan left out, and its fields
     // would wake over a blank page: show the load error instead, whose Try again
     // opens the document afresh (`pdfDecoderFetch.js`).
-    useEffect(() => onPdfDecoderUnavailable(() => setDocError('decoder_unavailable')), []);
+    useEffect(() => onPdfDecoderUnavailable((url, requestedAt) => {
+        if (requestedAt > loadingSince.current) setDocError('decoder_unavailable');
+    }), []);
 
     // Watch every page against the scroller, a margin beyond what is visible.
     // Without IntersectionObserver, every page paints, as before.
@@ -297,6 +304,7 @@ export function SigningDocumentView({
                         <Button
                             variant="primary"
                             onClick={() => {
+                                loadingSince.current = performance.now();
                                 setDocError(null);
                                 setNumPages(null);
                                 setRenderedPages(new Set());

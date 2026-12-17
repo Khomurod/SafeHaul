@@ -342,6 +342,43 @@ describe('SigningRoom', () => {
     expect(screen.queryByText("Couldn't load the document")).not.toBeInTheDocument();
   });
 
+  // A document asks for both decoders as its pages paint; one may fail while the
+  // other is still on its way, and its answer can come after Try again.
+  it('lets no late failure from the attempt Try again discarded close the document again', async () => {
+    const { container } = await renderRoomPastConsent();
+    const appPage = {
+      ok: true, status: 200, statusText: 'OK',
+      headers: { get: () => 'text/html; charset=utf-8' },
+      arrayBuffer: async () => new TextEncoder().encode('<!doctype html>').buffer,
+    };
+    let answerLate = () => {};
+    vi.stubGlobal('fetch', vi.fn((url) => (url.endsWith('/openjpeg.wasm')
+      ? new Promise((resolve) => { answerLate = () => resolve(appPage); })
+      : Promise.resolve(appPage))));
+    const factory = new PdfDecoderDataFactory({ wasmUrl: '/pdf/pdfjs-test/' });
+    try {
+      const late = factory.fetch({ kind: 'wasmUrl', filename: 'openjpeg.wasm' });
+      const settled = late.catch((error) => error);
+      await act(async () => {
+        await expect(factory.fetch({ kind: 'wasmUrl', filename: 'jbig2.wasm' })).rejects.toThrow('Unable to load wasm data');
+      });
+      expect(screen.getByText("Couldn't load the document")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Try again/ }));
+      await waitFor(() => expect(container.querySelector('[data-field-id="check1"]')).not.toBeNull());
+
+      await act(async () => {
+        answerLate();
+        expect(String(await settled)).toContain('Unable to load wasm data');
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(screen.queryByText("Couldn't load the document")).not.toBeInTheDocument();
+    expect(container.querySelector('[data-field-id="check1"]')).not.toBeNull();
+  });
+
   // The local draft keeps what the signer typed through a refresh. It is written
   // once typing pauses, not on every keystroke, and never holds a drawn
   // signature: an image is tens of kilobytes, written synchronously each time.

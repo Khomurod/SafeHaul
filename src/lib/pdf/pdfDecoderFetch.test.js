@@ -12,7 +12,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PdfDecoderDataFactory, noWasmFallbackOf, onPdfDecoderUnavailable } from './pdfDecoderFetch';
 
 const BASE = '/pdf/pdfjs-test/';
-const WASM = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+const WASM = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]); // the empty module: valid
+const BROKEN_WASM = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x7f]); // a section cut short
 const APP_PAGE = '<!doctype html><html><body><div id="root"></div></body></html>';
 
 const wasm = () => new Response(WASM, { headers: { 'content-type': 'application/wasm' } });
@@ -33,9 +34,13 @@ function site(answers) {
 }
 
 let stopListening = () => {};
-function listen() {
+/** The URLs a listener hears of; each call's `requestedAt` goes to `times`. */
+function listen(times = []) {
     const heard = [];
-    stopListening = onPdfDecoderUnavailable((url) => heard.push(url));
+    stopListening = onPdfDecoderUnavailable((url, requestedAt) => {
+        heard.push(url);
+        times.push(requestedAt);
+    });
     return heard;
 }
 
@@ -70,6 +75,37 @@ describe('the image decoders pdf.js fetches through the page', () => {
         await expect(decoder('jbig2.wasm')).rejects.toThrow(`Unable to load wasm data at: ${BASE}jbig2.wasm`);
         expect(asked).toEqual([`${BASE}jbig2.wasm`, `${BASE}jbig2_nowasm_fallback.js`]);
         expect(heard).toEqual([`${BASE}jbig2.wasm`]);
+    });
+
+    it('refuses a .wasm that starts like a module but is not one, and says so', async () => {
+        site({ [`${BASE}jbig2.wasm`]: () => new Response(BROKEN_WASM, { headers: { 'content-type': 'application/wasm' } }) });
+        const heard = listen();
+
+        await expect(decoder('jbig2.wasm')).rejects.toThrow(`Unable to load wasm data at: ${BASE}jbig2.wasm`);
+        expect(heard).toEqual([`${BASE}jbig2.wasm`]);
+    });
+
+    it('tells when pdf.js asked, so a viewer can ignore what a document it replaced asked for', async () => {
+        site({});
+        const times = [];
+        listen(times);
+
+        const before = performance.now();
+        await expect(decoder('jbig2.wasm')).rejects.toThrow('Unable to load wasm data');
+        const after = performance.now();
+
+        expect(times).toHaveLength(1);
+        expect(times[0]).toBeGreaterThanOrEqual(before);
+        expect(times[0]).toBeLessThanOrEqual(after);
+    });
+
+    it('takes no decoder where WebAssembly is off, and stays quiet while the JavaScript copy is there', async () => {
+        vi.stubGlobal('WebAssembly', undefined);
+        site({ [`${BASE}jbig2.wasm`]: wasm, [`${BASE}jbig2_nowasm_fallback.js`]: script });
+        const heard = listen();
+
+        await expect(decoder('jbig2.wasm')).rejects.toThrow('Unable to load wasm data');
+        expect(heard).toEqual([]);
     });
 
     it('stays quiet while the plain-JavaScript copy, which pdf.js tries next, can be had', async () => {
