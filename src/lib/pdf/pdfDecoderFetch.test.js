@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PdfDecoderDataFactory, noWasmFallbackOf, onPdfDecoderUnavailable } from './pdfDecoderFetch';
+import { PdfDecoderDataFactory, noWasmFallbackOf, onPdfDecoderUnavailable, pdfDecoderRequestsMade } from './pdfDecoderFetch';
 
 const BASE = '/pdf/pdfjs-test/';
 const WASM = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]); // the empty module: valid
@@ -34,12 +34,12 @@ function site(answers) {
 }
 
 let stopListening = () => {};
-/** The URLs a listener hears of; each call's `requestedAt` goes to `times`. */
-function listen(times = []) {
+/** The URLs a listener hears of; each call's request number goes to `numbers`. */
+function listen(numbers = []) {
     const heard = [];
-    stopListening = onPdfDecoderUnavailable((url, requestedAt) => {
+    stopListening = onPdfDecoderUnavailable((url, requestNumber) => {
         heard.push(url);
-        times.push(requestedAt);
+        numbers.push(requestNumber);
     });
     return heard;
 }
@@ -85,18 +85,25 @@ describe('the image decoders pdf.js fetches through the page', () => {
         expect(heard).toEqual([`${BASE}jbig2.wasm`]);
     });
 
-    it('tells when pdf.js asked, so a viewer can ignore what a document it replaced asked for', async () => {
-        site({});
-        const times = [];
-        listen(times);
+    // A count, not a clock: two readings of a coarsened `performance.now()` can match.
+    it('numbers each request as pdf.js makes it, so a viewer can ignore what a document it replaced asked for', async () => {
+        let answerFirst = () => {};
+        vi.stubGlobal('fetch', vi.fn((url) => (url === `${BASE}jbig2.wasm`
+            ? new Promise((resolve) => { answerFirst = () => resolve(appPage()); })
+            : Promise.resolve(appPage()))));
+        const numbers = [];
+        const heard = listen(numbers);
+        const before = pdfDecoderRequestsMade();
 
-        const before = performance.now();
-        await expect(decoder('jbig2.wasm')).rejects.toThrow('Unable to load wasm data');
-        const after = performance.now();
+        const settled = decoder('jbig2.wasm').catch((error) => error);
+        await expect(decoder('openjpeg.wasm')).rejects.toThrow('Unable to load wasm data');
+        expect(pdfDecoderRequestsMade()).toBe(before + 2);
+        answerFirst();
+        expect(String(await settled)).toContain('Unable to load wasm data');
 
-        expect(times).toHaveLength(1);
-        expect(times[0]).toBeGreaterThanOrEqual(before);
-        expect(times[0]).toBeLessThanOrEqual(after);
+        // Each failure carries the number of its own request, however late it comes.
+        expect(heard).toEqual([`${BASE}openjpeg.wasm`, `${BASE}jbig2.wasm`]);
+        expect(numbers).toEqual([before + 2, before + 1]);
     });
 
     it('takes no decoder where WebAssembly is off, and stays quiet while the JavaScript copy is there', async () => {

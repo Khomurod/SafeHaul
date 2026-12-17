@@ -19,12 +19,13 @@
  */
 
 const listeners = new Set();
+let requestsMade = 0;
 
 /**
- * Calls `listener(url, requestedAt)` whenever a decoder cannot be had, where
- * `requestedAt` is the `performance.now()` at which pdf.js asked for it: a
- * viewer ignores what was asked for before its current document began loading.
- * Returns the function that stops it.
+ * Calls `listener(url, requestNumber)` whenever a decoder cannot be had, where
+ * `requestNumber` numbers pdf.js's request for it, as `pdfDecoderRequestsMade()`
+ * reads once it is made: a viewer ignores what was asked for before its current
+ * document began loading. Returns the function that stops it.
  */
 export function onPdfDecoderUnavailable(listener) {
     listeners.add(listener);
@@ -32,6 +33,12 @@ export function onPdfDecoderUnavailable(listener) {
         listeners.delete(listener);
     };
 }
+
+/**
+ * How many requests pdf.js has made through this factory on this page. A count,
+ * not a clock: browsers coarsen `performance.now()`, so two readings can match.
+ */
+export const pdfDecoderRequestsMade = () => requestsMade;
 
 /** The decoder's plain-JavaScript copy, which pdf.js's worker imports from the same directory when WebAssembly fails. */
 export const noWasmFallbackOf = (filename) => filename.replace(/\.wasm$/, '_nowasm_fallback.js');
@@ -70,15 +77,16 @@ export class PdfDecoderDataFactory {
     }
 
     async fetch({ kind, filename }) {
+        requestsMade += 1;
+        const requestNumber = requestsMade;
         const base = Object.hasOwn(this.#bases, kind) ? this.#bases[kind] : null;
         if (!base) throw new Error(`Ensure that the \`${kind}\` API parameter is provided.`);
         const url = `${base}${filename}`;
-        const requestedAt = performance.now();
         try {
             return await fetchBytes(url, filename.endsWith('.wasm'));
         } catch (cause) {
             if (kind === 'wasmUrl' && listeners.size > 0 && !(await servesScript(`${base}${noWasmFallbackOf(filename)}`))) {
-                for (const listener of [...listeners]) listener(url, requestedAt);
+                for (const listener of [...listeners]) listener(url, requestNumber);
             }
             throw new Error(`Unable to load ${DATA_NAMES[kind]} data at: ${url}`, { cause });
         }
