@@ -10,6 +10,7 @@ const { db } = require('./firebaseAdmin');
 const { checkRateLimit } = require('./shared/rateLimiter');
 const { assertCompanyAcceptingIntake } = require('./shared/companyTenant');
 const { signReadUrl } = require('./shared/signReadUrl');
+const { observedLegacyIp } = require('./shared/clientIp');
 
 const GUEST_READ_TTL_MS = 15 * 60 * 1000;
 const ALLOWED_FOLDERS = ['applications', 'autofill'];
@@ -50,7 +51,7 @@ exports.getSignedGuestUploadUrl = functions.https.onCall(async (data, context) =
         throw new functions.https.HttpsError('invalid-argument', pathCheck.reason);
     }
 
-    const ip = context.rawRequest?.ip || 'unknown_guest';
+    const ip = observedLegacyIp(context.rawRequest, 'guest_read') || 'unknown_guest';
     const isAllowed = await checkRateLimit(`guest_read_${ip}`, 20, 60, 'closed');
     if (!isAllowed) {
         throw new functions.https.HttpsError(

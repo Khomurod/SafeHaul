@@ -8,6 +8,8 @@
 // `req.ip` is the FIRST entry here (the functions framework trusts every proxy),
 // so neither proves anything.
 
+const { logger } = require('firebase-functions');
+
 const ADDRESS = /^[0-9A-Fa-f:.]{2,45}$/;
 
 // Google's front-end proxy ranges (as load-balancer backends see them), and
@@ -61,4 +63,23 @@ function forwardedChain(req) {
     return forwardedEntries(req).join(', ').replace(/[^0-9A-Fa-f:., ]/g, '').slice(0, 256);
 }
 
-module.exports = { trustedClientIp, forwardedChain };
+/**
+ * Express's `req.ip`, exactly as the 1st-generation callables still use it, plus
+ * one log line saying whether `trustedClientIp` would have agreed and how many
+ * X-Forwarded-For entries arrived. No address is logged. A week of these lines
+ * shows whether the 1st generation's front end appends the visitor's address,
+ * before those callables move to `trustedClientIp` (cleanup plan Ч1.1).
+ */
+function observedLegacyIp(req, surface) {
+    const legacy = req?.ip;
+    try {
+        logger.info('[clientIpObservation]', {
+            surface,
+            same: Boolean(legacy) && legacy === trustedClientIp(req),
+            entries: forwardedEntries(req).length,
+        });
+    } catch { /* an observation never changes the request */ }
+    return legacy;
+}
+
+module.exports = { trustedClientIp, forwardedChain, observedLegacyIp };

@@ -918,9 +918,11 @@ the version on screen and binds the submission to it. **An acceptance's IP is
 the one the server saw**, never a field the browser sends. Known gap: 1st-generation
 functions (this submission, application drafts, agreements, guest uploads, CDL
 and report parsing) still read Express's `req.ip`, the first X-Forwarded-For
-entry, which a caller can write, for that IP and their rate limits. The 2nd
-generation uses `trustedClientIp` (verified live); the 1st waits for its own live
-check (`docs/code-cleanup/README.md`, Ч1.1). `legacy-1` bodies are a
+entry, which a caller can write, for that IP and their rate limits; each such read
+logs `[clientIpObservation]` (whether `trustedClientIp` agrees, no address) so
+logs can settle the switch. The 2nd generation uses `trustedClientIp` (verified
+live), and so does the 1st-generation referral interest form; the rest of the 1st
+waits for that observation (`docs/code-cleanup/README.md`, Ч1.1). `legacy-1` bodies are a
 **frozen forensic record — never edit them**; `clearinghouseConsent` has no
 `legacy-1`, so reconstruction cannot attribute a consent nobody gave.
 **Applications from before the MVR authorization have no acceptance for it**,

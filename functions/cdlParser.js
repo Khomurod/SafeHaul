@@ -24,6 +24,7 @@ const { assertCompanyAcceptingIntake } = require("./shared/companyTenant");
 const { extractCdlFields, CDL_JSON_SCHEMA, normalizeFields } = require("./ai/tasks/cdlExtraction");
 const { extractJsonObject } = require("./ai/validation/schema");
 const { failureKind } = require("./ai/router/errors");
+const { observedLegacyIp } = require("./shared/clientIp");
 
 /**
  * Server-side ceiling on the submitted image.
@@ -138,7 +139,7 @@ exports.parseCdlWithGroq = functions
 
         await assertCompanyAcceptingIntake(db, companyId);
 
-        const clientIp = context.rawRequest?.ip || "unknown_guest";
+        const clientIp = observedLegacyIp(context.rawRequest, "cdl_ocr") || "unknown_guest";
         const isAllowed = await checkRateLimit(`cdl_ocr_${clientIp}`, 6, 60, "closed");
         if (!isAllowed) {
             throw new functions.https.HttpsError(
