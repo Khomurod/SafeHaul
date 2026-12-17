@@ -7,7 +7,8 @@
  * the public application a driver opens on a phone, where no PDF is ever rendered.
  *
  * The worker file is served from `public/pdf.worker.min.mjs` on purpose — no
- * CDN, so a production outage of someone else's host cannot break signing.
+ * CDN, so a production outage of someone else's host cannot break signing. It
+ * is pdf.js's legacy build, like the library react-pdf gets (`legacyBuild.js`).
  *
  * Every non-test module that imports `react-pdf` must import this module too;
  * `src/tests/pdfWorkerWiring.test.js` refuses the tree otherwise. Test mocks of

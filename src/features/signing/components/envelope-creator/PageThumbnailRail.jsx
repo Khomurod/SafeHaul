@@ -108,7 +108,7 @@ export function PageThumbnailRail({
             </h2>
             {/* The rail owns its own Document: react-pdf's `Page` needs one in
                 context, and the canvas's Document is a separate subtree. */}
-            <Document file={file} loading="" error="" noData="">
+            <Document file={file} suspense={false} loading="" error="" noData="">
             <ul className={variant === 'sheet' ? 'grid grid-cols-3 gap-ds-2 sm:grid-cols-4' : 'flex flex-col gap-ds-2'}>
                 {Array.from({ length: total }, (_, index) => index + 1).map((page) => {
                     const isCurrent = page === activePage;

@@ -77,6 +77,7 @@ export function PdfFieldWorkbench({
             {file && (
                 <Document
                     file={file}
+                    suspense={false}
                     onLoadSuccess={({ numPages }) => setNumPages(numPages)}
                     className="flex flex-col gap-ds-8 pb-16"
                 >

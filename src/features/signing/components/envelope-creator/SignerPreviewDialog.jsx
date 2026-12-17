@@ -138,7 +138,7 @@ export function SignerPreviewDialog({
 
                     <div className="min-h-0 flex-1 overflow-auto bg-ds-canvas p-ds-4">
                         {file ? (
-                            <Document file={file} className="flex justify-center">
+                            <Document file={file} suspense={false} className="flex justify-center">
                                 <div className="relative inline-block border border-ds-border bg-ds-surface shadow-ds-md">
                                     <Page
                                         pageNumber={page}

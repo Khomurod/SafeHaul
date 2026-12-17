@@ -315,6 +315,7 @@ export function SigningDocumentView({
                     <Document
                         key={docReloadKey}
                         file={request.pdfUrl}
+                        suspense={false}
                         onLoadSuccess={handleDocumentLoad}
                         onLoadError={(err) => {
                             console.error('PDF load error:', err);

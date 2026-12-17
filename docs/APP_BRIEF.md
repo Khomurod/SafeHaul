@@ -1657,6 +1657,13 @@ log failed (a count of `status == 'failed'`, what `retryFailedAttempts` reads).
   already-tested Hosting version: Super Admin → Releases, or the Telegram
   button the approver confirms twice (`runPromotion`, same checks). See
   [`docs/FIREBASE_HOSTING_RUNBOOK.md`](./FIREBASE_HOSTING_RUNBOOK.md).
+- **PDFs open with pdf.js's legacy build.** pdf.js 6's default build needs the
+  newest browsers (Chrome 147, Safari and iOS 26.2) and shows a driver on an
+  older phone no document. `vite.config.js` gives react-pdf the legacy build
+  (`src/lib/pdf/legacyBuild.js`), `prebuild` vendors its worker, and
+  `legacyBuild.test.js` holds both: Chrome 125 and Safari/iOS 18 still sign.
+  Each react-pdf `<Document>` sets `suspense={false}` to keep its own loading
+  and error states.
 - **`workers: 1` in the Playwright CI config is deliberate** (contention flakes);
   sharding across runners is the sanctioned speed-up, and a single green run is
   **not** evidence to change it.

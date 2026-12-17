@@ -1,6 +1,6 @@
 /**
  * The pdf.js worker is wired in `@lib/pdf/pdfWorker`, imported by the modules
- * that render or read a PDF — not in the entry. Two things must stay true:
+ * that render or read a PDF — not in the entry. Three things must stay true:
  *
  *  1. Nothing in the entry graph's hand-written root (`src/main.jsx`, `src/App.jsx`)
  *     imports `react-pdf`, or the 399 kB pdfjs chunk ships to every route,
@@ -8,6 +8,8 @@
  *  2. Every non-test module that imports `react-pdf` also imports the wiring, or
  *     pdf.js falls back to a fake worker on the main thread — slow, and a
  *     console error nobody reads.
+ *  3. Every react-pdf `<Document>` turns Suspense off, so it shows its own
+ *     loading and error states.
  *
  * Scope from `git ls-files`, like the other tree-shape guards.
  */
@@ -49,6 +51,17 @@ describe('pdf.js worker wiring', () => {
         const pointers = sourceFiles.filter((p) => p !== 'src/lib/pdf/pdfWorker.js'
             && /GlobalWorkerOptions\.workerSrc\s*=/.test(read(p)));
         expect(pointers).toEqual([]);
+    });
+
+    // react-pdf 11 suspends while a document loads and throws a failed load to
+    // the nearest error boundary, unless `suspense={false}`. These screens show
+    // their own loading and error states inside the page instead.
+    it('every react-pdf Document keeps its own loading and error states', () => {
+        const count = (src, pattern) => (src.match(pattern) || []).length;
+        const documents = sourceFiles.filter((p) => importsReactPdf(read(p)) && /<Document\b/.test(read(p)));
+        expect(documents.length).toBeGreaterThan(3); // the scan must still be finding the viewers
+        const suspending = documents.filter((p) => count(read(p), /<Document\b/g) !== count(read(p), /\bsuspense=\{false\}/g));
+        expect(suspending, 'add suspense={false} to each <Document>').toEqual([]);
     });
 
     // `prebuild` copies the installed worker; a stale copy in the tree would be

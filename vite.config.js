@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import path, { dirname } from 'path';
 import { splitGlyphRegistry } from './src/design-system/icons/splitGlyphRegistry.js';
 import { OCR_ASSET_BASE, OCR_ASSET_FILES } from './src/features/company-admin/applicationPrep/extraction/ocrAssets.js';
+import { PDFJS_LEGACY_ALIASES } from './src/lib/pdf/legacyBuild.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -115,14 +116,17 @@ export default defineConfig({
     allowedHosts: true,
   },
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@app': path.resolve(__dirname, './src/app'),
-      '@features': path.resolve(__dirname, './src/features'),
-      '@shared': path.resolve(__dirname, './src/shared'),
-      '@design-system': path.resolve(__dirname, './src/design-system'),
-      '@lib': path.resolve(__dirname, './src/lib'),
-    },
+    // A list rather than an object, because the pdf.js entries match by pattern:
+    // react-pdf's own imports get the legacy build (`legacyBuild.js` says why).
+    alias: [
+      ...PDFJS_LEGACY_ALIASES,
+      { find: '@', replacement: path.resolve(__dirname, './src') },
+      { find: '@app', replacement: path.resolve(__dirname, './src/app') },
+      { find: '@features', replacement: path.resolve(__dirname, './src/features') },
+      { find: '@shared', replacement: path.resolve(__dirname, './src/shared') },
+      { find: '@design-system', replacement: path.resolve(__dirname, './src/design-system') },
+      { find: '@lib', replacement: path.resolve(__dirname, './src/lib') },
+    ],
   },
   optimizeDeps: {
     exclude: [

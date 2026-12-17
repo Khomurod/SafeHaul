@@ -34,7 +34,7 @@ describe('the production build', () => {
             nm('lucide-react/dist/esm/icons/trash-2.js'), nm('firebase/storage/dist/esm/index.esm.js'),
             '/home/app/src/App.jsx', '\0virtual:safehaul-glyph/Trash2',
         ]) expect(chunkFor(id), id).toBeUndefined();
-        expect(chunkFor(nm('pdfjs-dist/build/pdf.mjs'))).toBe('pdfjs');
+        expect(chunkFor(nm('pdfjs-dist/legacy/build/pdf.mjs'))).toBe('pdfjs');
     });
 
     it('preloads the Firebase config that config.js fetches, in builds only', () => {
