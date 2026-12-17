@@ -10,7 +10,7 @@ const loaded = vi.hoisted(() => ({ rasterizer: 0 }));
 vi.mock('@features/signing/utils/pdfPageRasterizer', () => {
     loaded.rasterizer += 1;
     return {
-        loadPdfDocument: vi.fn(async () => ({ numPages: 1, destroy: vi.fn() })),
+        loadPdfDocument: vi.fn(async () => ({ numPages: 1, loadingTask: { destroy: vi.fn() } })),
         renderPageToDataUrl: vi.fn(async () => 'data:image/jpeg;base64,PAGE'),
         compressImageFile: vi.fn(async () => 'data:image/jpeg;base64,PHOTO'),
     };

@@ -18,7 +18,7 @@ export { compressImageFile } from './imageCompression';
 
 /**
  * Load a File/Blob into a PDF.js document.
- * The caller owns the returned document and must call `destroy()`.
+ * The caller owns the returned document: release it with `releasePdfDocument`.
  */
 export async function loadPdfDocument(file) {
     const data = await file.arrayBuffer();
