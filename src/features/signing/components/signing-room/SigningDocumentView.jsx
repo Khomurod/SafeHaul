@@ -13,7 +13,7 @@ import { getE2EQueryParam, isE2ETestMode } from '@lib/runtime/e2eMode';
 import { Button } from '@/design-system/components';
 import { ErrorState } from '@design-system/patterns';
 import { Document, Page } from 'react-pdf';
-import '@lib/pdf/pdfWorker';
+import { PDF_DOCUMENT_OPTIONS } from '@lib/pdf/pdfWorker';
 import { Icon, Loader2, AlertTriangle, RefreshCw } from '@design-system/icons';
 
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -315,6 +315,7 @@ export function SigningDocumentView({
                     <Document
                         key={docReloadKey}
                         file={request.pdfUrl}
+                        options={PDF_DOCUMENT_OPTIONS}
                         suspense={false}
                         onLoadSuccess={handleDocumentLoad}
                         onLoadError={(err) => {

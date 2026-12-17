@@ -1,5 +1,5 @@
 import { pdfjs } from 'react-pdf';
-import '@lib/pdf/pdfWorker';
+import { PDF_DOCUMENT_OPTIONS } from '@lib/pdf/pdfWorker';
 import { releasePdfDocument } from '@lib/pdf/releasePdfDocument';
 
 /**
@@ -28,7 +28,7 @@ export const MIN_CHARS_PER_DOCUMENT = 200;
 /** Load a File/Blob into a PDF.js document. The caller owns it: `releasePdfDocument` it. */
 export async function loadPdf(file) {
     const data = await file.arrayBuffer();
-    return pdfjs.getDocument({ data }).promise;
+    return pdfjs.getDocument({ data, ...PDF_DOCUMENT_OPTIONS }).promise;
 }
 
 /** One page's text, items joined in the order the document lists them. */

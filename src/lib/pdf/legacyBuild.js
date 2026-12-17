@@ -12,9 +12,10 @@
  * react-pdf imports `pdfjs-dist` and `pdfjs-dist/web/pdf_viewer.mjs` itself, so
  * the swap happens where Vite resolves modules (`vite.config.js`), for the build
  * and the dev server alike. The worker must be the same build: `prebuild` copies
- * `node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs` to `public/`.
- * `legacyBuild.test.js` holds the three together. Vitest leaves react-pdf to
- * Node, which loads the default build; no unit test reads a PDF through react-pdf.
+ * `node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs` to `public/`, and
+ * `vite.config.js` serves the image decoders it asks for (`pdfDecoders.js`).
+ * `legacyBuild.test.js` holds them together. Vitest leaves react-pdf to Node,
+ * which loads the default build; no unit test reads a PDF through react-pdf.
  */
 export const PDFJS_LEGACY_ALIASES = [
     { find: /^pdfjs-dist$/, replacement: 'pdfjs-dist/legacy/build/pdf.mjs' },

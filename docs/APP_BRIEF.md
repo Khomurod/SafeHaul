@@ -1663,7 +1663,16 @@ log failed (a count of `status == 'failed'`, what `retryFailedAttempts` reads).
   (`src/lib/pdf/legacyBuild.js`), `prebuild` vendors its worker, and
   `legacyBuild.test.js` holds both: Chrome 125 and Safari/iOS 18 still sign.
   Each react-pdf `<Document>` sets `suspense={false}` to keep its own loading
-  and error states.
+  and error states. The worker's address carries the pdf.js version, so after
+  an upgrade no browser reuses its cached old worker, which pdf.js refuses.
+- **Scans and faxes need pdf.js's image decoders.** pdf.js 6 decodes JBIG2 and
+  CCITT fax images, and JPEG 2000, only with modules it fetches from `wasmUrl`;
+  without them such a page opens blank. Every PDF is opened with
+  `PDF_DOCUMENT_OPTIONS` (`src/lib/pdf/pdfWorker.js`), and `vite.config.js`
+  serves the decoders from this site under `/pdf/pdfjs-<version>/`
+  (`pdfDecoders.js`), as it serves the OCR engine. A pdfjs-dist upgrade must
+  update `PDF_DECODER_BASE` or the build stops; `legacyBuild.test.js` draws
+  such images with the served files.
 - **`workers: 1` in the Playwright CI config is deliberate** (contention flakes);
   sharding across runners is the sanctioned speed-up, and a single green run is
   **not** evidence to change it.

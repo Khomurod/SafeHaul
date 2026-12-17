@@ -1,6 +1,6 @@
 import React from 'react';
 import { Document, Page } from 'react-pdf';
-import '@lib/pdf/pdfWorker';
+import { PDF_DOCUMENT_OPTIONS } from '@lib/pdf/pdfWorker';
 import { ResizableDraggableField } from './ResizableDraggableField';
 import { AiSuggestionOverlay } from './AiSuggestionOverlay';
 
@@ -77,6 +77,7 @@ export function PdfFieldWorkbench({
             {file && (
                 <Document
                     file={file}
+                    options={PDF_DOCUMENT_OPTIONS}
                     suspense={false}
                     onLoadSuccess={({ numPages }) => setNumPages(numPages)}
                     className="flex flex-col gap-ds-8 pb-16"

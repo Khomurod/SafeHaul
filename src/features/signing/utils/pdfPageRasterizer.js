@@ -10,7 +10,7 @@
  */
 
 import { pdfjs } from 'react-pdf';
-import '@lib/pdf/pdfWorker';
+import { PDF_DOCUMENT_OPTIONS } from '@lib/pdf/pdfWorker';
 import { RASTER_MAX_WIDTH, RASTER_QUALITY } from './imageCompression';
 
 // The company's document reader takes it from here, with the rasterizer.
@@ -22,7 +22,7 @@ export { compressImageFile } from './imageCompression';
  */
 export async function loadPdfDocument(file) {
     const data = await file.arrayBuffer();
-    return pdfjs.getDocument({ data }).promise;
+    return pdfjs.getDocument({ data, ...PDF_DOCUMENT_OPTIONS }).promise;
 }
 
 /**

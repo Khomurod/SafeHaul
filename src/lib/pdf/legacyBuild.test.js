@@ -3,18 +3,23 @@
  * The pdf.js the application ships has to work on a phone that is not on the
  * newest browser (`legacyBuild.js`). So: Vite, set up as the application is,
  * gives react-pdf the legacy build; `public/` serves that build's worker; and
- * the two read a PDF where the newest built-ins are missing.
+ * the two read a PDF where the newest built-ins are missing. It also has to
+ * draw scans and faxes: the site serves every image decoder that worker asks
+ * for (`pdfDecoders.js`), and the two draw such images with them.
  */
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import viteConfig from '../../../vite.config.js';
+import { PDF_DECODER_FILES } from './pdfDecoders';
 import { releasePdfDocument } from './releasePdfDocument';
 
 const root = resolve(__dirname, '../../..');
 const read = (path) => readFileSync(resolve(root, path));
 const LEGACY_WORKER = 'node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs';
+const require = createRequire(import.meta.url);
 
 /** What pdf.js 6's default build calls bare, and a browser older than Chrome 147 or Safari 26.2 lacks. */
 const NEWEST_BUILT_INS = [
@@ -38,6 +43,66 @@ function artificialPdf(text) {
         'trailer<</Root 1 0 R>>',
         '%%EOF',
     ].join('\n'));
+}
+
+/*
+ * One 32×32 image, white with a black square from (8, 8) to (24, 24), as a
+ * scanner or fax machine stores it: CCITT Group 4 fax coding, and a lossless
+ * JPEG 2000 codestream. Made with Pillow 13 (libtiff, OpenJPEG 2.5.4).
+ */
+const GROUP_4 = Buffer.from('/zMF////////H/ABABA=', 'base64');
+const JPEG_2000 = Buffer.from([
+    '/0//UQApAAAAAAAgAAAAIAAAAAAAAAAAAAAAIAAAACAAAAAAAAAAAAABBwEB/1IADAAAAAEABQQEAAH/XAATQEBISFBISFBISFBISFBISFD/',
+    'ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24gMi41LjT/kAAKAAAAAAEeAAH/k8+0CAK/x9oFH2gU/MCACdcJ1wWRz8AafgDR+AMA',
+    'D7fEMqN/D7epSRK/EHkrcHzfz8BKfgJQ+0PACeP777izzolL+RWwypGrh/yTHP1/zcOIs4TrePWkjaOyxyEfEXr6Dob774XWXFCTz9/zz8B2',
+    'fgOw+0UAGcqpoxdBihmsGpqXYfmnBynFJ6eqDCntsPXk4W8g3Q2WXZDt+tqKjc+vGMfUKxErANEvDMTBa/QaIRXzFmFGSc5Y2U4nkH5/USAE',
+    'PZ2Xz8B2fgOw+0LActXpJ7Y/+M4bnhkiFxpxb8AuBeUo+PgIZ48+caAuQtz8E77wtU7vPLilFh4PfpSXgPSxfhI6CHdSDyTLowJPnWSMcyZ/',
+    '/9k=',
+].join(''), 'base64');
+
+/** The same Group 4 rows as JBIG2, as a PDF embeds it: page information, one MMR-coded region, end of page. */
+function jbig2(mmr) {
+    const u32 = (n) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    const segment = (number, type, data) => [...u32(number), type, 0, 1, ...u32(data.length), ...data];
+    return Uint8Array.from([
+        ...segment(0, 48, [...u32(32), ...u32(32), ...u32(0), ...u32(0), 0, 0, 0]),
+        ...segment(1, 38, [...u32(32), ...u32(32), ...u32(0), ...u32(0), 0, 1, ...mmr]),
+        ...segment(2, 49, []),
+    ]);
+}
+
+/** A 64-point page that draws one image over all of it. */
+function imagePdf(filter, image) {
+    const text = (part) => new TextEncoder().encode(part);
+    const content = 'q 64 0 0 64 0 0 cm /Im1 Do Q';
+    return new Uint8Array(Buffer.concat([
+        text('%PDF-1.5\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n'),
+        text('3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 64 64]/Resources<</XObject<</Im1 4 0 R>>>>/Contents 5 0 R>>endobj\n'),
+        text(`4 0 obj<</Type/XObject/Subtype/Image/Width 32/Height 32${filter}/Length ${image.length}>>stream\n`),
+        image,
+        text(`\nendstream endobj\n5 0 obj<</Length ${content.length}>>stream\n${content}\nendstream endobj\n`),
+        text('trailer<</Root 1 0 R>>\n%%EOF'),
+    ]));
+}
+
+const IMAGES = {
+    'CCITT fax': imagePdf(`/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/CCITTFaxDecode/DecodeParms<</K -1/Columns 32/Rows 32>>`, GROUP_4),
+    JBIG2: imagePdf('/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/JBIG2Decode', jbig2(GROUP_4)),
+    'JPEG 2000': imagePdf('/Filter/JPXDecode', JPEG_2000),
+};
+
+/** The square's grey and the margin's, as pdf.js draws the page. */
+async function draw(data, options) {
+    // A copy: pdf.js hands the bytes to its worker, which leaves the caller's array empty.
+    const document = await pdfjs.getDocument({ data: data.slice(), ...options }).promise;
+    const page = await document.getPage(1);
+    const viewport = page.getViewport({ scale: 1 });
+    const { canvas, context } = document.canvasFactory.create(viewport.width, viewport.height);
+    await page.render({ canvasContext: context, canvas, viewport }).promise;
+    const grey = (x, y) => context.getImageData(x, y, 1, 1).data[0];
+    const drawn = { square: grey(32, 32), margin: grey(4, 4) };
+    await releasePdfDocument(document);
+    return drawn;
 }
 
 let pdfjs;
@@ -107,5 +172,28 @@ describe('the pdf.js the application ships', () => {
 
         expect(document.loadingTask.destroyed).toBe(true);
         await expect(releasePdfDocument(null)).resolves.toBeUndefined();
+    });
+
+    it('is served every image decoder its worker asks for', () => {
+        const asked = [...read('public/pdf.worker.min.mjs').toString().matchAll(/_(?:noWasmF|f)ilename="([^"]+)"/g)]
+            .map(([, file]) => file);
+        expect(asked.length).toBeGreaterThanOrEqual(4); // JBIG2 and JPEG 2000, each as WebAssembly and as JavaScript
+        expect(Object.keys(PDF_DECODER_FILES)).toEqual(expect.arrayContaining(asked));
+    });
+
+    // In the browser the decoders are fetched from `PDF_DECODER_BASE`; here, from
+    // the installed files the build copies there.
+    const decoders = `${dirname(require.resolve(PDF_DECODER_FILES['jbig2.wasm']))}/`;
+
+    it.each([
+        ['as WebAssembly', true],
+        ['as plain JavaScript, where WebAssembly is off', false],
+    ])('draws scanned, faxed and JPEG 2000 images with those decoders, %s', async (_, useWasm) => {
+        for (const source of Object.values(PDF_DECODER_FILES)) {
+            expect(`${dirname(require.resolve(source))}/`, source).toBe(decoders); // one directory, as served
+        }
+        for (const [kind, data] of Object.entries(IMAGES)) {
+            expect(await draw(data, { wasmUrl: decoders, useWasm }), kind).toEqual({ square: 0, margin: 255 });
+        }
     });
 });

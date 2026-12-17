@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useRef, useState } from 'react';
 import { Document, Page } from 'react-pdf';
-import '@lib/pdf/pdfWorker';
+import { PDF_DOCUMENT_OPTIONS } from '@lib/pdf/pdfWorker';
 import { Icon, ChevronLeft, ChevronRight, Eye, X } from '@design-system/icons';
 import { Modal } from '@design-system/patterns';
 import { Badge, Button, IconButton, Notice } from '@/design-system/components';
@@ -138,7 +138,7 @@ export function SignerPreviewDialog({
 
                     <div className="min-h-0 flex-1 overflow-auto bg-ds-canvas p-ds-4">
                         {file ? (
-                            <Document file={file} suspense={false} className="flex justify-center">
+                            <Document file={file} options={PDF_DOCUMENT_OPTIONS} suspense={false} className="flex justify-center">
                                 <div className="relative inline-block border border-ds-border bg-ds-surface shadow-ds-md">
                                     <Page
                                         pageNumber={page}
