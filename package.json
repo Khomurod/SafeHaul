@@ -78,7 +78,7 @@
     "@eslint/js": "^10.0.1",
     "@firebase/rules-unit-testing": "^4.0.1",
     "@playwright/test": "^1.65.2",
-    "@storybook/addon-a11y": "^10.6.6",
+    "@storybook/addon-a11y": "^11.0.5",
     "@storybook/addon-docs": "^10.6.6",
     "@storybook/react-vite": "^10.6.6",
     "@testing-library/jest-dom": "^7.0.1",
