@@ -277,8 +277,12 @@ export async function fetchFmcsaEmployerSuggestions(input, options = {}) {
 /** What the verification request reads for one carrier: the driver's columns, plus zip and fax. */
 export const FMCSA_SELECT_PEV = `${FMCSA_SELECT_DRIVER},phy_zip,fax`;
 
-/** How many carriers a search by name asks for, and how many of them it offers. */
-const PEV_NAME_ROWS_ASKED = 25;
+/**
+ * How many carriers a search by name asks for, and how many of them it offers.
+ * FMCSA returns them in no order, so many are asked for: the one of exactly that
+ * name has to be among them to be offered first.
+ */
+const PEV_NAME_ROWS_ASKED = 200;
 const PEV_NAME_ROWS_OFFERED = 5;
 
 /** Below this, "contains" would match thousands of unrelated names. */
@@ -330,9 +334,9 @@ export function buildFmcsaPevSearchUrls(companyName, employerState = '') {
 
 /**
  * Carriers for an employer known by name only, at most five, one of exactly that
- * name first. Throws when FMCSA did not answer, so an empty list means it has none.
- * A query FMCSA cannot read (400) is passed over: the next one may still find the
- * carrier.
+ * name first. A query FMCSA cannot read (400) is passed over: the next one may
+ * still find the carrier. Throws when none was found and any query went
+ * unanswered, so an empty list means FMCSA has none.
  *
  * @param {string} companyName
  * @param {{ appToken?: string, employerState?: string }} [options]
@@ -345,12 +349,10 @@ export async function fetchFmcsaCarrierCandidatesForPev(companyName, options = {
   const wanted = comparableName(companyName);
   const sameName = (row) => [row?.legal_name, row?.dba_name].some((name) => comparableName(name) === wanted);
 
-  let answered = false;
   let refusal = null;
   for (const url of buildFmcsaPevSearchUrls(companyName, employerState)) {
     try {
       const rows = await fetchJsonPersistently(url, headers);
-      answered = true;
       if (rows.length > 0) {
         return [...rows.filter(sameName), ...rows.filter((row) => !sameName(row))].slice(0, PEV_NAME_ROWS_OFFERED);
       }
@@ -360,6 +362,6 @@ export async function fetchFmcsaCarrierCandidatesForPev(companyName, options = {
       console.warn('[fmcsaEmployerSocrata] FMCSA could not read a search by name', error.message);
     }
   }
-  if (refusal && !answered) throw refusal;
+  if (refusal) throw refusal;
   return [];
 }

@@ -338,7 +338,12 @@ describe('PEVRequestModal', () => {
     afterEach(() => { vi.useRealTimers(); });
 
     it('shows the carrier after one refused request, with nothing to press', async () => {
-      openFor(vi.fn(answer).mockImplementationOnce(refuse));
+      let refused = false;
+      openFor((url) => {
+        if (refused) return answer(url);
+        refused = true;
+        return refuse();
+      });
       await pass(600);
       expect(screen.getByTestId('fmcsa-row-0')).toHaveTextContent('NEW PRIME INC');
       expect(screen.queryByText(/Could not load FMCSA/)).not.toBeInTheDocument();

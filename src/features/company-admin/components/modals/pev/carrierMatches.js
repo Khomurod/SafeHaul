@@ -8,6 +8,7 @@
  */
 import {
     FMCSA_SELECT_PEV,
+    MAX_DOTS_PER_LOOKUP,
     fetchFmcsaCarrierCandidatesForPev,
     fetchFmcsaCarriersByDot,
 } from '@shared/services/fmcsaEmployerSocrata';
@@ -45,15 +46,36 @@ const keyOf = ({ name, state, dot }) => JSON.stringify([dot, name.toUpperCase(),
 
 const byDots = (dots, appToken) => fetchFmcsaCarriersByDot(dots, { appToken, select: FMCSA_SELECT_PEV, persistent: true });
 
-async function ask({ name, state, dot }, appToken) {
-    const rows = dot ? await byDots([dot], appToken) : [];
-    if (rows.length > 0 || name.length < MIN_NAME_LENGTH) return rows;
-    return fetchFmcsaCarrierCandidatesForPev(name, { appToken, employerState: state });
-}
-
 export function createCarrierMatches() {
     const answers = new Map();
     const running = new Map();
+    /** USDOT number to its rows, for the numbers asked for together. */
+    const together = new Map();
+
+    /**
+     * Asks for these USDOT numbers in one request, which a dialog opened meanwhile
+     * waits for instead of sending its own. A failure is not kept.
+     */
+    async function askTogether(dots, appToken) {
+        const batch = byDots(dots, appToken);
+        for (const dot of dots) {
+            const own = batch.then((rows) => rows.filter((row) => usableDot(row?.dot_number) === dot));
+            own.catch(() => {}); // reported once, through `batch`
+            together.set(dot, own);
+        }
+        try {
+            await batch;
+        } catch (error) {
+            for (const dot of dots) together.delete(dot);
+            throw error;
+        }
+    }
+
+    async function ask({ name, state, dot }, appToken) {
+        const rows = dot ? await (together.get(dot) ?? byDots([dot], appToken)) : [];
+        if (rows.length > 0 || name.length < MIN_NAME_LENGTH) return rows;
+        return fetchFmcsaCarrierCandidatesForPev(name, { appToken, employerState: state });
+    }
 
     /** The kept rows, or null when this employer has not been answered for yet. */
     const known = (query) => answers.get(keyOf(query)) ?? null;
@@ -71,22 +93,25 @@ export function createCarrierMatches() {
     }
 
     /**
-     * Looks these employers up ahead of the dialog: every USDOT number in one
-     * request, then the rest one after another. It stops at the first failure,
-     * silently: the dialog asks for its own employer again and says so if that
-     * fails too.
+     * Looks these employers up ahead of the dialog: the USDOT numbers in one
+     * request, then by name, one after another, those it did not find. It stops at
+     * the first failure, silently: the dialog asks for its own employer again and
+     * says so if that fails too.
      * @param {() => boolean} stillWanted false once the tab is gone
      */
     async function prepare(queries, appToken, stillWanted) {
         const waiting = queries.filter((query) => canLookUp(query) && !known(query));
-        const dots = [...new Set(waiting.map(({ dot }) => dot).filter(Boolean))];
+        const dots = [...new Set(waiting.map(({ dot }) => dot))]
+            .filter((dot) => dot && !together.has(dot))
+            .slice(0, MAX_DOTS_PER_LOOKUP);
         try {
-            const rows = dots.length > 0 ? await byDots(dots, appToken) : [];
+            if (dots.length > 0) await askTogether(dots, appToken);
+            const found = new Set();
             for (const query of waiting) {
-                const own = query.dot ? rows.filter((row) => usableDot(row?.dot_number) === query.dot) : [];
-                if (own.length > 0) answers.set(keyOf(query), own);
+                if (query.dot && (await together.get(query.dot))?.length > 0) found.add(query);
             }
-            for (const query of waiting) {
+            // The found ones first: they need no further request.
+            for (const query of [...found, ...waiting.filter((each) => !found.has(each))]) {
                 if (!stillWanted()) return;
                 await find(query, appToken);
             }

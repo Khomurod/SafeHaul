@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@shared/services/fmcsaEmployerSocrata', () => ({
     FMCSA_SELECT_PEV: 'pev-columns',
+    MAX_DOTS_PER_LOOKUP: 25,
     fetchFmcsaCarrierCandidatesForPev: vi.fn(),
     fetchFmcsaCarriersByDot: vi.fn(),
 }));
@@ -107,7 +108,7 @@ describe('looking the tab\'s employers up ahead', () => {
     it('asks nothing for employers it cannot search by or already knows', async () => {
         const matches = createCarrierMatches();
         await matches.find(swift, 'tok');
-        vi.clearAllMocks();
+        fetchFmcsaCarrierCandidatesForPev.mockClear();
         await matches.prepare([swift, carrierQueryFor({ companyName: 'S' })], 'tok', wanted);
         expect(fetchFmcsaCarriersByDot).not.toHaveBeenCalled();
         expect(fetchFmcsaCarrierCandidatesForPev).not.toHaveBeenCalled();
@@ -119,6 +120,43 @@ describe('looking the tab\'s employers up ahead', () => {
         await expect(matches.prepare([prime, swift], 'tok', wanted)).resolves.toBeUndefined();
         expect(fetchFmcsaCarrierCandidatesForPev).not.toHaveBeenCalled();
         await expect(matches.find(prime, 'tok')).resolves.toEqual([PRIME]);
+    });
+
+    it('goes straight to the name for a number the one request did not find, after those it did', async () => {
+        const matches = createCarrierMatches();
+        const missing = { ...swift, dot: '99' };
+        let primeKnownFirst = false;
+        fetchFmcsaCarrierCandidatesForPev.mockImplementation(async () => {
+            primeKnownFirst = matches.known(prime) !== null;
+            return [SWIFT];
+        });
+        await matches.prepare([missing, prime], 'tok', wanted);
+
+        expect(fetchFmcsaCarriersByDot.mock.calls.map(([dots]) => dots)).toEqual([['99', '3706']]);
+        expect(primeKnownFirst).toBe(true);
+        expect(matches.known(missing)).toEqual([SWIFT]);
+    });
+
+    it('lets a dialog opened meanwhile wait for the one request', async () => {
+        let answer;
+        fetchFmcsaCarriersByDot.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+        const matches = createCarrierMatches();
+        const preparing = matches.prepare([prime, mn89], 'tok', wanted);
+        const opened = matches.find(prime, 'tok');
+        answer([PRIME, MN89]);
+
+        await expect(opened).resolves.toEqual([PRIME]);
+        await preparing;
+        expect(fetchFmcsaCarriersByDot).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not take a number left out of the one request for one FMCSA lacks', async () => {
+        const many = Array.from({ length: 26 }, (_each, index) => carrierQueryFor({ companyName: 'S', dotNumber: 1000 + index }));
+        fetchFmcsaCarriersByDot.mockImplementation(async (dots) => dots.map((dot) => ({ dot_number: dot })));
+        const matches = createCarrierMatches();
+        await matches.prepare(many, 'tok', wanted);
+        expect(fetchFmcsaCarriersByDot.mock.calls.map(([dots]) => dots.length)).toEqual([25, 1]);
+        expect(matches.known(many[25])).toEqual([{ dot_number: '1025' }]);
     });
 
     it('stops once the tab is gone', async () => {

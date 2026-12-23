@@ -298,6 +298,17 @@ describe('fmcsaEmployerSocrata', () => {
       expect(rows.map((row) => row.dot_number)).toEqual(['3706', '0', '1', '2', '3']);
     });
 
+    it('finds the carrier of exactly that name among many that only start with it', async () => {
+      const census = [
+        ...Array.from({ length: 120 }, (_, i) => ({ dot_number: String(i), legal_name: `PRIME ${i} LLC` })),
+        { dot_number: '3706', legal_name: 'PRIME INC' },
+      ];
+      vi.stubGlobal('fetch', vi.fn((url) => answer(census.slice(0, Number(new URL(url).searchParams.get('$limit'))))));
+
+      const [first] = await fetchFmcsaCarrierCandidatesForPev('Prime', { appToken: 'tok' });
+      expect(first.dot_number).toBe('3706');
+    });
+
     it('passes over a query FMCSA cannot read, and still finds the carrier', async () => {
       vi.stubGlobal('fetch', vi.fn((url) => {
         const where = whereOf(url);
@@ -308,8 +319,11 @@ describe('fmcsaEmployerSocrata', () => {
       await expect(fetchFmcsaCarrierCandidatesForPev('Zedco', { appToken: 'tok', employerState: 'Ohio' })).resolves.toHaveLength(1);
     });
 
-    it('fails when FMCSA could read none of the queries, rather than saying it has no such carrier', async () => {
-      vi.stubGlobal('fetch', vi.fn(() => refuse(400)));
+    it.each([
+      ['no query', () => true],
+      ['only some queries', (where) => where.includes(' like ')],
+    ])('fails when nothing was found and FMCSA could read %s, rather than saying it has no such carrier', async (_name, unreadable) => {
+      vi.stubGlobal('fetch', vi.fn((url) => (unreadable(whereOf(url)) ? refuse(400) : answer([]))));
       await expect(fetchFmcsaCarrierCandidatesForPev('Zedco', { appToken: 'tok' })).rejects.toMatchObject({ status: 400 });
     });
 
@@ -329,7 +343,10 @@ describe('fmcsaEmployerSocrata', () => {
     const lookUp = (options = {}) => fetchFmcsaCarriersByDot(['3706'], { appToken: 'tok', persistent: true, ...options });
     const allPauses = CENSUS_RETRY_PAUSES_MS.reduce((sum, pause) => sum + pause, 0);
 
-    beforeEach(() => { vi.useFakeTimers(); });
+    beforeEach(() => {
+      vi.resetAllMocks();
+      vi.useFakeTimers();
+    });
     afterEach(() => {
       vi.useRealTimers();
       vi.unstubAllGlobals();

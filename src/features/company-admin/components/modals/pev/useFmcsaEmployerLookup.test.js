@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 
 vi.mock('@shared/services/fmcsaEmployerSocrata', () => ({
     FMCSA_SELECT_PEV: 'pev-columns',
+    MAX_DOTS_PER_LOOKUP: 25,
     fetchFmcsaCarrierCandidatesForPev: vi.fn(),
     fetchFmcsaCarriersByDot: vi.fn(),
 }));
