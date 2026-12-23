@@ -11,9 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DRIVER_SUGGESTION_LIMIT,
   FMCSA_SELECT_DRIVER,
-  FMCSA_SELECT_EXTENDED,
   buildFmcsaDriverSearchUrls,
-  buildFmcsaEmployerSearchUrlFromCompanyName,
   fetchFmcsaCarriersByDot,
   fetchFmcsaEmployerSuggestions,
   mapFmcsaRowToEmployerFields,
@@ -56,14 +54,6 @@ describe('what the lookup asks', () => {
   it('asks nothing for one character, and keeps a quote inside its literal', () => {
     expect(buildFmcsaDriverSearchUrls('S')).toEqual([]);
     expect(whereOf(buildFmcsaDriverSearchUrls("O'Brien Haul")[0])).toContain("upper('O''Brien Haul')");
-  });
-
-  it('leaves the verification request\'s own query as it was', () => {
-    const url = buildFmcsaEmployerSearchUrlFromCompanyName('Swift Transport', FMCSA_SELECT_EXTENDED);
-
-    expect(paramsOf(url).get('$limit')).toBe('5');
-    expect(whereOf(url)).toBe("starts_with(upper(legal_name), upper('Swift'))");
-    expect(FMCSA_SELECT_EXTENDED).not.toContain('dba_name');
   });
 });
 

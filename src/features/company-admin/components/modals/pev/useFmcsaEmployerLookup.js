@@ -1,88 +1,64 @@
 // src/features/company-admin/components/modals/pev/useFmcsaEmployerLookup.js
 //
-// Encapsulates the FMCSA carrier-candidate lookup for the PEV request flow:
-// debounced-by-deps fetch with AbortController, loading/error/rows state. Extracted
-// from PEVRequestModal so the data lifecycle is isolated and unit-testable. Wraps
-// the pure helpers in @shared/services/fmcsaEmployerSocrata (reused, not reinvented).
+// The FMCSA carrier candidates of the PEV request dialog: loading/error/rows
+// state over the lookups `carrierMatches.js` keeps for the whole tab, so an
+// employer already looked up shows its carrier in the dialog's first frame.
 
-import { useState, useEffect, useRef } from 'react';
-import {
-    FMCSA_SELECT_PEV,
-    fetchFmcsaCarrierCandidatesForPev,
-    fetchFmcsaCarriersByDot,
-} from '@shared/services/fmcsaEmployerSocrata';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { canLookUp, carrierQueryFor, createCarrierMatches } from './carrierMatches';
 
-/** A USDOT number without its leading zeros, or '' when it is not one. */
-export function usableDot(value) {
-    const digits = String(value ?? '').trim().replace(/^0+(?=\d)/, '');
-    return /^\d{1,9}$/.test(digits) ? digits : '';
+const NOTHING = Object.freeze({ loading: false, error: null, rows: [] });
+const SEARCHING = Object.freeze({ loading: true, error: null, rows: [] });
+
+/** What to show before anything is asked: the kept rows, or the search under way. */
+function startOf(matches, query, searchable) {
+    if (!searchable) return NOTHING;
+    const rows = matches.known(query);
+    return rows ? { loading: false, error: null, rows } : SEARCHING;
 }
 
 /**
  * @param {object} params
- * @param {string} params.companyLabel  Employer display name (search term).
- * @param {string} params.employerStateRaw  Raw employer state (used to prioritize results).
- * @param {string} [params.dotNumber]  The row's USDOT number: that carrier is asked for
- *   first, and the name search runs only when FMCSA has no carrier with it.
+ * @param {object} params.employer  The employer row: its USDOT number, name and state.
  * @param {string} [params.socrataToken]  Socrata app token; lookup is skipped without it.
- * @param {() => void} [params.onRowsLoaded]  Called after a successful fetch (memoize it).
- * @returns {{ fmcsaLoading: boolean, fmcsaError: string|null, fmcsaRows: any[] }}
+ * @param {ReturnType<typeof createCarrierMatches>} [params.matches]  The tab's lookups; the
+ *   dialog keeps its own when it is opened without one.
+ * @param {() => void} [params.onRowsLoaded]  Called after a successful lookup (memoize it).
+ * @returns {{ fmcsaLoading: boolean, fmcsaError: string|null, fmcsaRows: any[], retryFmcsa: () => void }}
  */
-export function useFmcsaEmployerLookup({ companyLabel, employerStateRaw, dotNumber = '', socrataToken, onRowsLoaded }) {
-    const [fmcsaLoading, setFmcsaLoading] = useState(false);
-    const [fmcsaError, setFmcsaError] = useState(null);
-    const [fmcsaRows, setFmcsaRows] = useState([]);
-    const abortRef = useRef(null);
+export function useFmcsaEmployerLookup({ employer, socrataToken, matches, onRowsLoaded }) {
+    const [ownMatches] = useState(createCarrierMatches);
+    const store = matches || ownMatches;
+    const { name, state: region, dot } = carrierQueryFor(employer);
+    const query = useMemo(() => ({ name, state: region, dot }), [name, region, dot]);
+    const searchable = Boolean(socrataToken) && canLookUp(query);
+
+    const [attempt, setAttempt] = useState(0);
+    const [shown, setShown] = useState(() => startOf(store, query, searchable));
 
     useEffect(() => {
-        const dot = usableDot(dotNumber);
-        if (!socrataToken || ((companyLabel || '').length < 2 && !dot)) {
-            setFmcsaRows([]);
-            return;
-        }
+        setShown(startOf(store, query, searchable));
+        if (!searchable) return undefined;
 
-        abortRef.current?.abort();
-        const controller = new AbortController();
-        abortRef.current = controller;
+        let live = true;
+        store.find(query, socrataToken).then(
+            (rows) => {
+                if (!live) return;
+                setShown({ loading: false, error: null, rows });
+                onRowsLoaded?.();
+            },
+            (error) => {
+                if (!live) return;
+                console.warn('[PEVRequestModal] FMCSA lookup', error);
+                setShown({ loading: false, error: 'Could not load FMCSA registry suggestions.', rows: [] });
+            },
+        );
+        return () => { live = false; };
+    }, [store, query, searchable, socrataToken, onRowsLoaded, attempt]);
 
-        let cancelled = false;
-        (async () => {
-            setFmcsaLoading(true);
-            setFmcsaError(null);
-            try {
-                const byDot = dot
-                    ? await fetchFmcsaCarriersByDot([dot], { appToken: socrataToken, signal: controller.signal, select: FMCSA_SELECT_PEV })
-                    : [];
-                const rows = byDot.length > 0 || (companyLabel || '').length < 2
-                    ? byDot
-                    : await fetchFmcsaCarrierCandidatesForPev(companyLabel, {
-                        appToken: socrataToken,
-                        signal: controller.signal,
-                        employerState: employerStateRaw,
-                    });
-                if (!cancelled) {
-                    setFmcsaRows(rows);
-                    onRowsLoaded?.();
-                }
-            } catch (e) {
-                if (e?.name === 'AbortError') return;
-                if (!cancelled) {
-                    console.warn('[PEVRequestModal] FMCSA lookup', e);
-                    setFmcsaError('Could not load FMCSA registry suggestions.');
-                    setFmcsaRows([]);
-                }
-            } finally {
-                if (!cancelled) setFmcsaLoading(false);
-            }
-        })();
+    const retryFmcsa = useCallback(() => setAttempt((count) => count + 1), []);
 
-        return () => {
-            cancelled = true;
-            controller.abort();
-        };
-    }, [socrataToken, companyLabel, employerStateRaw, dotNumber, onRowsLoaded]);
-
-    return { fmcsaLoading, fmcsaError, fmcsaRows };
+    return { fmcsaLoading: shown.loading, fmcsaError: shown.error, fmcsaRows: shown.rows, retryFmcsa };
 }
 
 export default useFmcsaEmployerLookup;

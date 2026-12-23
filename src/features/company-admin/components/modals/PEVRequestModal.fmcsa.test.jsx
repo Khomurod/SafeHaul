@@ -6,7 +6,7 @@ import React from 'react';
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 import { PEVRequestModal } from './PEVRequestModal';
 import { stubHarness, restoreHarness, baseEmployer } from './PEVRequestModal.support';
@@ -313,5 +313,77 @@ describe('PEVRequestModal', () => {
   });
 
 
+  describe('when FMCSA does not answer', () => {
+    const PRIME = {
+      dot_number: '3706', legal_name: 'NEW PRIME INC', phy_city: 'SPRINGFIELD', phy_state: 'MO', email_address: 'hr@prime.test',
+    };
+    const answer = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([PRIME]) });
+    const refuse = () => Promise.resolve({ ok: false, status: 429, text: () => Promise.resolve('Too many requests') });
 
+    const openFor = (fetchMock) => {
+      vi.stubGlobal('fetch', fetchMock);
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      return render(
+        <PEVRequestModal
+          employer={{ ...baseEmployer, companyName: 'NEW PRIME INC', state: 'Missouri', dotNumber: '3706' }}
+          applicant={{}}
+          onClose={() => {}}
+          onProceed={() => {}}
+        />,
+      );
+    };
+    const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('shows the carrier after one refused request, with nothing to press', async () => {
+      openFor(vi.fn(answer).mockImplementationOnce(refuse));
+      await pass(600);
+      expect(screen.getByTestId('fmcsa-row-0')).toHaveTextContent('NEW PRIME INC');
+      expect(screen.queryByText(/Could not load FMCSA/)).not.toBeInTheDocument();
+    });
+
+    it('stops waiting for a request that never answers', async () => {
+      const never = (_url, { signal }) => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+      openFor(vi.fn(never));
+      await pass(60000);
+      expect(screen.getByText(/Could not load FMCSA/)).toBeInTheDocument();
+      expect(screen.queryByText(/Searching Transportation.gov/)).not.toBeInTheDocument();
+    });
+
+    it('offers Try again after three refusals, and keeps focus in the block', async () => {
+      const fetchMock = vi.fn(refuse);
+      openFor(fetchMock);
+      await pass(5000);
+      const block = screen.getByRole('region', { name: 'FMCSA company match' });
+      const tryAgain = within(block).getByRole('button', { name: 'Try again' });
+
+      fetchMock.mockImplementation(answer);
+      tryAgain.focus();
+      fireEvent.click(tryAgain);
+      expect(within(block).getByRole('status')).toHaveTextContent(/Searching Transportation.gov/);
+      expect(document.activeElement).toBe(block);
+
+      await pass(0);
+      expect(screen.getByTestId('fmcsa-row-0')).toHaveTextContent('NEW PRIME INC');
+      expect(within(block).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    });
+
+    it('says the email is filled in only once the row is chosen', async () => {
+      openFor(vi.fn(answer));
+      await pass(0);
+      const row = screen.getByTestId('fmcsa-row-0');
+      const email = screen.getByPlaceholderText('hr@company.com');
+      expect(row).toHaveTextContent('Includes an email from FMCSA. Tap to fill it in');
+      expect(row).not.toHaveTextContent(/filled into the form/);
+      expect(email).toHaveValue('');
+
+      fireEvent.click(row);
+      expect(email).toHaveValue('hr@prime.test');
+      expect(row).toHaveTextContent('Email from FMCSA filled into the form');
+    });
+  });
 });

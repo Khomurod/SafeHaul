@@ -1,19 +1,21 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import {
-  buildFmcsaEmployerSearchUrl,
-  buildFmcsaEmployerSearchUrlFromCompanyName,
-  buildFmcsaEmployerLikeSearchUrl,
+  CENSUS_REQUEST_MS,
+  CENSUS_RETRY_PAUSES_MS,
+  FMCSA_SELECT_PEV,
+  buildFmcsaPevSearchUrls,
   fmcsaPrefixTokenFromCompanyName,
-  FMCSA_SELECT_EXTENDED,
-  FMCSA_SELECT_MINIMAL,
   escapeSoqlStringLiteral,
   sanitizeEmployerSearchPrefix,
   fetchFmcsaEmployerSuggestions,
   fetchFmcsaCarrierCandidatesForPev,
+  fetchFmcsaCarriersByDot,
   mapFmcsaRowToEmployerFields,
   mapFmcsaRowToPevContact,
   normalizeEmployerStateToFmcsaPhyState,
 } from './fmcsaEmployerSocrata';
+
+const whereOf = (url) => new URL(String(url)).searchParams.get('$where');
 
 describe('fmcsaEmployerSocrata', () => {
   it('escapeSoqlStringLiteral doubles single quotes', () => {
@@ -23,31 +25,6 @@ describe('fmcsaEmployerSocrata', () => {
   it('sanitizeEmployerSearchPrefix trims length and removes risky chars', () => {
     expect(sanitizeEmployerSearchPrefix('  Acme & Co.  ')).toBe('Acme & Co.');
     expect(sanitizeEmployerSearchPrefix("Test'; DROP--")).not.toContain(';');
-  });
-
-  it('buildFmcsaEmployerSearchUrl returns null for short prefix', () => {
-    expect(buildFmcsaEmployerSearchUrl('a')).toBeNull();
-    expect(buildFmcsaEmployerSearchUrl('ab')).not.toBeNull();
-  });
-
-  it('escapes apostrophe in SoQL literal for SQL-injection style input', () => {
-    const url = buildFmcsaEmployerSearchUrl("O'Neill Trucking");
-    const decoded = decodeURIComponent(url).replace(/\+/g, ' ');
-    expect(decoded).toContain("upper('O''Neill Trucking')");
-  });
-
-  it('buildFmcsaEmployerSearchUrl encodes SoQL and uses starts_with upper(legal_name)', () => {
-    const url = buildFmcsaEmployerSearchUrl('Swift');
-    const decoded = decodeURIComponent(url).replace(/\+/g, ' ');
-    expect(decoded).toContain('$select=dot_number,legal_name,phy_street,phy_city,phy_state');
-    expect(decoded).toContain("starts_with(upper(legal_name), upper('Swift'))");
-    expect(decoded).toContain('$limit=5');
-  });
-
-  it('buildFmcsaEmployerSearchUrl can filter by phy_state', () => {
-    const url = buildFmcsaEmployerSearchUrl('Swift', FMCSA_SELECT_MINIMAL, 'IL');
-    const decoded = decodeURIComponent(url).replace(/\+/g, ' ');
-    expect(decoded).toContain("upper(trim(phy_state)) = upper('IL')");
   });
 
   it('normalizeEmployerStateToFmcsaPhyState maps full name and 2-letter codes', () => {
@@ -63,31 +40,10 @@ describe('fmcsaEmployerSocrata', () => {
     expect(normalizeEmployerStateToFmcsaPhyState('Ontario')).toBe('ON');
   });
 
-  it('buildFmcsaEmployerSearchUrl accepts custom $select fields', () => {
-    const url = buildFmcsaEmployerSearchUrl('Swift', 'dot_number,legal_name');
-    const decoded = decodeURIComponent(url).replace(/\+/g, ' ');
-    expect(decoded).toContain('$select=dot_number,legal_name');
-  });
-
   it('fmcsaPrefixTokenFromCompanyName uses first significant word', () => {
     expect(fmcsaPrefixTokenFromCompanyName('Intercontinental Carriers LLC')).toBe(
       'Intercontinental',
     );
-  });
-
-  it('buildFmcsaEmployerSearchUrlFromCompanyName uses prefix token', () => {
-    const url = buildFmcsaEmployerSearchUrlFromCompanyName('Swift Transportation Inc');
-    const decoded = decodeURIComponent(url).replace(/\+/g, ' ');
-    expect(decoded).toContain("starts_with(upper(legal_name), upper('Swift'))");
-  });
-
-  it('buildFmcsaEmployerLikeSearchUrl uses LIKE on sanitized full name', () => {
-    const url = buildFmcsaEmployerLikeSearchUrl('Acme Trucking');
-    const decoded = decodeURIComponent(url).replace(/\+/g, ' ');
-    expect(decoded).toContain(
-      "like(upper(legal_name), '%' || upper('Acme Trucking') || '%')",
-    );
-    expect(decoded).toContain(`$select=${FMCSA_SELECT_MINIMAL}`);
   });
 
   it('mapFmcsaRowToPevContact maps census columns (Transportation.gov uses `phone`, not `telephone`)', () => {
@@ -118,9 +74,9 @@ describe('fmcsaEmployerSocrata', () => {
     ).toBe('214');
   });
 
-  it('FMCSA_SELECT_EXTENDED uses dataset column id `phone` (wrong id caused silent fallback without contacts)', () => {
-    expect(FMCSA_SELECT_EXTENDED).toMatch(/(^|,)phone(,|$)/);
-    expect(FMCSA_SELECT_EXTENDED).not.toContain('telephone');
+  it('asks for the census column `phone`: FMCSA has no `telephone` column', () => {
+    expect(FMCSA_SELECT_PEV).toMatch(/(^|,)phone(,|$)/);
+    expect(FMCSA_SELECT_PEV).not.toContain('telephone');
   });
 
   it('mapFmcsaRowToEmployerFields maps API columns', () => {
@@ -236,116 +192,206 @@ describe('fmcsaEmployerSocrata', () => {
     spy.mockRestore();
   });
 
-  describe('fetchFmcsaCarrierCandidatesForPev', () => {
-    afterEach(() => {
-      vi.unstubAllGlobals();
+  describe('the verification request\'s search by name', () => {
+    const wheresFor = (name, state) => buildFmcsaPevSearchUrls(name, state).map(whereOf);
+    const starts = (text) => `(starts_with(upper(legal_name), upper('${text}')) OR starts_with(upper(dba_name), upper('${text}')))`;
+    const contains = (text) => `(upper(legal_name) like '%${text}%' OR upper(dba_name) like '%${text}%')`;
+    const inMissouri = " and upper(trim(phy_state)) = upper('MO')";
+
+    it('looks for the whole name in the state, then anywhere, and for the first word last', () => {
+      expect(wheresFor('New Prime, Inc.', 'Missouri')).toEqual([
+        starts('New Prime') + inMissouri,
+        contains('NEW PRIME') + inMissouri,
+        starts('New Prime'),
+        contains('NEW PRIME'),
+        starts('New') + inMissouri,
+        starts('New'),
+      ]);
     });
 
-    it('returns empty without app token', async () => {
-      const spy = vi.spyOn(globalThis, 'fetch');
-      const rows = await fetchFmcsaCarrierCandidatesForPev('Swift Trucking', {});
-      expect(rows).toEqual([]);
-      expect(spy).not.toHaveBeenCalled();
-      spy.mockRestore();
+    // FMCSA answers `like(column, text)` with 400: it reads LIKE as an operator only.
+    it('writes LIKE as an operator', () => {
+      for (const where of wheresFor('New Prime Inc', 'Missouri')) expect(where).not.toMatch(/like\s*\(/i);
     });
 
-    it('uses LIKE fallback when prefix search returns no rows', async () => {
-      const fetchMock = vi.fn((url) => {
-        const u = String(url);
-        const decoded = decodeURIComponent(u).replace(/\+/g, ' ');
-        if (decoded.includes('starts_with')) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-        }
-        if (decoded.includes('like(') && decoded.includes('legal_name')) {
-          return Promise.resolve({
-            ok: true,
-            json: () =>
-              Promise.resolve([
-                { dot_number: '99', legal_name: 'Swift Express', phy_city: 'Austin', phy_state: 'TX' },
-              ]),
-          });
-        }
-        return Promise.reject(new Error(`unexpected url ${u}`));
-      });
-      vi.stubGlobal('fetch', fetchMock);
-
-      const rows = await fetchFmcsaCarrierCandidatesForPev('Swift Express LLC', {
-        appToken: 'tok',
-      });
-      expect(rows).toHaveLength(1);
-      expect(rows[0].legal_name).toBe('Swift Express');
-      expect(fetchMock.mock.calls.length).toBe(2);
+    it('sends no query twice', () => {
+      expect(wheresFor('Swift')).toEqual([starts('Swift'), contains('SWIFT')]);
+      expect(wheresFor('Swift Transportation LLC')).toEqual([
+        starts('Swift Transportation'), contains('SWIFT TRANSPORTATION'), starts('Swift'),
+      ]);
     });
 
-    it('does not call LIKE when prefix search returns rows', async () => {
-      const fetchMock = vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve([{ dot_number: '1', legal_name: 'Swift', phy_city: 'X', phy_state: 'TX' }]),
-        }),
-      );
-      vi.stubGlobal('fetch', fetchMock);
-
-      const rows = await fetchFmcsaCarrierCandidatesForPev('Swift Trans', { appToken: 'tok' });
-      expect(rows).toHaveLength(1);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(String(fetchMock.mock.calls[0][0])).toContain('starts_with');
+    it.each([
+      ['NEW PRIME INC', 'NEW PRIME'],
+      ['Acme Freight, L.L.C.', 'Acme Freight'],
+      ['Knight Trucking Co. LLC', 'Knight Trucking'],
+      ['Baker & Co', 'Baker'],
+      ['Inc', 'Inc'],
+      ['Coastal', 'Coastal'],
+      ['Lincoln', 'Lincoln'],
+    ])('reads "%s" as the name "%s"', (typed, name) => {
+      expect(wheresFor(typed)[0]).toBe(starts(name));
     });
 
-    it('queries in-state first when employerState is set, then nationwide if empty', async () => {
-      const fetchMock = vi.fn((url) => {
-        const decoded = decodeURIComponent(String(url)).replace(/\+/g, ' ');
-        if (decoded.includes("upper('IL')") && decoded.includes('starts_with')) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-        }
-        if (decoded.includes("upper('IL')") && decoded.includes('like(')) {
-          return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-        }
-        if (!decoded.includes("upper('IL')") && decoded.includes('starts_with')) {
-          return Promise.resolve({
-            ok: true,
-            json: () =>
-              Promise.resolve([
-                {
-                  dot_number: '99',
-                  legal_name: 'BARON MOTORS LLC',
-                  phy_city: 'Chicago',
-                  phy_state: 'IL',
-                },
-              ]),
-          });
-        }
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
-      });
-      vi.stubGlobal('fetch', fetchMock);
+    it('keeps an apostrophe inside its literal', () => {
+      expect(wheresFor("O'Neill Trucking").slice(0, 2)).toEqual([starts("O''Neill Trucking"), contains("O''NEILL TRUCKING")]);
+    });
 
-      const rows = await fetchFmcsaCarrierCandidatesForPev('Baron Mardon inc', {
-        appToken: 'tok',
-        employerState: 'Illinois',
-      });
-      expect(rows).toHaveLength(1);
-      expect(rows[0].legal_name).toBe('BARON MOTORS LLC');
-      expect(fetchMock.mock.calls.length).toBe(3);
-      const third = decodeURIComponent(String(fetchMock.mock.calls[2][0])).replace(/\+/g, ' ');
-      expect(third).toContain('starts_with');
-      expect(third).not.toContain("upper('IL')");
+    it('does not ask for names containing two or three letters, and asks nothing for one', () => {
+      expect(wheresFor('ABF LLC')).toEqual([starts('ABF')]);
+      expect(wheresFor('A')).toEqual([]);
     });
 
     // A code is unique only within a country ("NL" is in Canada and in Mexico),
-    // so a region outside the US is asked for with its country; a US state as before.
+    // so a region outside the US is asked for with its country; a US state alone.
     it.each([
       ['Ontario', "upper(trim(phy_state)) = upper('ON') and upper(trim(phy_country)) = upper('CA')"],
       ['Nuevo León', "upper(trim(phy_state)) = upper('NL') and upper(trim(phy_country)) = upper('MX')"],
       ['Illinois', "upper(trim(phy_state)) = upper('IL')"],
-    ])('looks in %s first', async (employerState, filter) => {
-      const fetchMock = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve([{ dot_number: '1', legal_name: 'NORTHERN LINE' }]) }));
+    ])('looks in %s first', (employerState, filter) => {
+      expect(wheresFor('Northern Line', employerState)[0]).toBe(`${starts('Northern Line')} and ${filter}`);
+    });
+  });
+
+  describe('fetchFmcsaCarrierCandidatesForPev', () => {
+    const answer = (rows) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(rows) });
+    const refuse = (status) => Promise.resolve({ ok: false, status, text: () => Promise.resolve('refused') });
+
+    beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it('returns empty without app token', async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(fetchFmcsaCarrierCandidatesForPev('Swift Trucking', {})).resolves.toEqual([]);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('stops at the first query that finds a carrier', async () => {
+      const fetchMock = vi.fn(() => answer([{ dot_number: '1', legal_name: 'SWIFT TRANS' }]));
       vi.stubGlobal('fetch', fetchMock);
 
-      await fetchFmcsaCarrierCandidatesForPev('Northern Line', { appToken: 'tok', employerState });
+      await expect(fetchFmcsaCarrierCandidatesForPev('Swift Trans', { appToken: 'tok', employerState: 'Texas' })).resolves.toHaveLength(1);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][1].headers['X-App-Token']).toBe('tok');
+    });
 
-      const where = new URL(String(fetchMock.mock.calls[0][0])).searchParams.get('$where');
-      expect(where).toBe(`starts_with(upper(legal_name), upper('Northern')) and ${filter}`);
+    it('finds a carrier registered in another state', async () => {
+      vi.stubGlobal('fetch', vi.fn((url) => answer(
+        whereOf(url).includes('phy_state') ? [] : [{ dot_number: '3706', legal_name: 'NEW PRIME INC', phy_state: 'MO' }],
+      )));
+
+      const rows = await fetchFmcsaCarrierCandidatesForPev('New Prime Inc', { appToken: 'tok', employerState: 'Ohio' });
+      expect(rows.map((row) => row.dot_number)).toEqual(['3706']);
+    });
+
+    it('lists a carrier of exactly that legal or trade name first, five at most', async () => {
+      const others = Array.from({ length: 8 }, (_, i) => ({ dot_number: String(i), legal_name: `PRIME ${i} LLC` }));
+      vi.stubGlobal('fetch', vi.fn(() => answer([
+        ...others, { dot_number: '3706', legal_name: 'NEW PRIME INC', dba_name: 'PRIME, INC' },
+      ])));
+
+      const rows = await fetchFmcsaCarrierCandidatesForPev('Prime Inc.', { appToken: 'tok' });
+      expect(rows.map((row) => row.dot_number)).toEqual(['3706', '0', '1', '2', '3']);
+    });
+
+    it('passes over a query FMCSA cannot read, and still finds the carrier', async () => {
+      vi.stubGlobal('fetch', vi.fn((url) => {
+        const where = whereOf(url);
+        if (where.includes(' like ')) return refuse(400);
+        return answer(where.includes('phy_state') ? [] : [{ dot_number: '9', legal_name: 'ZEDCO LLC' }]);
+      }));
+
+      await expect(fetchFmcsaCarrierCandidatesForPev('Zedco', { appToken: 'tok', employerState: 'Ohio' })).resolves.toHaveLength(1);
+    });
+
+    it('fails when FMCSA could read none of the queries, rather than saying it has no such carrier', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => refuse(400)));
+      await expect(fetchFmcsaCarrierCandidatesForPev('Zedco', { appToken: 'tok' })).rejects.toMatchObject({ status: 400 });
+    });
+
+    it('answers with no rows when FMCSA has none', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => answer([])));
+      await expect(fetchFmcsaCarrierCandidatesForPev('Zedco Haul', { appToken: 'tok', employerState: 'Ohio' })).resolves.toEqual([]);
+    });
+  });
+
+  describe('asking FMCSA again', () => {
+    const ROW = { dot_number: '3706', legal_name: 'NEW PRIME INC' };
+    const answer = (rows) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(rows) });
+    const refuse = (status) => () => Promise.resolve({ ok: false, status, text: () => Promise.resolve('refused') });
+    const never = (_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    });
+    const lookUp = (options = {}) => fetchFmcsaCarriersByDot(['3706'], { appToken: 'tok', persistent: true, ...options });
+    const allPauses = CENSUS_RETRY_PAUSES_MS.reduce((sum, pause) => sum + pause, 0);
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ['too many requests', refuse(429)],
+      ['a fault on its side', refuse(503)],
+      ['a dropped connection', () => Promise.reject(new TypeError('Failed to fetch'))],
+      ['an answer still being prepared', () => Promise.resolve({ ok: true, status: 202, json: () => Promise.resolve({}), text: () => Promise.resolve('') })],
+      ['an answer that is not data', () => Promise.resolve({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('Unexpected token <')) })],
+    ])('gets the carrier on the next request after %s', async (_name, failure) => {
+      const fetchMock = vi.fn(() => answer([ROW])).mockImplementationOnce(failure);
+      vi.stubGlobal('fetch', fetchMock);
+
+      const asked = lookUp();
+      await vi.advanceTimersByTimeAsync(CENSUS_RETRY_PAUSES_MS[0]);
+      await expect(asked).resolves.toEqual([ROW]);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives up a request that does not answer in time, and asks again', async () => {
+      const fetchMock = vi.fn(() => answer([ROW])).mockImplementationOnce(never);
+      vi.stubGlobal('fetch', fetchMock);
+
+      const asked = lookUp();
+      await vi.advanceTimersByTimeAsync(CENSUS_REQUEST_MS - 1);
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1 + CENSUS_RETRY_PAUSES_MS[0]);
+      await expect(asked).resolves.toEqual([ROW]);
+    });
+
+    it('fails after three requests', async () => {
+      const fetchMock = vi.fn(refuse(429));
+      vi.stubGlobal('fetch', fetchMock);
+
+      const asked = expect(lookUp()).rejects.toMatchObject({ status: 429 });
+      await vi.advanceTimersByTimeAsync(allPauses);
+      await asked;
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not repeat a request FMCSA refuses for what it says', async () => {
+      const fetchMock = vi.fn(refuse(403));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(lookUp()).rejects.toMatchObject({ status: 403 });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves no timer behind', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => answer([ROW])));
+      await lookUp();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('asks once for a caller that did not ask for more', async () => {
+      const fetchMock = vi.fn(refuse(429));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(lookUp({ persistent: false })).rejects.toMatchObject({ status: 429 });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   });
 });
