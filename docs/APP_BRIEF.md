@@ -2109,8 +2109,8 @@ verification document must carry no `ds-*` class, and `Icon` stamps one.
   live list; a few wait on a major or upstream. `.github/dependabot.yml` raises
   weekly grouped PRs (root, `functions/`, Actions; majors apart, Storybook's
   packages together) with a **seven-day cooldown**; security fixes are not
-  delayed. Playwright and Firebase's next major are raised by hand; the file
-  says why.
+  delayed. Playwright and the next majors of Firebase and its command line are
+  raised by hand; the file says why.
 - **One-time backfill callables are still exported** (`backfillPublicProfiles`,
   `backfillEmployerFields`): Super Admin maintenance tools, not dead code; check
   before removing one. Data cleanup's SMTP copies and search fields items replaced

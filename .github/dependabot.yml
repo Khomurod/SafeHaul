@@ -27,6 +27,9 @@
 #   - Firebase's next major. Measured on 13.5.1: the first download grows from
 #     284 to 357 kB, over the 290 kB budget, and it asks for Node 24 while CI
 #     and Cloud Functions run 22. Its rules-testing package must match its major.
+#   - The next major of `firebase-tools`, which deploys every release: a pull
+#     request never deploys, so its checks cannot prove the new one. Version 16
+#     also wants Java 25 for the emulators, where main.yml sets up 21.
 version: 2
 updates:
   - package-ecosystem: "npm"
@@ -43,6 +46,8 @@ updates:
       - dependency-name: "firebase"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@firebase/rules-unit-testing"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "firebase-tools"
         update-types: ["version-update:semver-major"]
     groups:
       storybook:
