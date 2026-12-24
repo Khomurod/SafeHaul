@@ -5,24 +5,27 @@ vi.mock('@shared/services/fmcsaEmployerSocrata', () => ({
     MAX_DOTS_PER_LOOKUP: 25,
     fetchFmcsaCarrierCandidatesForPev: vi.fn(),
     fetchFmcsaCarriersByDot: vi.fn(),
+    isCarrierNamed: (row, name) => row.legal_name === name.toUpperCase(),
 }));
+vi.mock('./carriersFromCopy', () => ({ MAX_EMPLOYERS_PER_REQUEST: 25, carriersFromCopy: vi.fn() }));
 
 import { fetchFmcsaCarrierCandidatesForPev, fetchFmcsaCarriersByDot } from '@shared/services/fmcsaEmployerSocrata';
+import { carriersFromCopy } from './carriersFromCopy';
 import { canLookUp, carrierQueryFor, createCarrierMatches, usableDot } from './carrierMatches';
 
 const PRIME = { dot_number: '3706', legal_name: 'NEW PRIME INC' };
-const MN89 = { dot_number: '2954920', legal_name: 'MN89 INC' };
+const KX77 = { dot_number: '9990077', legal_name: 'KX77 INC' };
 const SWIFT = { dot_number: '54283', legal_name: 'SWIFT' };
 
 const prime = carrierQueryFor({ companyName: 'New Prime', dotNumber: '3706', state: 'Missouri' });
-const mn89 = carrierQueryFor({ companyName: 'MN89', dotNumber: '02954920', state: 'Illinois' });
+const kx77 = carrierQueryFor({ companyName: 'KX77', dotNumber: '09990077', state: 'Illinois' });
 const swift = carrierQueryFor({ companyName: 'Swift', state: 'Arizona' });
 const wanted = () => true;
 
 beforeEach(() => {
     vi.resetAllMocks();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    fetchFmcsaCarriersByDot.mockImplementation(async (dots) => [PRIME, MN89].filter((row) => dots.includes(row.dot_number)));
+    fetchFmcsaCarriersByDot.mockImplementation(async (dots) => [PRIME, KX77].filter((row) => dots.includes(row.dot_number)));
     fetchFmcsaCarrierCandidatesForPev.mockResolvedValue([SWIFT]);
 });
 
@@ -95,13 +98,13 @@ describe('looking one employer up', () => {
 describe('looking the tab\'s employers up ahead', () => {
     it('asks for every USDOT number in one request, and by name only for the rest', async () => {
         const matches = createCarrierMatches();
-        await matches.prepare([prime, mn89, swift, prime], 'tok', wanted);
+        await matches.prepare([prime, kx77, swift, prime], 'tok', wanted);
 
         expect(fetchFmcsaCarriersByDot).toHaveBeenCalledTimes(1);
-        expect(fetchFmcsaCarriersByDot.mock.calls[0][0]).toEqual(['3706', '2954920']);
+        expect(fetchFmcsaCarriersByDot.mock.calls[0][0]).toEqual(['3706', '9990077']);
         expect(fetchFmcsaCarrierCandidatesForPev).toHaveBeenCalledTimes(1);
         expect(matches.known(prime)).toEqual([PRIME]);
-        expect(matches.known(mn89)).toEqual([MN89]);
+        expect(matches.known(kx77)).toEqual([KX77]);
         expect(matches.known(swift)).toEqual([SWIFT]);
     });
 
@@ -141,9 +144,10 @@ describe('looking the tab\'s employers up ahead', () => {
         let answer;
         fetchFmcsaCarriersByDot.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
         const matches = createCarrierMatches();
-        const preparing = matches.prepare([prime, mn89], 'tok', wanted);
+        const preparing = matches.prepare([prime, kx77], 'tok', wanted);
         const opened = matches.find(prime, 'tok');
-        answer([PRIME, MN89]);
+        await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+        answer([PRIME, KX77]);
 
         await expect(opened).resolves.toEqual([PRIME]);
         await preparing;
@@ -163,5 +167,153 @@ describe('looking the tab\'s employers up ahead', () => {
         const matches = createCarrierMatches();
         await matches.prepare([swift, { ...swift, state: 'Ohio' }], 'tok', () => fetchFmcsaCarrierCandidatesForPev.mock.calls.length === 0);
         expect(fetchFmcsaCarrierCandidatesForPev).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('our own copy of the census', () => {
+    const DAY = '2026-12-24T16:50:00.000Z';
+    const copy = (row) => ({ ...row, copied_at: DAY });
+    /** The copy has these rows, by the employer's name. */
+    const copyHas = (byName) => carriersFromCopy.mockImplementation(async (_companyId, queries) => queries.map(({ name }) => byName[name] ?? []));
+    const refuse = () => {
+        fetchFmcsaCarriersByDot.mockRejectedValue(new Error('refused'));
+        fetchFmcsaCarrierCandidatesForPev.mockRejectedValue(new Error('refused'));
+    };
+    const dotsAsked = () => fetchFmcsaCarriersByDot.mock.calls.map(([dots]) => dots);
+
+    it('answers for the whole tab in one request, also while FMCSA refuses', async () => {
+        copyHas({ 'New Prime': [copy(PRIME)], KX77: [copy(KX77)], Swift: [copy(SWIFT)] });
+        refuse();
+        const matches = createCarrierMatches('company-1');
+        await matches.prepare([prime, kx77, swift, prime], 'tok', wanted);
+
+        expect(carriersFromCopy.mock.calls).toEqual([['company-1', [prime, kx77, swift]]]);
+        expect([prime, kx77, swift].map(matches.known)).toEqual([[copy(PRIME)], [copy(KX77)], [copy(SWIFT)]]);
+        await expect(matches.find(prime, 'tok')).resolves.toEqual([copy(PRIME)]);
+    });
+
+    it('is asked by a dialog on its own, without FMCSA', async () => {
+        copyHas({ Swift: [copy(SWIFT)] });
+        await expect(createCarrierMatches('company-1').find(swift, 'tok')).resolves.toEqual([copy(SWIFT)]);
+        expect(fetchFmcsaCarrierCandidatesForPev).not.toHaveBeenCalled();
+    });
+
+    it('lets a dialog opened meanwhile wait for the one request', async () => {
+        let answer;
+        carriersFromCopy.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+        const matches = createCarrierMatches('company-1');
+        const preparing = matches.prepare([prime, kx77], 'tok', wanted);
+        const opened = matches.find(kx77, 'tok');
+        answer([[copy(PRIME)], []]);
+
+        await expect(opened).resolves.toEqual([KX77]);
+        await preparing;
+        expect(carriersFromCopy).toHaveBeenCalledTimes(1);
+        // KX77 for the tab and the dialog together, then the copy's PRIME for its row of today.
+        expect(dotsAsked()).toEqual([['9990077'], ['3706']]);
+    });
+
+    it.each([
+        ['does not have them', () => copyHas({})],
+        ['fails', () => carriersFromCopy.mockRejectedValue(new Error('deadline-exceeded'))],
+    ])('leaves the employers to FMCSA when it %s', async (_why, prepareCopy) => {
+        prepareCopy();
+        const matches = createCarrierMatches('company-1');
+        await matches.prepare([prime, swift], 'tok', wanted);
+        expect(matches.known(prime)).toEqual([PRIME]);
+        expect(matches.known(swift)).toEqual([SWIFT]);
+    });
+
+    it('is asked again after a failure, and not again after an answer', async () => {
+        refuse();
+        carriersFromCopy.mockRejectedValueOnce(new Error('unavailable'));
+        const matches = createCarrierMatches('company-1');
+        await expect(matches.find(swift, 'tok')).rejects.toThrow('refused');
+
+        copyHas({ Swift: [copy(SWIFT)] });
+        await expect(matches.find(swift, 'tok')).resolves.toEqual([copy(SWIFT)]);
+        await matches.find(swift, 'tok');
+        expect(carriersFromCopy).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes at most 25 employers in one request', async () => {
+        copyHas({});
+        const many = Array.from({ length: 26 }, (_each, index) => carrierQueryFor({ companyName: 'S', dotNumber: 1000 + index }));
+        await createCarrierMatches('company-1').prepare(many, 'tok', wanted);
+        expect(carriersFromCopy.mock.calls.map(([, queries]) => queries.length)).toEqual([25, 1]);
+    });
+
+    it('gives way to FMCSA\'s rows of today, for a dialog opened later', async () => {
+        const moved = { ...PRIME, email_address: 'new@prime.example.com' };
+        copyHas({ 'New Prime': [copy(PRIME)], Swift: [copy(SWIFT)] });
+        fetchFmcsaCarriersByDot.mockResolvedValue([moved]);
+        const matches = createCarrierMatches('company-1');
+        await matches.prepare([prime, swift], 'tok', wanted);
+
+        expect(dotsAsked()).toEqual([['3706', '54283']]);
+        expect(matches.known(prime)).toEqual([moved]);
+        // FMCSA said nothing of this one: the copy's row stays, with its day.
+        expect(matches.known(swift)).toEqual([copy(SWIFT)]);
+    });
+
+    describe('when it has no carrier of exactly that name', () => {
+        const hunt = carrierQueryFor({ companyName: 'Hunt Transport', state: 'Arkansas' });
+        const NEAR = { dot_number: '11', legal_name: 'HUNT TRANSPORTATION INC' };
+        const CONTAINS = { dot_number: '12', legal_name: 'J B HUNT TRANSPORT INC' };
+
+        it('shows what it has, and FMCSA\'s others below it once found', async () => {
+            copyHas({ 'Hunt Transport': [copy(NEAR)] });
+            fetchFmcsaCarrierCandidatesForPev.mockResolvedValue([NEAR, CONTAINS]);
+            const matches = createCarrierMatches('company-1');
+            await expect(matches.find(hunt, 'tok')).resolves.toEqual([copy(NEAR)]);
+
+            const both = await Promise.all([matches.more(hunt, 'tok'), matches.more(hunt, 'tok')]);
+            expect(both).toEqual([[CONTAINS], [CONTAINS]]);
+            expect(matches.known(hunt)).toEqual([copy(NEAR), CONTAINS]);
+            // Among the known rows by now: a dialog opened later does not list it twice.
+            await expect(matches.more(hunt, 'tok')).resolves.toEqual([]);
+            expect(fetchFmcsaCarrierCandidatesForPev).toHaveBeenCalledTimes(1);
+        });
+
+        it('has the tab look for the others too', async () => {
+            copyHas({ 'Hunt Transport': [copy(NEAR)] });
+            fetchFmcsaCarriersByDot.mockResolvedValue([NEAR]);
+            fetchFmcsaCarrierCandidatesForPev.mockResolvedValue([CONTAINS]);
+            const matches = createCarrierMatches('company-1');
+            await matches.prepare([hunt], 'tok', wanted);
+            expect(matches.known(hunt)).toEqual([NEAR, CONTAINS]);
+        });
+
+        it('asks FMCSA for a USDOT number the copy lacks, whatever names it has', async () => {
+            const registeredSince = { dot_number: '99', legal_name: 'SWIFT' };
+            copyHas({ Swift: [copy(SWIFT)] });
+            fetchFmcsaCarriersByDot.mockResolvedValue([registeredSince]);
+            const matches = createCarrierMatches('company-1');
+            const query = { ...swift, dot: '99' };
+            await matches.find(query, 'tok');
+            await expect(matches.more(query, 'tok')).resolves.toEqual([registeredSince]);
+        });
+
+        it('keeps what it has when FMCSA refuses, and asks again next time', async () => {
+            copyHas({ 'Hunt Transport': [copy(NEAR)] });
+            fetchFmcsaCarrierCandidatesForPev.mockRejectedValueOnce(new Error('refused')).mockResolvedValue([CONTAINS]);
+            const matches = createCarrierMatches('company-1');
+            await matches.find(hunt, 'tok');
+            await expect(matches.more(hunt, 'tok')).resolves.toEqual([]);
+            expect(matches.known(hunt)).toEqual([copy(NEAR)]);
+            await expect(matches.more(hunt, 'tok')).resolves.toEqual([CONTAINS]);
+        });
+    });
+
+    it('needs no others when it has the carrier, or when FMCSA answered itself', async () => {
+        copyHas({ Swift: [copy(SWIFT)] });
+        const matches = createCarrierMatches('company-1');
+        await matches.find(swift, 'tok');
+        await matches.find(prime, 'tok');
+        fetchFmcsaCarriersByDot.mockClear();
+        await expect(matches.more(swift, 'tok')).resolves.toEqual([]);
+        await expect(matches.more(prime, 'tok')).resolves.toEqual([]);
+        expect(fetchFmcsaCarrierCandidatesForPev).not.toHaveBeenCalled();
+        expect(fetchFmcsaCarriersByDot).not.toHaveBeenCalled();
     });
 });

@@ -117,6 +117,7 @@ export function PEVRequestModal({ employer, applicant: _applicant, companyId, de
     const { fmcsaLoading, fmcsaError, fmcsaRows, retryFmcsa } = useFmcsaEmployerLookup({
         employer,
         socrataToken,
+        companyId,
         matches: carrierMatches,
         onRowsLoaded: handleRowsLoaded,
     });

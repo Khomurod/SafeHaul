@@ -8,7 +8,7 @@
 //
 // Frozen contracts: `buildFmcsaRowKey`, the `onSelectRow(row, index)` argument
 // pair, the `data-testid="fmcsa-row-N"` hooks, `mapFmcsaRowToPevContact` as the
-// only source of displayed values, and every user-facing string. The contact
+// only source of a carrier's displayed values, and every user-facing string. The contact
 // notes speak of the email alone: the dialog has no fax delivery, and nothing
 // in it uses a phone.
 //
@@ -29,11 +29,14 @@
 // - A failed lookup offers Try again. The button goes away with the press, so
 //   focus moves to the block, which then announces the search.
 // - A row says its email is filled in only once it is: the row is chosen.
+// - An email from our own copy of the census (`copied_at`) shows the copy's day:
+//   FMCSA may have a newer one.
 
 import React, { useRef } from 'react';
 import { Icon, Building2, Loader2, CheckCircle2 } from '@design-system/icons';
 import { Button, Notice, SelectableCard } from '@/design-system/components';
 import { mapFmcsaRowToPevContact } from '@shared/services/fmcsaEmployerSocrata';
+import { formatStoredDate } from '@shared/utils/helpers';
 
 /** Stable key for an FMCSA census row (DOT number + index). Shared with the container. */
 export function buildFmcsaRowKey(row, index) {
@@ -107,6 +110,7 @@ export function FmcsaCarrierPicker({
                         const selected = selectedFmcsaKey === rowKey;
                         const sub = [m.phyCity, m.phyState].filter(Boolean).join(', ');
                         const hasEmail = !!m.email;
+                        const asOf = row.copied_at ? ` (as of ${formatStoredDate(row.copied_at)})` : '';
                         return (
                             <li key={rowKey}>
                                 <SelectableCard
@@ -124,7 +128,7 @@ export function FmcsaCarrierPicker({
                                             </span>
                                             <span className="mt-0.5 block text-ds-xs text-ds-content-secondary">
                                                 {hasEmail
-                                                    ? (selected ? 'Email from FMCSA filled into the form' : 'Includes an email from FMCSA. Tap to fill it in')
+                                                    ? (selected ? `Email from FMCSA${asOf} filled into the form` : `Includes an email from FMCSA${asOf}. Tap to fill it in`)
                                                     : 'Identity match — FMCSA did not list an email on this record'}
                                             </span>
                                         </span>

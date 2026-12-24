@@ -6,9 +6,12 @@ vi.mock('@shared/services/fmcsaEmployerSocrata', () => ({
     MAX_DOTS_PER_LOOKUP: 25,
     fetchFmcsaCarrierCandidatesForPev: vi.fn(),
     fetchFmcsaCarriersByDot: vi.fn(),
+    isCarrierNamed: () => false,
 }));
+vi.mock('./carriersFromCopy', () => ({ MAX_EMPLOYERS_PER_REQUEST: 25, carriersFromCopy: vi.fn() }));
 
 import { fetchFmcsaCarrierCandidatesForPev } from '@shared/services/fmcsaEmployerSocrata';
+import { carriersFromCopy } from './carriersFromCopy';
 import { carrierQueryFor, createCarrierMatches } from './carrierMatches';
 import { useFmcsaEmployerLookup } from './useFmcsaEmployerLookup';
 
@@ -103,5 +106,21 @@ describe('useFmcsaEmployerLookup', () => {
         await waitFor(() => expect(result.current.fmcsaRows).toEqual(ROWS));
         await act(async () => answerFirst([{ dot_number: '1', legal_name: 'LATE' }]));
         expect(result.current.fmcsaRows).toEqual(ROWS);
+    });
+
+    it('shows our copy\'s rows at once, and adds FMCSA\'s others below them without starting over', async () => {
+        const kept = { dot_number: '7', legal_name: 'SWIFT TRANSPORTATION SERVICES', copied_at: '2026-12-24T16:50:00.000Z' };
+        carriersFromCopy.mockResolvedValue([[kept]]);
+        let answer;
+        fetchFmcsaCarrierCandidatesForPev.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+        const onRowsLoaded = vi.fn();
+        const { result } = renderLookup({ employer: SWIFT, companyId: 'company-1', onRowsLoaded });
+
+        await waitFor(() => expect(result.current).toMatchObject({ fmcsaRows: [kept], fmcsaLoading: false }));
+        await waitFor(() => expect(answer).toBeTypeOf('function'));
+        await act(async () => answer(ROWS));
+        expect(result.current.fmcsaRows).toEqual([kept, ...ROWS]);
+        // `onRowsLoaded` clears the chosen carrier: not again for rows added below it.
+        expect(onRowsLoaded).toHaveBeenCalledTimes(1);
     });
 });
