@@ -10,7 +10,7 @@
 
 const { COLUMNS } = require('./census');
 const { SHARDS, dotShard, readShard } = require('./files');
-const { nameKey, nameShard } = require('./names');
+const { nameKey, nameShard, PREFIX_LENGTH } = require('./names');
 
 const STATE = COLUMNS.indexOf('phy_state');
 const STATUS = COLUMNS.indexOf('status_code');
@@ -49,7 +49,9 @@ async function carriersByName(place, { name, state = '' }) {
     const found = [];
     for (const [legal, trade, ...row] of await readShard(place, 'name', nameShard(wanted, SHARDS.name))) {
         const exact = legal === wanted || trade === wanted;
-        if (!exact && !legal.startsWith(wanted) && !trade.startsWith(wanted)) continue;
+        // The names a short text begins are spread over many files: a few of them here would be chance.
+        const begins = wanted.length >= PREFIX_LENGTH && (legal.startsWith(wanted) || trade.startsWith(wanted));
+        if (!exact && !begins) continue;
         const rank = (exact ? 4 : 0) + (inState && row[STATE] === inState ? 2 : 0) + (row[STATUS] === 'A' ? 1 : 0);
         found.push({ row, rank, length: Math.min(...[legal, trade].filter((key) => key.startsWith(wanted)).map((key) => key.length)) });
     }

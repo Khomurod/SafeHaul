@@ -45,6 +45,12 @@ describe('the census file reader', () => {
         expect(read('a,b,c\n1,2,3\n4', ['a'], 5)).toEqual([{ fields: ['1'], width: 3 }, { fields: ['4'], width: 1 }]);
     });
 
+    it.each([1, 100])('keeps a row whole when a quote in it is stray (pieces of %i)', (size) => {
+        expect(read('a,b\n1,"two"3,four\n5,"six" 7\n', ['b'], size)).toEqual([
+            { fields: ['two3'], width: 3 }, { fields: ['six 7'], width: 2 },
+        ]);
+    });
+
     it('refuses a file that ends inside quotes', () => {
         expect(() => read('a,b\n1,"never closed', ['a'], 100)).toThrow(expect.objectContaining({ code: 'csv_cut_short' }));
     });

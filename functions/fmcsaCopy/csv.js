@@ -24,6 +24,17 @@ class CsvError extends Error {
     }
 }
 
+/** Where an unquoted stretch ends: the next comma or line break, or the end of the text. */
+function fieldEnd(text, from) {
+    let at = from;
+    while (at < text.length) {
+        const code = text.charCodeAt(at);
+        if (code === COMMA || code === LF || code === CR) break;
+        at += 1;
+    }
+    return at;
+}
+
 /**
  * @param {(fields: string[], width: number) => (number[]|void)} onRow called with
  *   each row's chosen fields, in the chosen order, and how many fields the row
@@ -44,7 +55,8 @@ function createCsvReader(onRow) {
             let value = null;
             const place = chosen ? chosen.places[column] : column;
             if (text.charCodeAt(at) === QUOTE) {
-                let from = at + 1;
+                const opened = at + 1;
+                let from = opened;
                 let doubled = false;
                 let close = text.indexOf('"', from);
                 while (close !== -1 && text.charCodeAt(close + 1) === QUOTE) {
@@ -54,18 +66,17 @@ function createCsvReader(onRow) {
                 }
                 // The last quote we hold may be the first of a doubled pair.
                 if (close === -1 || (close === text.length - 1 && !isLast)) return -1;
+                // A stray quote in a badly written file closes the field early: what
+                // follows still belongs to it, and is no row of its own.
+                at = fieldEnd(text, close + 1);
                 if (place !== undefined) {
-                    value = text.slice(at + 1, close);
+                    value = text.slice(opened, close);
                     if (doubled) value = value.replace(/""/g, '"');
+                    value += text.slice(close + 1, at);
                 }
-                at = close + 1;
             } else {
                 const from = at;
-                let code = text.charCodeAt(at);
-                while (at < text.length && code !== COMMA && code !== LF && code !== CR) {
-                    at += 1;
-                    code = text.charCodeAt(at);
-                }
+                at = fieldEnd(text, at);
                 if (place !== undefined) value = text.slice(from, at);
             }
             if (place !== undefined) fields[place] = value;

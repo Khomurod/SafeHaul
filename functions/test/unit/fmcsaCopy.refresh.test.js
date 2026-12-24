@@ -51,7 +51,9 @@ const HUNT_LOCAL = carrier(900001, { legal_name: 'J.B. HUNT TRANSPORT SERVICES L
 const PRIME_CLOSED = carrier(900002, { legal_name: 'PRIME LLC', phy_state: 'MO', status_code: 'I' });
 const PRIME = carrier(3706, { legal_name: 'NEW PRIME INC', dba_name: 'PRIME INC', phy_state: 'MO' });
 const PRIME_ELSEWHERE = carrier(900003, { legal_name: 'PRIME CO', phy_state: 'GA' });
-const NAMED = [HUNT, HUNT_LOCAL, PRIME_CLOSED, PRIME, PRIME_ELSEWHERE];
+// "T1255" and "AB" share a file, so "AB TRUCKING" is met there by chance.
+const SHORT_NAMED = carrier(900004, { legal_name: 'AB TRUCKING', dba_name: 'T1255NAME' });
+const NAMED = [HUNT, HUNT_LOCAL, PRIME_CLOSED, PRIME, PRIME_ELSEWHERE, SHORT_NAMED];
 const CARRIERS = [...NAMED, ...Array.from({ length: 200 }, (_, index) => carrier(1000 + index))];
 
 const sleep = async () => {};
@@ -79,15 +81,29 @@ describe('the first copy', () => {
     it('is loaded, tried, compared with the live census and put in use', async () => {
         const attempt = await run(censusServer(CARRIERS));
 
-        expect(attempt).toEqual(expect.objectContaining({ status: 'done', carriers: 205, expected: 205, changes: null }));
+        expect(attempt).toEqual(expect.objectContaining({ status: 'done', carriers: 206, expected: 206, changes: null }));
         expect(attempt.check.companies).toBeGreaterThan(10);
         expect(attempt.check.byNumber).toBe(attempt.check.companies);
         expect(attempt.live).toEqual({ asked: attempt.check.companies, same: attempt.check.companies, different: {} });
         expect(await state()).toEqual(expect.objectContaining({
-            current: { place: 'a', layout: 1, loadedAt: new Date(NOW).toISOString(), carriers: 205 },
+            current: { place: 'a', layout: 1, loadedAt: new Date(NOW).toISOString(), carriers: 206 },
             failures: 0, retryAt: 0, leaseUntil: 0,
         }));
-        expect(told()).toEqual([expect.stringContaining('копия базы FMCSA загружена. Компаний: 205, у самой FMCSA 205.')]);
+        expect(told()).toEqual([expect.stringContaining('копия базы FMCSA загружена. Компаний: 206, у самой FMCSA 206.')]);
+    });
+
+    it('is on record as done from the moment it is in use', async () => {
+        let recorded = null;
+        await run(censusServer(CARRIERS, {
+            live: async () => {
+                recorded = recorded || await state();
+                return refusal(429);
+            },
+        }));
+        expect(recorded.current.place).toBe('a');
+        expect(recorded.attempt).toEqual(expect.objectContaining({ status: 'done', carriers: 206 }));
+        expect(recorded.untold).toContain('Компаний: 206');
+        expect((await state()).untold).toBeNull();
     });
 
     it('is put in use also when the live census will not answer', async () => {
@@ -137,6 +153,11 @@ describe('looking companies up in the copy', () => {
     it('finds one by its trade name, and puts the state and then an open business first', async () => {
         await expect(carriersByName('a', { name: 'Prime Inc', state: 'MO' })).resolves.toEqual([PRIME, PRIME_CLOSED, PRIME_ELSEWHERE]);
         await expect(carriersByName('a', { name: 'New Prime' })).resolves.toEqual([PRIME]);
+    });
+
+    it('takes a short name only for the whole name', async () => {
+        await expect(carriersByName('a', { name: 'AB' })).resolves.toEqual([]);
+        await expect(carriersByName('a', { name: 'AB Trucking' })).resolves.toEqual([SHORT_NAMED]);
     });
 
     it('offers five at most, and nothing for a name it does not have', async () => {
@@ -256,10 +277,19 @@ describe('after a failure', () => {
         mockSettings.readSettings.mockResolvedValue({});
         await expect(run(refusing())).resolves.toEqual(expect.objectContaining({ status: 'failed' }));
         expect(mockSend).not.toHaveBeenCalled();
-        expect((await state()).toldFailure).toBeUndefined();
 
         mockSettings.readSettings.mockResolvedValue({ telegram: { chatId: 222 } });
         mockSend.mockRejectedValue(Object.assign(new Error('blocked'), { code: 'blocked' }));
         await expect(run(censusServer(CARRIERS), NOW + DAY)).resolves.toEqual(expect.objectContaining({ status: 'done' }));
+    });
+
+    it('sends a message that did not arrive at the next look, once', async () => {
+        mockSend.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 'unreachable' }));
+        await run(censusServer(CARRIERS));
+        mockSend.mockClear();
+
+        await expect(run(censusServer(CARRIERS), NOW + DAY)).resolves.toEqual({ status: 'not_due' });
+        await run(censusServer(CARRIERS), NOW + 2 * DAY);
+        expect(told()).toEqual([expect.stringContaining('копия базы FMCSA загружена')]);
     });
 });

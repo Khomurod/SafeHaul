@@ -134,8 +134,12 @@ describe('problemWith', () => {
     const stats = { carriers: 1000, named: 1000, emails: 660, unreadable: 0 };
 
     it('accepts a whole file', () => {
-        expect(problemWith(stats, { usual: 1000, expected: 1002 })).toBeNull();
+        expect(problemWith(stats, { usual: 1000, expected: 1001 })).toBeNull();
         expect(problemWith(stats, { usual: 1000 })).toBeNull();
+    });
+
+    it('refuses one a little short of FMCSA\'s own count', () => {
+        expect(problemWith(stats, { usual: 1000, expected: 1003 })).toBe('too_few_carriers');
     });
 
     it('accepts a list FMCSA has cleaned up, by its own count, but not one that lost a fifth', () => {
@@ -166,6 +170,17 @@ describe('small questions to the live census', () => {
         const refused = censusServer(CARRIERS, { count: () => refusal(429), live: () => refusal(429) });
         await expect(countCarriers({ ...refused, sleep })).resolves.toBeNull();
         await expect(liveCarriers(['1000'], { ...refused, sleep })).resolves.toBeNull();
+    });
+
+    it('lets go of every request, the refused ones too', async () => {
+        const server = censusServer(CARRIERS, { count: [() => refusal(503)] });
+        const signals = [];
+        const fetchImpl = (url, options) => {
+            signals.push(options.signal);
+            return server.fetchImpl(url);
+        };
+        await countCarriers({ fetchImpl, sleep });
+        expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
     });
 
     it('has no count when the answer is not a number', async () => {

@@ -15,7 +15,8 @@
  *
  * What is known is in `system_jobs/fmcsaCopy` (server-only): `current` (which
  * place, since when, how many), and `attempt`, how the last run went. The alert
- * chat, where one is connected, hears of each new copy and of a new failure.
+ * chat hears of each new copy and of a new failure; a message it could not get
+ * (`untold`) is sent again at the next look, also to a chat connected later.
  */
 
 const { onSchedule } = require('firebase-functions/v2/scheduler');
@@ -37,7 +38,7 @@ const DAY_MS = 24 * HOUR_MS;
 
 /** "Every three months", as the owner asked. */
 const COPY_LASTS_MS = 90 * DAY_MS;
-/** After the first failure in a row, the second, and so on; the last holds from there. */
+/** After the first failure in a row, the second, and so on: twice a day later, then weekly. */
 const RETRY_AFTER_MS = Object.freeze([5 * HOUR_MS, DAY_MS, DAY_MS, 7 * DAY_MS]);
 
 /**
@@ -66,14 +67,14 @@ function isDue(stored, now) {
 }
 
 /**
- * Takes this run's turn, or says there is nothing to do. The next try is set
- * now: a run that is stopped halfway cannot set it afterwards.
+ * Takes this run's turn when a copy is due (`due`). The next try is set now: a
+ * run that is stopped halfway cannot set it afterwards.
  */
 async function begin(now) {
     return db.runTransaction(async (transaction) => {
         const snapshot = await transaction.get(stateRef());
         const stored = snapshot.exists ? snapshot.data() || {} : {};
-        if (!isDue(stored, now)) return null;
+        if (!isDue(stored, now)) return { stored, due: false };
         const failures = (Number(stored.failures) || 0) + 1;
         transaction.set(stateRef(), {
             leaseUntil: now + LEASE_MS,
@@ -81,7 +82,7 @@ async function begin(now) {
             retryAt: now + RETRY_AFTER_MS[Math.min(failures, RETRY_AFTER_MS.length) - 1],
             attempt: { status: 'running', startedAt: new Date(now).toISOString() },
         }, { mergeFields: ['leaseUntil', 'failures', 'retryAt', 'attempt'] });
-        return stored;
+        return { stored, due: true };
     });
 }
 
@@ -122,8 +123,8 @@ async function compareWithFmcsa(sample, untilAt, deps) {
     return result;
 }
 
-/** Tells the alert chat. True when it was told; a copy never depends on it. */
-async function tell(text, telegramDeps) {
+/** Sends to the alert chat. True when it arrived; a copy never depends on it. */
+async function send(text, telegramDeps) {
     try {
         const { telegram: connection } = await settings.readSettings();
         const chatId = connection?.chatId;
@@ -137,10 +138,16 @@ async function tell(text, telegramDeps) {
     }
 }
 
+/** Tells the alert chat, or keeps the message for the next look. */
+async function tell(text, telegramDeps) {
+    await save({ untold: await send(text, telegramDeps) ? null : text });
+}
+
 /** Tells of a failure: one message per reason, not one per try. */
 async function tellFailure(code, stored, telegramDeps) {
     if (stored.toldFailure === code) return;
-    if (await tell(failureMessage(code, Boolean(stored.current)), telegramDeps)) await save({ toldFailure: code });
+    await save({ toldFailure: code });
+    await tell(failureMessage(code, Boolean(stored.current)), telegramDeps);
 }
 
 /** Downloads, writes and checks a copy, and puts it in use. */
@@ -173,15 +180,7 @@ async function makeCopy(stored, { now, deps }) {
     if (check.companies === 0 || check.byNumber !== check.companies) throw new CensusError('copy_differs', tried);
 
     const loadedAt = new Date(now).toISOString();
-    await save({
-        current: { place, layout: LAYOUT, loadedAt, carriers: stats.carriers },
-        failures: 0,
-        retryAt: 0,
-        toldFailure: null,
-    });
-    // The copy is in use by now: whatever happens to the comparison, it stays.
-    const live = await compareWithFmcsa(sample, startedAt + COMPARE_UNTIL_MS, deps).catch(() => ({ asked: 0, same: 0, different: {} }));
-    return {
+    const attempt = {
         status: 'done',
         startedAt: loadedAt,
         ...stats,
@@ -189,10 +188,21 @@ async function makeCopy(stored, { now, deps }) {
         tried,
         changes,
         check,
-        live,
         downloadSeconds,
         seconds: Math.round((Date.now() - startedAt) / 1000),
     };
+    // In one write with how it went: a run stopped after this has still said so.
+    await save({
+        current: { place, layout: LAYOUT, loadedAt, carriers: stats.carriers },
+        failures: 0,
+        retryAt: 0,
+        toldFailure: null,
+        attempt,
+        untold: copyMessage(attempt),
+    });
+    // The copy is in use by now: whatever happens to the comparison, it stays.
+    const live = await compareWithFmcsa(sample, startedAt + COMPARE_UNTIL_MS, deps).catch(() => ({ asked: 0, same: 0, different: {} }));
+    return { ...attempt, live };
 }
 
 /**
@@ -204,8 +214,12 @@ async function makeCopy(stored, { now, deps }) {
  * @param {object} [options.deps] `{ fetchImpl, sleep, sampleOneIn, usualCarriers, telegramDeps }`
  */
 async function refreshCopy({ now = Date.now(), deps = {} } = {}) {
-    const stored = await begin(now);
-    if (!stored) return { status: 'not_due' };
+    const { stored, due } = await begin(now);
+    if (!due) {
+        // Not while another run is going: it has its own to tell.
+        if (stored.untold && !(Number(stored.leaseUntil) > now)) await tell(stored.untold, deps.telegramDeps);
+        return { status: 'not_due' };
+    }
 
     // A run that was stopped (out of time or memory) could not say so itself.
     if (stored.attempt?.status === 'running') await tellFailure('stopped', stored, deps.telegramDeps);

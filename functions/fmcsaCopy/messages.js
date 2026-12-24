@@ -27,15 +27,15 @@ function reasonText(code) {
     return REASONS[code] || 'ошибка на нашем сервере';
 }
 
-/** A new copy is in use. */
+/** A new copy is in use. `live` is missing until it has been compared with the live census. */
 function copyMessage({ carriers, expected, changes, check, live }) {
     return [
         `SafeHaul: копия базы FMCSA ${changes ? 'обновлена' : 'загружена'}. Компаний: ${count(carriers)}${expected ? `, у самой FMCSA ${count(expected)}` : ''}.`,
         ...(changes ? [`Новых: ${count(changes.added)}, изменились: ${count(changes.changed)}, исчезли: ${count(changes.removed)}.`] : []),
         `Проверка на ${check.companies} компаниях: по номеру USDOT нашлись ${check.byNumber}, по названию ${check.byName}.`,
-        live.asked > 0
+        ...(live ? [live.asked > 0
             ? `С живой базой FMCSA полностью совпали ${live.same} из ${live.asked}.`
-            : 'Сравнить с живой базой FMCSA не получилось: она не ответила.',
+            : 'Сравнить с живой базой FMCSA не получилось: она не ответила.'] : []),
         'Следующее обновление через 3 месяца.',
     ].join('\n');
 }

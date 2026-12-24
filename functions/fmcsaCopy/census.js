@@ -134,9 +134,11 @@ async function readSource(source, files, { deadlineAt, fetchImpl }) {
  *   copy in use has, and how many FMCSA says it has now (null when it did not say)
  */
 function problemWith(stats, { usual, expected = null }) {
-    if (stats.unreadable > (stats.carriers + stats.unreadable) * 0.001) return 'unreadable_rows';
-    const least = expected ? Math.max(expected * 0.995, usual * 0.8) : usual * 0.995;
-    if (stats.carriers < least) return 'too_few_carriers';
+    const rows = stats.carriers + stats.unreadable;
+    if (stats.unreadable > rows * 0.001) return 'unreadable_rows';
+    // FMCSA counts a moment after the file: a few rows may have come between.
+    const least = expected ? Math.max(expected * 0.999, usual * 0.8) : usual * 0.995;
+    if (rows < least) return 'too_few_carriers';
     // A column that arrives empty would take every company's name or email away.
     if (stats.named < stats.carriers * 0.9 || stats.emails < stats.carriers * 0.25) return 'columns_empty';
     return null;
@@ -205,6 +207,8 @@ async function askCensus(query, { fetchImpl = fetch, sleep = wait } = {}) {
             // No answer: asked again below.
         } finally {
             clearTimeout(timer);
+            // Lets go of a refusal nobody reads.
+            controller.abort();
         }
         if (turn >= QUESTION_PAUSES_MS.length) return null;
         await sleep(QUESTION_PAUSES_MS[turn]);
