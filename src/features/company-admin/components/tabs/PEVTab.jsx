@@ -8,6 +8,7 @@ import { requestPdfWarning } from '../../utils/pevRequestPdf';
 import { writeVerificationMirror } from '../../utils/pevVerificationMirror';
 import { VOEPreviewModal } from '../modals/VOEPreviewModal';
 import { PEVRequestModal } from '../modals/PEVRequestModal';
+import { usePreparedCarrierMatches } from '../modals/pev/usePreparedCarrierMatches';
 import { functions } from '@lib/firebase';
 import { storage } from '@lib/firebase/storage';
 import { ref, uploadBytes } from 'firebase/storage';
@@ -110,6 +111,8 @@ export function PEVTab({ companyId, applicationId, appData, collectionName = 'ap
     const [loadingResultUrl, setLoadingResultUrl] = useState(null); // Track which index is loading a signed URL
 
     const employers = useMemo(() => appData?.employers || [], [appData]);
+    const pevOn = isFeatureOn(currentCompanyProfile, 'pev');
+    const carrierMatches = usePreparedCarrierMatches(employers, pevOn);
     // The record a verification is filed on, for the mirror write and "Record attempt".
     const record = useMemo(() => ({ companyId, collectionName, applicationId }), [companyId, collectionName, applicationId]);
     const overrideVerification = useCallback((index, verification) => (
@@ -300,7 +303,7 @@ export function PEVTab({ companyId, applicationId, appData, collectionName = 'ap
         }
     };
 
-    if (!isFeatureOn(currentCompanyProfile, 'pev')) {
+    if (!pevOn) {
         return (
             <div className="p-ds-8">
                 <PaywallMessage
@@ -387,6 +390,7 @@ export function PEVTab({ companyId, applicationId, appData, collectionName = 'ap
                     applicant={appData}
                     companyId={companyId}
                     defaultCopies={currentCompanyProfile?.pevCcEmails}
+                    carrierMatches={carrierMatches}
                     onClose={() => {
                         setShowInitiateModal(false);
                         setSelectedEmployer(null);

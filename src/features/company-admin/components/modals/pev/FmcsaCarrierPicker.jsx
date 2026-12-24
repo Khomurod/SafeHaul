@@ -26,10 +26,13 @@
 //   user hears what the registry query is doing.
 // - The suggestion list is a labelled region, so assistive technology knows
 //   what the group of rows is for.
+// - A failed lookup offers Try again. The button goes away with the press, so
+//   focus moves to the block, which then announces the search.
+// - A row says its email is filled in only once it is: the row is chosen.
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { Icon, Building2, Loader2, CheckCircle2 } from '@design-system/icons';
-import { Notice, SelectableCard } from '@/design-system/components';
+import { Button, Notice, SelectableCard } from '@/design-system/components';
 import { mapFmcsaRowToPevContact } from '@shared/services/fmcsaEmployerSocrata';
 
 /** Stable key for an FMCSA census row (DOT number + index). Shared with the container. */
@@ -46,11 +49,20 @@ export function FmcsaCarrierPicker({
     selectedFmcsaKey,
     lastFmcsaRowHadEmail,
     onSelectRow,
+    onRetry,
 }) {
+    const blockRef = useRef(null);
+    const handleRetry = () => {
+        blockRef.current?.focus();
+        onRetry();
+    };
+
     return (
         <section
+            ref={blockRef}
+            tabIndex={-1}
             aria-label="FMCSA company match"
-            className="space-y-ds-2 rounded-ds-md border border-ds-border-subtle bg-ds-surface-subtle p-ds-4"
+            className="space-y-ds-2 rounded-ds-md border border-ds-border-subtle bg-ds-surface-subtle p-ds-4 focus-visible:outline-none focus-visible:shadow-ds-focus"
         >
             <h5 className="flex items-center gap-ds-2 text-ds-xs font-bold uppercase tracking-wider text-ds-content-secondary">
                 <Icon icon={Building2} size="sm" className="text-ds-action-primary" />
@@ -83,6 +95,9 @@ export function FmcsaCarrierPicker({
                     <p className="text-ds-xs text-ds-content-secondary">No matching motor carrier found for this name. Enter contact details manually below.</p>
                 )}
             </div>
+            {fmcsaError && (
+                <Button variant="secondary" size="sm" onClick={handleRetry}>Try again</Button>
+            )}
 
             {fmcsaRows.length > 0 && (
                 <ul className="space-y-ds-2">
@@ -109,7 +124,7 @@ export function FmcsaCarrierPicker({
                                             </span>
                                             <span className="mt-0.5 block text-ds-xs text-ds-content-secondary">
                                                 {hasEmail
-                                                    ? 'Includes an email from FMCSA — filled into the form'
+                                                    ? (selected ? 'Email from FMCSA filled into the form' : 'Includes an email from FMCSA. Tap to fill it in')
                                                     : 'Identity match — FMCSA did not list an email on this record'}
                                             </span>
                                         </span>

@@ -4,7 +4,9 @@ import {
     mapFmcsaRowToPevContact,
     normalizeEmployerStateToFmcsaPhyState,
 } from '@shared/services/fmcsaEmployerSocrata';
-import { useFmcsaEmployerLookup, usableDot } from './pev/useFmcsaEmployerLookup';
+import { fmcsaLookupToken } from '@shared/services/fmcsaLookupToken';
+import { useFmcsaEmployerLookup } from './pev/useFmcsaEmployerLookup';
+import { canLookUp, carrierQueryFor, employerDisplayName } from './pev/carrierMatches';
 import { FmcsaCarrierPicker, buildFmcsaRowKey } from './pev/FmcsaCarrierPicker';
 import { MAX_PEV_COPIES, formatPevCopies, parsePevCopies } from '../../utils/pevCopies';
 import { usePevDefaultCopies } from '../../hooks/usePevDefaultCopies';
@@ -31,7 +33,8 @@ import {
  * `'email'` initial selection; the `onProceed(deliveryMethod, contactInfo)`
  * argument pair and the `{ email, fax, phone }` contact shape; the
  * `companyEmail → email` seeding precedence; the FMCSA lookup being skipped
- * without a Socrata token or below two characters; `mapFmcsaRowToPevContact`
+ * without a Socrata token or below two characters (`carrierMatches` is the tab's
+ * own lookups, started before the dialog opens); `mapFmcsaRowToPevContact`
  * merge semantics (a census value only fills an *empty* field); the exact
  * missing-email validation message and the fact that it focuses and scrolls to
  * the input rather than alerting; and both footer labels, including
@@ -57,12 +60,8 @@ import {
  *   `contactInfo.ccEmails` carries the result.
  */
 
-function employerDisplayName(employer) {
-    return String(employer?.companyName || employer?.name || '').trim();
-}
-
-export function PEVRequestModal({ employer, applicant: _applicant, companyId, defaultCopies = [], onClose, onProceed }) {
-    const socrataToken = import.meta.env.VITE_SOCRATA_APP_TOKEN;
+export function PEVRequestModal({ employer, applicant: _applicant, companyId, defaultCopies = [], carrierMatches, onClose, onProceed }) {
+    const socrataToken = fmcsaLookupToken();
     const rawId = useId().replace(/:/g, '');
     const titleId = `pev-request-title-${rawId}`;
     const closeRef = useRef(null);
@@ -115,11 +114,10 @@ export function PEVRequestModal({ employer, applicant: _applicant, companyId, de
         setLastFmcsaRowHadEmail(null);
     }, []);
 
-    const { fmcsaLoading, fmcsaError, fmcsaRows } = useFmcsaEmployerLookup({
-        companyLabel,
-        employerStateRaw,
-        dotNumber: employer?.dotNumber,
+    const { fmcsaLoading, fmcsaError, fmcsaRows, retryFmcsa } = useFmcsaEmployerLookup({
+        employer,
         socrataToken,
+        matches: carrierMatches,
         onRowsLoaded: handleRowsLoaded,
     });
 
@@ -241,7 +239,7 @@ export function PEVRequestModal({ employer, applicant: _applicant, companyId, de
 
             <div className="min-h-0 flex-1 space-y-ds-6 overflow-y-auto p-ds-6">
                 {/* FMCSA suggestions */}
-                {socrataToken && (companyLabel.length >= 2 || usableDot(employer?.dotNumber)) && (
+                {socrataToken && canLookUp(carrierQueryFor(employer)) && (
                     <FmcsaCarrierPicker
                         fmcsaStateCode={fmcsaStateCode}
                         fmcsaLoading={fmcsaLoading}
@@ -250,6 +248,7 @@ export function PEVRequestModal({ employer, applicant: _applicant, companyId, de
                         selectedFmcsaKey={selectedFmcsaKey}
                         lastFmcsaRowHadEmail={lastFmcsaRowHadEmail}
                         onSelectRow={applyFmcsaRow}
+                        onRetry={retryFmcsa}
                     />
                 )}
 

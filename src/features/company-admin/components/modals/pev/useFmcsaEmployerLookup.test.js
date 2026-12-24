@@ -1,48 +1,57 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 vi.mock('@shared/services/fmcsaEmployerSocrata', () => ({
     FMCSA_SELECT_PEV: 'pev-columns',
+    MAX_DOTS_PER_LOOKUP: 25,
     fetchFmcsaCarrierCandidatesForPev: vi.fn(),
     fetchFmcsaCarriersByDot: vi.fn(),
 }));
 
-import { fetchFmcsaCarrierCandidatesForPev, fetchFmcsaCarriersByDot } from '@shared/services/fmcsaEmployerSocrata';
+import { fetchFmcsaCarrierCandidatesForPev } from '@shared/services/fmcsaEmployerSocrata';
+import { carrierQueryFor, createCarrierMatches } from './carrierMatches';
 import { useFmcsaEmployerLookup } from './useFmcsaEmployerLookup';
 
 const ROWS = [{ dot_number: '42', legal_name: 'Swift LLC' }];
+const SWIFT = { companyName: 'Swift Transportation', state: 'AZ' };
+
+/** The hook, with every render's state kept, so a first frame can be checked. */
+function renderLookup(initialProps) {
+    const frames = [];
+    const view = renderHook((props) => {
+        const lookup = useFmcsaEmployerLookup({ socrataToken: 'tok', ...props });
+        frames.push(lookup);
+        return lookup;
+    }, { initialProps });
+    return { ...view, frames };
+}
 
 describe('useFmcsaEmployerLookup', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
         fetchFmcsaCarrierCandidatesForPev.mockResolvedValue(ROWS);
     });
 
-    it('skips the lookup when there is no Socrata token', async () => {
-        const { result } = renderHook(() =>
-            useFmcsaEmployerLookup({ companyLabel: 'Swift Transportation', employerStateRaw: '', socrataToken: '' }));
+    it.each([
+        ['there is no Socrata token', { employer: SWIFT, socrataToken: '' }],
+        ['the company name is too short', { employer: { companyName: 'S' } }],
+    ])('skips the lookup when %s', async (_why, props) => {
+        const { result } = renderLookup(props);
         await Promise.resolve();
         expect(fetchFmcsaCarrierCandidatesForPev).not.toHaveBeenCalled();
-        expect(result.current.fmcsaRows).toEqual([]);
-        expect(result.current.fmcsaLoading).toBe(false);
+        expect(result.current).toMatchObject({ fmcsaLoading: false, fmcsaError: null, fmcsaRows: [] });
     });
 
-    it('skips the lookup when the company label is too short', async () => {
-        renderHook(() =>
-            useFmcsaEmployerLookup({ companyLabel: 'S', employerStateRaw: '', socrataToken: 'tok' }));
-        await Promise.resolve();
-        expect(fetchFmcsaCarrierCandidatesForPev).not.toHaveBeenCalled();
+    it('is searching from the first frame, never "nothing found" before it asked', async () => {
+        const { result, frames } = renderLookup({ employer: SWIFT });
+        expect(frames[0]).toMatchObject({ fmcsaLoading: true, fmcsaRows: [] });
+        await waitFor(() => expect(result.current.fmcsaRows).toEqual(ROWS));
     });
 
     it('fetches rows and calls onRowsLoaded on success', async () => {
         const onRowsLoaded = vi.fn();
-        const { result } = renderHook(() =>
-            useFmcsaEmployerLookup({
-                companyLabel: 'Swift Transportation',
-                employerStateRaw: 'AZ',
-                socrataToken: 'tok',
-                onRowsLoaded,
-            }));
+        const { result } = renderLookup({ employer: SWIFT, onRowsLoaded });
 
         await waitFor(() => expect(result.current.fmcsaRows).toEqual(ROWS));
         expect(fetchFmcsaCarrierCandidatesForPev).toHaveBeenCalledWith(
@@ -50,56 +59,49 @@ describe('useFmcsaEmployerLookup', () => {
             expect.objectContaining({ appToken: 'tok', employerState: 'AZ' }),
         );
         expect(onRowsLoaded).toHaveBeenCalledTimes(1);
-        expect(result.current.fmcsaLoading).toBe(false);
-        expect(result.current.fmcsaError).toBeNull();
+        expect(result.current).toMatchObject({ fmcsaLoading: false, fmcsaError: null });
     });
 
-    it('surfaces an error (and empty rows) when the lookup throws', async () => {
-        fetchFmcsaCarrierCandidatesForPev.mockRejectedValueOnce(new Error('boom'));
-        const { result } = renderHook(() =>
-            useFmcsaEmployerLookup({ companyLabel: 'Swift Transportation', employerStateRaw: '', socrataToken: 'tok' }));
+    it('shows what the tab already found in the first frame, asking nothing', async () => {
+        const matches = createCarrierMatches();
+        await matches.find(carrierQueryFor(SWIFT), 'tok');
+        fetchFmcsaCarrierCandidatesForPev.mockClear();
 
-        await waitFor(() => expect(result.current.fmcsaError).toMatch(/Could not load FMCSA/i));
-        expect(result.current.fmcsaRows).toEqual([]);
-        expect(result.current.fmcsaLoading).toBe(false);
-    });
-
-    it('ignores AbortError (no error surfaced)', async () => {
-        const abort = new Error('aborted');
-        abort.name = 'AbortError';
-        fetchFmcsaCarrierCandidatesForPev.mockRejectedValueOnce(abort);
-        const { result } = renderHook(() =>
-            useFmcsaEmployerLookup({ companyLabel: 'Swift Transportation', employerStateRaw: '', socrataToken: 'tok' }));
-        await new Promise((r) => setTimeout(r, 0));
-        expect(result.current.fmcsaError).toBeNull();
-    });
-
-    it('asks for the row\'s USDOT number first, and lists only that carrier when FMCSA has it', async () => {
-        const byDot = [{ dot_number: '1234567', legal_name: 'ACME TRUCKING LLC' }];
-        fetchFmcsaCarriersByDot.mockResolvedValue(byDot);
-        const { result } = renderHook(() =>
-            useFmcsaEmployerLookup({ companyLabel: 'Acme Trucking', employerStateRaw: '', dotNumber: '1234567', socrataToken: 'tok' }));
-
-        await waitFor(() => expect(result.current.fmcsaRows).toEqual(byDot));
-        expect(fetchFmcsaCarriersByDot).toHaveBeenCalledWith(['1234567'], expect.objectContaining({ appToken: 'tok', select: 'pev-columns' }));
+        const { frames } = renderLookup({ employer: SWIFT, matches });
+        expect(frames[0]).toMatchObject({ fmcsaLoading: false, fmcsaRows: ROWS });
+        await act(async () => {});
+        expect(frames.every((frame) => frame.fmcsaRows === ROWS && !frame.fmcsaLoading)).toBe(true);
         expect(fetchFmcsaCarrierCandidatesForPev).not.toHaveBeenCalled();
     });
 
-    it('falls back to the name when FMCSA has no carrier with that number', async () => {
-        fetchFmcsaCarriersByDot.mockResolvedValue([]);
-        const { result } = renderHook(() =>
-            useFmcsaEmployerLookup({ companyLabel: 'Swift Transportation', employerStateRaw: '', dotNumber: '99', socrataToken: 'tok' }));
+    it('surfaces an error, and Try again asks anew', async () => {
+        fetchFmcsaCarrierCandidatesForPev.mockRejectedValueOnce(new Error('boom'));
+        const { result } = renderLookup({ employer: SWIFT });
 
+        await waitFor(() => expect(result.current.fmcsaError).toMatch(/Could not load FMCSA/i));
+        expect(result.current).toMatchObject({ fmcsaRows: [], fmcsaLoading: false });
+
+        act(() => result.current.retryFmcsa());
+        expect(result.current).toMatchObject({ fmcsaError: null, fmcsaLoading: true });
         await waitFor(() => expect(result.current.fmcsaRows).toEqual(ROWS));
-        expect(fetchFmcsaCarriersByDot).toHaveBeenCalledTimes(1);
-        expect(fetchFmcsaCarrierCandidatesForPev).toHaveBeenCalledWith('Swift Transportation', expect.any(Object));
+        expect(result.current.fmcsaError).toBeNull();
     });
 
-    it('searches by name alone when the row has no USDOT number', async () => {
-        const { result } = renderHook(() =>
-            useFmcsaEmployerLookup({ companyLabel: 'Swift Transportation', employerStateRaw: '', dotNumber: 'MC-12', socrataToken: 'tok' }));
+    // The service gives a stalled request up itself, as an AbortError: that is a failure to report.
+    it('surfaces a request given up for taking too long', async () => {
+        fetchFmcsaCarrierCandidatesForPev.mockRejectedValueOnce(new DOMException('aborted', 'AbortError'));
+        const { result } = renderLookup({ employer: SWIFT });
+        await waitFor(() => expect(result.current.fmcsaError).toMatch(/Could not load FMCSA/i));
+        expect(result.current.fmcsaLoading).toBe(false);
+    });
 
+    it('ignores the answer for an employer no longer on screen', async () => {
+        let answerFirst;
+        fetchFmcsaCarrierCandidatesForPev.mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve; }));
+        const { result, rerender } = renderLookup({ employer: SWIFT });
+        rerender({ employer: { companyName: 'Knight', state: 'AZ' } });
         await waitFor(() => expect(result.current.fmcsaRows).toEqual(ROWS));
-        expect(fetchFmcsaCarriersByDot).not.toHaveBeenCalled();
+        await act(async () => answerFirst([{ dot_number: '1', legal_name: 'LATE' }]));
+        expect(result.current.fmcsaRows).toEqual(ROWS);
     });
 });

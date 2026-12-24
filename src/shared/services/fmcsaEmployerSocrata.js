@@ -9,6 +9,11 @@
  * exact USDOT numbers (`fetchFmcsaCarriersByDot`). Both map a row through this file, so a value FMCSA
  * holds but no form should, such as "NONE" in the email column, is dropped in
  * one place.
+ *
+ * FMCSA refuses, stalls or drops a request now and then ("too many requests"),
+ * and the same request answers a moment later. The verification request's
+ * lookups therefore give each request a limit and ask again
+ * (`fetchJsonPersistently`).
  */
 
 import { isWellFormedEmail } from '@shared/utils/validation';
@@ -52,18 +57,6 @@ function appendPhyStateToWhere(baseWhere, phyStateCode, phyCountryCode = '') {
   return country ? `${where} and upper(trim(phy_country)) = upper('${country}')` : where;
 }
 
-/** Columns always available on company census export (used in driver employment step). */
-export const FMCSA_SELECT_MINIMAL =
-  'dot_number,legal_name,phy_street,phy_city,phy_state';
-
-/**
- * Extended census fields for phone / fax / email when supported by the dataset.
- * Dataset column is `phone` (not `telephone`) — see Transportation.gov az4n-8mr2 schema.
- * If the API rejects unknown columns, callers retry with {@link FMCSA_SELECT_MINIMAL}.
- */
-export const FMCSA_SELECT_EXTENDED =
-  `${FMCSA_SELECT_MINIMAL},phy_zip,phone,fax,email_address,cell_phone`;
-
 /**
  * Escape a value for use inside a SoQL single-quoted string literal.
  */
@@ -90,62 +83,6 @@ export function fmcsaPrefixTokenFromCompanyName(name) {
   const parts = safe.split(/\s+/).filter(Boolean);
   const first = parts[0] || safe;
   return first.length >= MIN_PREFIX_LENGTH ? first : safe.slice(0, MIN_PREFIX_LENGTH);
-}
-
-/**
- * Build request URL with SoQL query params (properly URL-encoded).
- */
-export function buildFmcsaEmployerSearchUrl(
-  prefix,
-  selectFields = FMCSA_SELECT_MINIMAL,
-  phyStateCode = '',
-  phyCountryCode = '',
-) {
-  const safe = escapeSoqlStringLiteral(sanitizeEmployerSearchPrefix(prefix));
-  if (safe.length < MIN_PREFIX_LENGTH) {
-    return null;
-  }
-  let where = `starts_with(upper(legal_name), upper('${safe}'))`;
-  where = appendPhyStateToWhere(where, phyStateCode, phyCountryCode);
-  const params = new URLSearchParams();
-  params.set('$select', selectFields);
-  params.set('$where', where);
-  params.set('$limit', '5');
-  return `${FMCSA_EMPLOYER_SOCRATA_URL}?${params.toString()}`;
-}
-
-/**
- * Prefix search using first word of company name (stronger match for informal driver-entered names).
- */
-export function buildFmcsaEmployerSearchUrlFromCompanyName(
-  companyName,
-  selectFields = FMCSA_SELECT_MINIMAL,
-  phyStateCode = '',
-  phyCountryCode = '',
-) {
-  const token = fmcsaPrefixTokenFromCompanyName(companyName);
-  if (!token) return null;
-  return buildFmcsaEmployerSearchUrl(token, selectFields, phyStateCode, phyCountryCode);
-}
-
-/**
- * Broader match: LIKE on full sanitized company string (bounded length).
- */
-export function buildFmcsaEmployerLikeSearchUrl(
-  companyName,
-  selectFields = FMCSA_SELECT_MINIMAL,
-  phyStateCode = '',
-  phyCountryCode = '',
-) {
-  const safe = escapeSoqlStringLiteral(sanitizeEmployerSearchPrefix(companyName));
-  if (safe.length < MIN_PREFIX_LENGTH) return null;
-  let where = `like(upper(legal_name), '%' || upper('${safe}') || '%')`;
-  where = appendPhyStateToWhere(where, phyStateCode, phyCountryCode);
-  const params = new URLSearchParams();
-  params.set('$select', selectFields);
-  params.set('$where', where);
-  params.set('$limit', '5');
-  return `${FMCSA_EMPLOYER_SOCRATA_URL}?${params.toString()}`;
 }
 
 /** A census value as trimmed text; `''` for none. */
@@ -201,9 +138,10 @@ export function mapFmcsaRowToPevContact(row) {
   };
 }
 
-async function fetchJson(url, headers, signal) {
+/** `acceptUnfinished`: read a 202, "still processing", as an answer of no rows. */
+async function fetchJson(url, headers, signal, acceptUnfinished = true) {
   const res = await fetch(url, { method: 'GET', headers, signal });
-  if (!res.ok) {
+  if (!res.ok || (res.status === 202 && !acceptUnfinished)) {
     const text = await res.text().catch(() => '');
     const err = /** @type {Error & { status?: number, body?: string }} */ (
       new Error(`FMCSA lookup failed (${res.status}): ${text.slice(0, 200)}`)
@@ -216,11 +154,47 @@ async function fetchJson(url, headers, signal) {
   return Array.isArray(data) ? data : [];
 }
 
+/** How long one request may take. FMCSA normally answers within a second. */
+export const CENSUS_REQUEST_MS = 8000;
+
+/** The pauses before asking again: three requests in all. */
+export const CENSUS_RETRY_PAUSES_MS = Object.freeze([500, 1500]);
+
+/** A failure that may pass: no answer at all, "still processing", "too many requests", or a fault on FMCSA's side. */
+const mayPass = (error) => !error?.status || [202, 408, 429].includes(error.status) || error.status >= 500;
+
+/** `fetchJson` with a limit on each request, asked again while the failure may pass. */
+async function fetchJsonPersistently(url, headers) {
+  for (let attempt = 0; ; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CENSUS_REQUEST_MS);
+    try {
+      return await fetchJson(url, headers, controller.signal, false);
+    } catch (error) {
+      if (attempt >= CENSUS_RETRY_PAUSES_MS.length || !mayPass(error)) throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((resolve) => { setTimeout(resolve, CENSUS_RETRY_PAUSES_MS[attempt]); });
+  }
+}
+
 /** What the driver's lookup reads: the employer row's fields, the trade name, the country and the status. */
 export const FMCSA_SELECT_DRIVER =
   'dot_number,legal_name,dba_name,phy_street,phy_city,phy_state,phy_country,phone,cell_phone,email_address,status_code';
 
 export const DRIVER_SUGGESTION_LIMIT = 10;
+
+/** Carriers whose legal or trade name starts with this text, already escaped. */
+const startsWithName = (safe) => `(starts_with(upper(legal_name), upper('${safe}')) OR starts_with(upper(dba_name), upper('${safe}')))`;
+
+function censusUrl(select, where, limit) {
+  const params = new URLSearchParams();
+  params.set('$select', select);
+  params.set('$where', where);
+  params.set('$limit', String(limit));
+  return `${FMCSA_EMPLOYER_SOCRATA_URL}?${params.toString()}`;
+}
 
 /** "54283", "USDOT 54283", "DOT #54283": a USDOT number. */
 const USDOT_INPUT = /^(?:US\s*)?(?:DOT\s*)?#?\s*(\d{1,9})$/i;
@@ -241,20 +215,14 @@ const USDOT_INPUT = /^(?:US\s*)?(?:DOT\s*)?#?\s*(\d{1,9})$/i;
 export function buildFmcsaDriverSearchUrls(input) {
   const safe = escapeSoqlStringLiteral(sanitizeEmployerSearchPrefix(input));
   if (safe.length < MIN_PREFIX_LENGTH) return [];
-  const named = `(starts_with(upper(legal_name), upper('${safe}')) OR starts_with(upper(dba_name), upper('${safe}')))`;
+  const named = startsWithName(safe);
   const usdot = USDOT_INPUT.exec(safe);
   const wheres = [
     ...(usdot ? [`dot_number = ${Number(usdot[1])}`] : []),
     `status_code = 'A' AND ${named}`,
     `(status_code IS NULL OR status_code != 'A') AND ${named}`,
   ];
-  return wheres.map((where) => {
-    const params = new URLSearchParams();
-    params.set('$select', FMCSA_SELECT_DRIVER);
-    params.set('$where', where);
-    params.set('$limit', String(DRIVER_SUGGESTION_LIMIT));
-    return `${FMCSA_EMPLOYER_SOCRATA_URL}?${params.toString()}`;
-  });
+  return wheres.map((where) => censusUrl(FMCSA_SELECT_DRIVER, where, DRIVER_SUGGESTION_LIMIT));
 }
 
 /** The most USDOT numbers one census request asks for, the PSP reader's carrier cap. */
@@ -264,22 +232,21 @@ export const MAX_DOTS_PER_LOOKUP = 25;
  * The census rows for these exact USDOT numbers, in one request. Numbers that
  * are not digits are left out; none left, or no token, asks nothing.
  * @param {Array<string|number>} dots
- * @param {{ signal?: AbortSignal, appToken?: string, select?: string }} [options]
- *   `select` defaults to the driver's lookup columns
+ * @param {{ signal?: AbortSignal, appToken?: string, select?: string, persistent?: boolean }} [options]
+ *   `select` defaults to the driver's lookup columns; `persistent` limits each
+ *   request and asks again itself, in place of `signal`
  * @returns {Promise<Array<Record<string, unknown>>>}
  */
 export async function fetchFmcsaCarriersByDot(dots, options = {}) {
-  const { signal, appToken, select = FMCSA_SELECT_DRIVER } = options;
+  const { signal, appToken, select = FMCSA_SELECT_DRIVER, persistent = false } = options;
   const numbers = [...new Set((Array.isArray(dots) ? dots : [])
     .map((dot) => String(dot ?? '').trim())
     .filter((dot) => /^\d{1,9}$/.test(dot))
     .map(Number))].slice(0, MAX_DOTS_PER_LOOKUP);
   if (numbers.length === 0 || !appToken) return [];
-  const params = new URLSearchParams();
-  params.set('$select', select);
-  params.set('$where', `dot_number in (${numbers.join(', ')})`);
-  params.set('$limit', String(numbers.length));
-  return fetchJson(`${FMCSA_EMPLOYER_SOCRATA_URL}?${params.toString()}`, { Accept: 'application/json', 'X-App-Token': appToken }, signal);
+  const url = censusUrl(select, `dot_number in (${numbers.join(', ')})`, numbers.length);
+  const headers = { Accept: 'application/json', 'X-App-Token': appToken };
+  return persistent ? fetchJsonPersistently(url, headers) : fetchJson(url, headers, signal);
 }
 
 /**
@@ -311,63 +278,90 @@ export async function fetchFmcsaEmployerSuggestions(input, options = {}) {
 export const FMCSA_SELECT_PEV = `${FMCSA_SELECT_DRIVER},phy_zip,fax`;
 
 /**
- * For PEV modal: optional employer state first (matches application phy_state), then nationwide.
- * Prefix by first word → LIKE; extended select with minimal fallback per request.
- * @param {string} companyName
- * @param {{ signal?: AbortSignal, appToken?: string, employerState?: string }} options — employerState = employment row state (full name or 2-letter)
+ * How many carriers a search by name asks for, and how many of them it offers.
+ * FMCSA returns them in no order, so many are asked for: the one of exactly that
+ * name has to be among them to be offered first.
  */
-export async function fetchFmcsaCarrierCandidatesForPev(companyName, options = {}) {
-  const { signal, appToken, employerState } = options;
-  if (!appToken) return [];
+const PEV_NAME_ROWS_ASKED = 200;
+const PEV_NAME_ROWS_OFFERED = 5;
+
+/** Below this, "contains" would match thousands of unrelated names. */
+const MIN_CONTAINS_LENGTH = 4;
+
+const LEGAL_FORM_AT_END = /(?:[\s,.]+(?:incorporated|inc|llc|l\.l\.c|llp|lp|corporation|corp|company|co|limited|ltd))+[\s,.]*$/i;
+
+/** The name without its legal form: drivers write "New Prime, Inc.", the census "NEW PRIME INC". */
+function nameWithoutLegalForm(name) {
+  const safe = sanitizeEmployerSearchPrefix(name);
+  const core = safe.replace(LEGAL_FORM_AT_END, '').replace(/[\s,.&]+$/, '');
+  return core.length >= MIN_PREFIX_LENGTH ? core : safe;
+}
+
+const comparableName = (name) => nameWithoutLegalForm(name).toUpperCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * The verification request's search by name, as the queries to send one after
+ * another until one finds a carrier: the whole name in the employer's state, then
+ * anywhere, and only then the first word alone, which is a guess ("NEW" for "New
+ * Prime"). Legal and trade names both count.
+ *
+ * @param {string} companyName
+ * @param {string} [employerState] the employment row's state (full name or 2-letter)
+ * @returns {string[]} none when the name is too short to search
+ */
+export function buildFmcsaPevSearchUrls(companyName, employerState = '') {
+  const core = nameWithoutLegalForm(companyName);
+  if (core.length < MIN_PREFIX_LENGTH) return [];
+  const name = escapeSoqlStringLiteral(core);
+  const upperName = name.toUpperCase();
+  const wholeName = [
+    startsWithName(name),
+    ...(core.length >= MIN_CONTAINS_LENGTH
+      ? [`(upper(legal_name) like '%${upperName}%' OR upper(dba_name) like '%${upperName}%')`]
+      : []),
+  ];
+  const firstWord = startsWithName(escapeSoqlStringLiteral(fmcsaPrefixTokenFromCompanyName(companyName)));
 
   const stateCode = normalizeEmployerStateToFmcsaPhyState(employerState);
-  // '' for a US state, which is asked for alone as before.
+  // '' for a US state, which is asked for alone.
   const countryCode = fmcsaRegionOutsideUs(employerState)?.country || '';
+  const inState = (where) => appendPhyStateToWhere(where, stateCode, countryCode);
 
-  const tryFetch = async (buildUrlFn, selectFields, phyState = '') => {
-    const url = buildUrlFn(companyName, selectFields, phyState, phyState ? countryCode : '');
-    if (!url) return [];
-    const headers = {
-      Accept: 'application/json',
-      'X-App-Token': appToken,
-    };
+  // Without a state the two halves are the same queries; the set keeps each once.
+  const wheres = [...wholeName.map(inState), ...wholeName, inState(firstWord), firstWord];
+  return [...new Set(wheres)].map((where) => censusUrl(FMCSA_SELECT_PEV, where, PEV_NAME_ROWS_ASKED));
+}
+
+/**
+ * Carriers for an employer known by name only, at most five, one of exactly that
+ * name first. A query FMCSA cannot read (400) is passed over: the next one may
+ * still find the carrier. Throws when none was found and any query went
+ * unanswered, so an empty list means FMCSA has none.
+ *
+ * @param {string} companyName
+ * @param {{ appToken?: string, employerState?: string }} [options]
+ * @returns {Promise<Array<Record<string, unknown>>>}
+ */
+export async function fetchFmcsaCarrierCandidatesForPev(companyName, options = {}) {
+  const { appToken, employerState } = options;
+  if (!appToken) return [];
+  const headers = { Accept: 'application/json', 'X-App-Token': appToken };
+  const wanted = comparableName(companyName);
+  const sameName = (row) => [row?.legal_name, row?.dba_name].some((name) => comparableName(name) === wanted);
+
+  let refusal = null;
+  for (const url of buildFmcsaPevSearchUrls(companyName, employerState)) {
     try {
-      return await fetchJson(url, headers, signal);
-    } catch (e) {
-      if (
-        selectFields !== FMCSA_SELECT_MINIMAL &&
-        (e.status === 400 || /unknown column|invalid/i.test(String(e.body || e.message)))
-      ) {
-        const fallbackUrl = buildUrlFn(companyName, FMCSA_SELECT_MINIMAL, phyState, phyState ? countryCode : '');
-        if (!fallbackUrl) return [];
-        return await fetchJson(fallbackUrl, headers, signal);
+      const rows = await fetchJsonPersistently(url, headers);
+      if (rows.length > 0) {
+        return [...rows.filter(sameName), ...rows.filter((row) => !sameName(row))].slice(0, PEV_NAME_ROWS_OFFERED);
       }
-      throw e;
+    } catch (error) {
+      if (error?.status !== 400) throw error;
+      refusal = error;
+      console.warn('[fmcsaEmployerSocrata] FMCSA could not read a search by name', error.message);
     }
-  };
-
-  const runNationalPipeline = async () => {
-    let rows = await tryFetch(
-      buildFmcsaEmployerSearchUrlFromCompanyName,
-      FMCSA_SELECT_EXTENDED,
-      '',
-    );
-    if (rows.length > 0) return rows;
-    rows = await tryFetch(buildFmcsaEmployerLikeSearchUrl, FMCSA_SELECT_EXTENDED, '');
-    return rows;
-  };
-
-  if (stateCode) {
-    let rows = await tryFetch(
-      buildFmcsaEmployerSearchUrlFromCompanyName,
-      FMCSA_SELECT_EXTENDED,
-      stateCode,
-    );
-    if (rows.length > 0) return rows;
-
-    rows = await tryFetch(buildFmcsaEmployerLikeSearchUrl, FMCSA_SELECT_EXTENDED, stateCode);
-    if (rows.length > 0) return rows;
   }
-
-  return runNationalPipeline();
+  if (refusal) throw refusal;
+  return [];
 }

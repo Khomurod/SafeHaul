@@ -518,7 +518,10 @@ a day. One definition in `src/features/signing/utils/signedDate.js` and
 
 **Previous employment verification (PEV).** Any member of the company's team sends a
 request to a past employer, who answers in a token portal (reminders §8) and signs drawn or
-typed (`TEXT_SIGNATURE:<name>`; `signature.js` refuses others). Violation details
+typed (`TEXT_SIGNATURE:<name>`; `signature.js` refuses others). The tab looks up in FMCSA,
+as it opens, the employers not yet asked, so the request dialog opens with the carrier
+found; a lookup that failed is made again with the dialog, which then offers **Try again**.
+FMCSA's email is filled in only when the recruiter chooses the row. Violation details
 are required after a violation; a rehire "No" reason, the follow-up testing plan
 and non-DOT-recordable accidents are optional, kept only after their questions.
 Email and reminders attach a request PDF (`requestPdf.js`, also in the DQ file):
@@ -1360,7 +1363,7 @@ deactivation): a switch shows or hides its menu entry and pages without a reload
 | **Image sources** (Pexels, Unsplash, Openverse; not AI) | Blog article photos: Pexels and Unsplash (with their keys), Openverse (no key) only when they find nothing; an AI check publishes one only at a fit of 7/10 under the owner's rules, never a recent article's; else an approved SafeHaul illustration, its reason in Publication runs. Unsplash photos are hotlinked, reported when chosen and credited with referral links. An article about SafeHaul uses none: it gets its capability's drawn cover, served by `serveBlogPublic` at `/news/covers/`. Older articles get the same, no photo repeated across the blog, through Blog Posts → **Pictures of older articles** (`replaceArticleImages`, rounds within an hourly budget well inside each library's limit; the old record kept in `previousImages`) | Secret Manager (`SAFEHAUL_AI_MEDIA_*`); keys set, masked and never revealed, in Super Admin → Blog Posts → **Image sources** |
 | **Telegram** | Operator alerts (`watchAiAndBlog`), release offers (`offerProductionRelease`) and each home-page contact request (`submitWebsiteLead`: stored in `landing_leads` first, shown in Super Admin → Website Leads, then sent; with no chat it is stored as "Not sent") in the chat connected in Super Admin → System Health. Marketing-site bot **retired** (`LD-R3`; rollback caveat, token rotation: `docs/FIREBASE_HOSTING_RUNBOOK.md`) | Bot token: Secret Manager `SAFEHAUL_AI_ALERTS_TELEGRAM_BOTTOKEN`; chat, `approverId` (pressed Start; only their release press counts), watcher state: `system_jobs/platformAlerts`. `telegramWebhook` (header = token HMAC; release secrets; 120 s) keeps Starts in `…Inbox` (1-day TTL), runs release presses. Server-only |
 | **Company API** (`companyApi`, read-only) | Another service reads submitted applications with a key made in Settings → API Keys (Company Admin) | Hash in `company_api_keys` (server-only); key shown once |
-| **Socrata / Transportation.gov** | Employer lookup: name, trade name or USDOT, active first | Public app token |
+| **Socrata / Transportation.gov** | Employer lookup: name, trade name or USDOT, active first. Initiate PEV: by USDOT, else by name in the employer's state, then anywhere; FMCSA refuses or stalls now and then, so each request gets 8 s and two more tries | Public app token |
 | **GitHub API** | Promotion from Super Admin → Releases or the Telegram button (`runPromotion`). Reads and token minting give up after 15 s (shown as GitHub unreachable); the dispatch that starts a release has no limit of its own | GitHub App credential, server-only |
 
 **Hard boundaries:**
