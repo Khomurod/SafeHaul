@@ -47,6 +47,8 @@ export function useFmcsaEmployerLookup({ employer, socrataToken, companyId, matc
                 if (!live) return;
                 setShown({ loading: false, error: null, rows });
                 onRowsLoaded?.();
+                // For the next time this dialog opens: one the tab did not prepare, such as Resend's.
+                store.refreshCopied(socrataToken);
                 // Below the rows already shown, so that nothing moves under a finger.
                 store.more(query, socrataToken).then((extra) => {
                     if (live && extra.length > 0) setShown((now) => ({ ...now, rows: [...now.rows, ...extra] }));

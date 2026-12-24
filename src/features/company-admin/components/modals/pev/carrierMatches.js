@@ -21,6 +21,7 @@ import {
     isCarrierNamed,
     normalizeEmployerStateToFmcsaPhyState,
 } from '@shared/services/fmcsaEmployerSocrata';
+import { fmcsaRegionOutsideUs } from '@shared/utils/northAmericanRegions';
 import { MAX_EMPLOYERS_PER_REQUEST, carriersFromCopy } from './carriersFromCopy';
 
 const MIN_NAME_LENGTH = 2;
@@ -59,7 +60,8 @@ const hasDot = (row, dot) => usableDot(row?.dot_number) === dot;
 /** Whether the row has the employer's name and, when the employer's state is known, its state. */
 function hasNameAndState(row, { name, state }) {
     const code = normalizeEmployerStateToFmcsaPhyState(state);
-    return isCarrierNamed(row, name) && (!code || row.phy_state === code);
+    const country = fmcsaRegionOutsideUs(state)?.country; // "NL" is in Canada and in Mexico
+    return isCarrierNamed(row, name) && (!code || row.phy_state === code) && (!country || row.phy_country === country);
 }
 
 const byDots = (dots, appToken) => fetchFmcsaCarriersByDot(dots, { appToken, select: FMCSA_SELECT_PEV, persistent: true });
@@ -74,6 +76,8 @@ export function createCarrierMatches(companyId) {
     const adding = new Map();
     /** USDOT number to its rows, for the numbers asked for together. */
     const together = new Map();
+    /** USDOT numbers of the copy's rows whose rows of today are being asked for. */
+    const refreshing = new Set();
     /** Settled once the tab has read the copy and sent its request for the numbers left. */
     let started = Promise.resolve();
 
@@ -191,24 +195,36 @@ export function createCarrierMatches(companyId) {
 
     /**
      * Puts FMCSA's rows of now in place of the copy's: an email may have changed
-     * since the copy was made. A dialog already open keeps what it shows.
+     * since the copy was made. A dialog already open keeps what it shows. True
+     * unless FMCSA failed: the copy's rows then stay, with their day.
      */
     async function refreshCopied(appToken) {
-        const dots = [...new Set([...answers.values()].flat().filter((row) => row.copied_at).map((row) => usableDot(row.dot_number)))];
+        const dots = [...new Set([...answers.values()].flat().filter((row) => row.copied_at).map((row) => usableDot(row.dot_number)))]
+            .filter((dot) => !refreshing.has(dot));
         for (let from = 0; from < dots.length; from += MAX_DOTS_PER_LOOKUP) {
-            const today = await byDots(dots.slice(from, from + MAX_DOTS_PER_LOOKUP), appToken);
-            for (const [key, rows] of answers) {
-                answers.set(key, rows.map((row) => (row.copied_at && today.find((live) => hasDot(live, usableDot(row.dot_number)))) || row));
+            const asked = dots.slice(from, from + MAX_DOTS_PER_LOOKUP);
+            asked.forEach((dot) => refreshing.add(dot));
+            try {
+                const today = await byDots(asked, appToken);
+                for (const [key, rows] of answers) {
+                    answers.set(key, rows.map((row) => (row.copied_at && today.find((live) => hasDot(live, usableDot(row.dot_number)))) || row));
+                }
+            } catch (error) {
+                console.warn('[carrierMatches] FMCSA did not answer for the rows of our copy', error);
+                return false;
+            } finally {
+                asked.forEach((dot) => refreshing.delete(dot));
             }
         }
+        return true;
     }
 
     /**
      * Looks these employers up ahead of the dialog, in the copy and then, for those
      * it does not have, in FMCSA: the USDOT numbers in one request, then by name,
-     * one after another, those it did not find. It stops at FMCSA's first failure,
-     * silently: the copy's rows stay, and for the others the dialog asks again and
-     * says so if that fails too.
+     * one after another, those it did not find. It stops that at FMCSA's first
+     * failure, silently: the dialog asks again and says so if that fails too. The
+     * copy's own rows are then brought up to date, whatever became of the others.
      * @param {() => boolean} stillWanted false once the tab is gone
      */
     async function prepare(queries, appToken, stillWanted) {
@@ -239,12 +255,6 @@ export function createCarrierMatches(companyId) {
                 if (!stillWanted()) return;
                 await once(query, () => askFmcsa(query, appToken));
             }
-            if (!stillWanted()) return;
-            await refreshCopied(appToken);
-            for (const query of asked) {
-                if (!stillWanted()) return;
-                await more(query, appToken);
-            }
         } catch (error) {
             console.warn('[carrierMatches] FMCSA lookup ahead of the dialog', error);
             // The copy may be back by the time a dialog asks.
@@ -252,7 +262,12 @@ export function createCarrierMatches(companyId) {
                 if (!known(query)) copied.delete(keyOf(query));
             }
         }
+        if (!stillWanted() || !(await refreshCopied(appToken))) return;
+        for (const query of asked) {
+            if (!stillWanted()) return;
+            await more(query, appToken);
+        }
     }
 
-    return { known, find, more, prepare };
+    return { known, find, more, refreshCopied, prepare };
 }

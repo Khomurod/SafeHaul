@@ -6,7 +6,7 @@ vi.mock('@shared/services/fmcsaEmployerSocrata', () => ({
     fetchFmcsaCarrierCandidatesForPev: vi.fn(),
     fetchFmcsaCarriersByDot: vi.fn(),
     isCarrierNamed: (row, name) => row.legal_name === name.toUpperCase(),
-    normalizeEmployerStateToFmcsaPhyState: (state) => ({ Arizona: 'AZ', Arkansas: 'AR', Ohio: 'OH' })[state] ?? '',
+    normalizeEmployerStateToFmcsaPhyState: (state) => ({ Arizona: 'AZ', Arkansas: 'AR', 'Newfoundland and Labrador': 'NL' })[state] ?? '',
 }));
 vi.mock('./carriersFromCopy', () => ({ MAX_EMPLOYERS_PER_REQUEST: 25, carriersFromCopy: vi.fn() }));
 
@@ -287,6 +287,27 @@ describe('our own copy of the census', () => {
         expect(many.flatMap(matches.known).some(({ copied_at: day }) => day)).toBe(false);
     });
 
+    it('is refreshed although FMCSA failed for another employer', async () => {
+        const moved = { ...PRIME, email_address: 'new@prime.example.com' };
+        copyHas({ 'New Prime': [copy(PRIME)] });
+        fetchFmcsaCarrierCandidatesForPev.mockRejectedValue(new Error('refused'));
+        fetchFmcsaCarriersByDot.mockResolvedValue([moved]);
+        const matches = createCarrierMatches('company-1');
+        await matches.prepare([swift, prime], 'tok', wanted);
+        expect(matches.known(swift)).toBeNull();
+        expect(matches.known(prime)).toEqual([moved]);
+    });
+
+    it('is refreshed once for two askers, and keeps its rows when FMCSA fails', async () => {
+        copyHas({ 'New Prime': [copy(PRIME)] });
+        refuse();
+        const matches = createCarrierMatches('company-1');
+        await matches.find(prime, 'tok');
+        await expect(Promise.all([matches.refreshCopied('tok'), matches.refreshCopied('tok')])).resolves.toEqual([false, true]);
+        expect(dotsAsked()).toEqual([['3706']]);
+        expect(matches.known(prime)).toEqual([copy(PRIME)]);
+    });
+
     describe('when it has no carrier of that USDOT number', () => {
         const query = { ...swift, dot: '99' };
         const REGISTERED_SINCE = { dot_number: '99', legal_name: 'SWIFT', phy_state: 'AZ' };
@@ -353,6 +374,17 @@ describe('our own copy of the census', () => {
             await expect(matches.more(hunt, 'tok')).resolves.toEqual([CONTAINS]);
             await matches.find({ ...hunt, state: '' }, 'tok');
             await expect(matches.more({ ...hunt, state: '' }, 'tok')).resolves.toEqual([]);
+        });
+
+        it('tells regions of one code apart by their country', async () => {
+            const mexican = { dot_number: '14', legal_name: 'ATLANTIC', phy_state: 'NL', phy_country: 'MX' };
+            const canadian = { ...mexican, dot_number: '15', phy_country: 'CA' };
+            const query = carrierQueryFor({ companyName: 'Atlantic', state: 'Newfoundland and Labrador' });
+            copyHas({ Atlantic: [copy(mexican)] });
+            fetchFmcsaCarrierCandidatesForPev.mockResolvedValue([canadian]);
+            const matches = createCarrierMatches('company-1');
+            await matches.find(query, 'tok');
+            await expect(matches.more(query, 'tok')).resolves.toEqual([canadian]);
         });
 
         it('keeps what it has when FMCSA refuses, and asks again next time', async () => {

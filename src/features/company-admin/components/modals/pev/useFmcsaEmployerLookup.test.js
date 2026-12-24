@@ -35,6 +35,7 @@ describe('useFmcsaEmployerLookup', () => {
         vi.resetAllMocks();
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         fetchFmcsaCarrierCandidatesForPev.mockResolvedValue(ROWS);
+        fetchFmcsaCarriersByDot.mockResolvedValue([]);
     });
 
     it.each([
@@ -135,5 +136,21 @@ describe('useFmcsaEmployerLookup', () => {
         expect(result.current.fmcsaRows).toEqual([alike]);
         act(() => result.current.retryFmcsa());
         await waitFor(() => expect(result.current).toMatchObject({ fmcsaRows: ROWS, fmcsaError: null }));
+    });
+
+    it('brings a copied row up to date for the next opening, leaving this one as it is', async () => {
+        const kept = { dot_number: '42', legal_name: 'Swift LLC', copied_at: '2026-12-24T16:50:00.000Z' };
+        carriersFromCopy.mockResolvedValue([[kept]]);
+        fetchFmcsaCarriersByDot.mockResolvedValue(ROWS);
+        const employer = { ...SWIFT, dotNumber: '42' };
+        const matches = createCarrierMatches('company-1');
+        const { result, unmount } = renderLookup({ employer, matches });
+
+        await waitFor(() => expect(matches.known(carrierQueryFor(employer))).toEqual(ROWS));
+        expect(result.current.fmcsaRows).toEqual([kept]);
+        unmount();
+        expect(renderLookup({ employer, matches }).frames[0].fmcsaRows).toEqual(ROWS);
+        await act(async () => {});
+        expect(fetchFmcsaCarriersByDot).toHaveBeenCalledTimes(1);
     });
 });

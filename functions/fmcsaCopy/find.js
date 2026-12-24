@@ -60,10 +60,11 @@ exports.findFmcsaCarriers = onCall({
     if (!request.auth) throw new HttpsError('unauthenticated', 'Login required.');
     const companyId = companyIdOf(request.data?.companyId);
     const employers = employersOf(request.data?.employers);
-    const [, copy] = await Promise.all([
-        assertCompanyAccessForRequest(request, companyId, 'findFmcsaCarriers'),
-        copyInUse(),
-    ]);
+    await assertCompanyAccessForRequest(request, companyId, 'findFmcsaCarriers');
+    const copy = await copyInUse().catch((error) => {
+        console.error(`[fmcsaCopy] state not read code=${error?.code || error?.name || 'unknown'}`);
+        return null;
+    });
     if (!copy) return { loadedAt: null, carriers: employers.map(() => []) };
     const carriers = [];
     for (let from = 0; from < employers.length; from += AT_ONCE) {

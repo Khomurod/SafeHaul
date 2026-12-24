@@ -116,6 +116,12 @@ describe('findFmcsaCarriers', () => {
         await expect(ask([{ dot: '3706', name: 'New Prime', state: '' }])).resolves.toEqual({ loadedAt: null, carriers: [[]] });
     });
 
+    it('answers "none" when it cannot read which copy is in use', async () => {
+        jest.spyOn(mockFirestore.db, 'collection').mockImplementation(() => { throw Object.assign(new Error('Firestore is down'), { code: 14 }); });
+        await expect(ask([{ dot: '3706' }])).resolves.toEqual({ loadedAt: null, carriers: [[]] });
+        expect(console.error.mock.calls).toEqual([['[fmcsaCopy] state not read code=14']]);
+    });
+
     it('loses one employer, not the others, to a file it cannot read', async () => {
         mockFiles.delete(pathOf('b', 'dot', dotShard('3706')));
         const answer = await ask([{ dot: '3706', name: 'New Prime', state: '' }, { dot: '', name: 'Swift Transportation', state: 'AZ' }]);
