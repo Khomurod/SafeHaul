@@ -13,6 +13,7 @@ const { SHARDS, dotShard, readShard } = require('./files');
 const { nameKey, nameShard, PREFIX_LENGTH } = require('./names');
 
 const STATE = COLUMNS.indexOf('phy_state');
+const COUNTRY = COLUMNS.indexOf('phy_country');
 const STATUS = COLUMNS.indexOf('status_code');
 
 /** As many as the verification request offers. */
@@ -39,20 +40,23 @@ async function carrierByDot(place, dot) {
  * then the ones in that state, then the ones still in business.
  *
  * @param {string} place where the copy in use is (`current.place`)
- * @param {{ name: string, state?: string }} employer `state` as FMCSA writes it: "TX"
+ * @param {{ name: string, state?: string, country?: string }} employer `state` and
+ *   `country` as FMCSA writes them, "TX", "US"; the country only when the state's
+ *   code is another country's too
  * @returns {Promise<object[]>}
  */
-async function carriersByName(place, { name, state = '' }) {
+async function carriersByName(place, { name, state = '', country = '' }) {
     const wanted = nameKey(name);
     if (!wanted) return [];
     const inState = String(state || '').trim().toUpperCase();
+    const isLocal = (row) => row[STATE] === inState && (!country || row[COUNTRY] === country);
     const found = [];
     for (const [legal, trade, ...row] of await readShard(place, 'name', nameShard(wanted, SHARDS.name))) {
         const exact = legal === wanted || trade === wanted;
         // The names a short text begins are spread over many files: a few of them here would be chance.
         const begins = wanted.length >= PREFIX_LENGTH && (legal.startsWith(wanted) || trade.startsWith(wanted));
         if (!exact && !begins) continue;
-        const rank = (exact ? 4 : 0) + (inState && row[STATE] === inState ? 2 : 0) + (row[STATUS] === 'A' ? 1 : 0);
+        const rank = (exact ? 4 : 0) + (inState && isLocal(row) ? 2 : 0) + (row[STATUS] === 'A' ? 1 : 0);
         found.push({ row, rank, length: Math.min(...[legal, trade].filter((key) => key.startsWith(wanted)).map((key) => key.length)) });
     }
     // Of equals, the name closest to what was asked, and then the oldest number.

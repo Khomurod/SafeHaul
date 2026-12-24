@@ -55,7 +55,7 @@ export function useFmcsaEmployerLookup({ employer, socrataToken, companyId, matc
             (error) => {
                 if (!live) return;
                 console.warn('[PEVRequestModal] FMCSA lookup', error);
-                setShown({ loading: false, error: 'Could not load FMCSA registry suggestions.', rows: [] });
+                setShown({ loading: false, error: 'Could not load FMCSA registry suggestions.', rows: error?.rows ?? [] });
             },
         );
         return () => { live = false; };

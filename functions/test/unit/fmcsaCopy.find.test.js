@@ -87,6 +87,23 @@ describe('findFmcsaCarriers', () => {
         expect(names(await ask([{ dot: '777', name: 'New Prime, Inc.', state: 'MO' }]))).toEqual([['NEW PRIME INC']]);
     });
 
+    it('ranks a region by its country too: "NL" is in Canada and in Mexico', async () => {
+        const files = new CopyFiles();
+        for (const row of [
+            carrier(1, { legal_name: 'ATLANTIC NORTE', phy_state: 'NL', phy_country: 'MX' }),
+            carrier(2, { legal_name: 'ATLANTIC HAULAGE', phy_state: 'NL', phy_country: 'CA' }),
+        ]) files.add(COLUMNS.map((column) => row[column] ?? ''));
+        await files.save('b', null, { sleep: async () => {} });
+        const employer = { dot: '', name: 'Atlantic', state: 'NL' };
+        const answer = await ask([{ ...employer, country: 'CA' }, { ...employer, country: 'MX' }]);
+        expect(names(answer).map(([first]) => first)).toEqual(['ATLANTIC HAULAGE', 'ATLANTIC NORTE']);
+    });
+
+    it('answers for a full list, each in its place', async () => {
+        const employers = Array.from({ length: 25 }, (_, index) => ({ dot: index % 2 ? '3706' : '54283' }));
+        expect(names(await ask(employers))).toEqual(employers.map(({ dot }) => [dot === '3706' ? 'NEW PRIME INC' : 'SWIFT TRANSPORTATION LLC']));
+    });
+
     it('reads a value that is no text as none', async () => {
         expect(names(await ask([{ dot: { a: 1 }, name: ['x'], state: null }, null]))).toEqual([[], []]);
     });

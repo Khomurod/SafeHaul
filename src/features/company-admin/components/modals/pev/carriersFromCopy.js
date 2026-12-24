@@ -6,6 +6,7 @@
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '@lib/firebase';
 import { normalizeEmployerStateToFmcsaPhyState } from '@shared/services/fmcsaEmployerSocrata';
+import { fmcsaRegionOutsideUs } from '@shared/utils/northAmericanRegions';
 
 /** As many employers as the server takes in one request. */
 export const MAX_EMPLOYERS_PER_REQUEST = 25;
@@ -23,7 +24,12 @@ export const COPY_ANSWER_MS = 8000;
 export async function carriersFromCopy(companyId, queries) {
     const { data } = await httpsCallable(functions, 'findFmcsaCarriers', { timeout: COPY_ANSWER_MS })({
         companyId,
-        employers: queries.map(({ dot, name, state }) => ({ dot, name, state: normalizeEmployerStateToFmcsaPhyState(state) })),
+        employers: queries.map(({ dot, name, state }) => ({
+            dot,
+            name,
+            state: normalizeEmployerStateToFmcsaPhyState(state),
+            country: fmcsaRegionOutsideUs(state)?.country || '', // "NL" is in Canada and in Mexico
+        })),
     });
     return queries.map((_query, index) => (data?.carriers?.[index] || []).map((row) => ({ ...row, copied_at: data.loadedAt })));
 }

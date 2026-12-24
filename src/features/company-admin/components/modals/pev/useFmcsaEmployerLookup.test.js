@@ -7,10 +7,11 @@ vi.mock('@shared/services/fmcsaEmployerSocrata', () => ({
     fetchFmcsaCarrierCandidatesForPev: vi.fn(),
     fetchFmcsaCarriersByDot: vi.fn(),
     isCarrierNamed: () => false,
+    normalizeEmployerStateToFmcsaPhyState: (state) => state,
 }));
 vi.mock('./carriersFromCopy', () => ({ MAX_EMPLOYERS_PER_REQUEST: 25, carriersFromCopy: vi.fn() }));
 
-import { fetchFmcsaCarrierCandidatesForPev } from '@shared/services/fmcsaEmployerSocrata';
+import { fetchFmcsaCarrierCandidatesForPev, fetchFmcsaCarriersByDot } from '@shared/services/fmcsaEmployerSocrata';
 import { carriersFromCopy } from './carriersFromCopy';
 import { carrierQueryFor, createCarrierMatches } from './carrierMatches';
 import { useFmcsaEmployerLookup } from './useFmcsaEmployerLookup';
@@ -122,5 +123,17 @@ describe('useFmcsaEmployerLookup', () => {
         expect(result.current.fmcsaRows).toEqual([kept, ...ROWS]);
         // `onRowsLoaded` clears the chosen carrier: not again for rows added below it.
         expect(onRowsLoaded).toHaveBeenCalledTimes(1);
+    });
+
+    it('says FMCSA did not answer for the USDOT number, beside our copy\'s companies of a like name', async () => {
+        const alike = { dot_number: '7', legal_name: 'SWIFT TRANSPORTATION', copied_at: '2026-12-24T16:50:00.000Z' };
+        carriersFromCopy.mockResolvedValue([[alike]]);
+        fetchFmcsaCarriersByDot.mockRejectedValueOnce(new Error('refused')).mockResolvedValue(ROWS);
+        const { result } = renderLookup({ employer: { ...SWIFT, dotNumber: '42' }, companyId: 'company-1' });
+
+        await waitFor(() => expect(result.current.fmcsaError).toMatch(/Could not load FMCSA/i));
+        expect(result.current.fmcsaRows).toEqual([alike]);
+        act(() => result.current.retryFmcsa());
+        await waitFor(() => expect(result.current).toMatchObject({ fmcsaRows: ROWS, fmcsaError: null }));
     });
 });

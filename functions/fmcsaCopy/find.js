@@ -6,8 +6,8 @@
  * The company's team or a Super Admin may ask. The census is public: the check
  * keeps strangers from running lookups at our cost, not a secret.
  *
- * `{ companyId, employers: [{ dot, name, state }] }`, `state` as FMCSA writes it
- * ("TX"), answers `{ loadedAt, carriers }`: when the copy was made, and for each
+ * `{ companyId, employers: [{ dot, name, state, country }] }`, the last two as FMCSA
+ * writes them ("TX"; a country only outside the US), answers `{ loadedAt, carriers }`: when the copy was made, and for each
  * employer, in the order asked, its rows as FMCSA's own answer has them. By the
  * USDOT number first, by name when the copy has no carrier of that number. An
  * empty list says only that the copy has none, or could not be read: the screen
@@ -19,9 +19,11 @@ const { assertCompanyAccessForRequest } = require('../shared/companyAccess');
 const { carrierByDot, carriersByName } = require('./lookup');
 const { copyInUse } = require('./state');
 
-/** As many as one driver's record lists, and more: the screen sends the rest one by one. */
+/** More than one driver's record lists. */
 const MOST_EMPLOYERS = 25;
 const LONGEST_NAME = 200;
+/** A file of a common beginning ("AMERI") holds tens of thousands of names: few are open at once. */
+const AT_ONCE = 4;
 
 const textOf = (value) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, LONGEST_NAME) : '');
 
@@ -37,22 +39,24 @@ function employersOf(value) {
         throw new HttpsError('invalid-argument', `Between 1 and ${MOST_EMPLOYERS} employers are required.`);
     }
     return value.map((employer) => ({
-        dot: textOf(employer?.dot), name: textOf(employer?.name), state: textOf(employer?.state),
+        dot: textOf(employer?.dot), name: textOf(employer?.name), state: textOf(employer?.state), country: textOf(employer?.country),
     }));
 }
 
 /** One employer's carriers. A file of the copy that cannot be read costs the others nothing. */
-async function find(place, { dot, name, state }) {
+async function find(place, { dot, ...named }) {
     try {
         const carrier = await carrierByDot(place, dot);
-        return carrier ? [carrier] : await carriersByName(place, { name, state });
+        return carrier ? [carrier] : await carriersByName(place, named);
     } catch (error) {
         console.error(`[fmcsaCopy] lookup failed code=${error?.code || error?.name || 'unknown'}`);
         return [];
     }
 }
 
-exports.findFmcsaCarriers = onCall({ cors: true, memory: '512MiB', timeoutSeconds: 30 }, async (request) => {
+exports.findFmcsaCarriers = onCall({
+    cors: true, memory: '1GiB', concurrency: 4, timeoutSeconds: 30,
+}, async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Login required.');
     const companyId = companyIdOf(request.data?.companyId);
     const employers = employersOf(request.data?.employers);
@@ -61,8 +65,9 @@ exports.findFmcsaCarriers = onCall({ cors: true, memory: '512MiB', timeoutSecond
         copyInUse(),
     ]);
     if (!copy) return { loadedAt: null, carriers: employers.map(() => []) };
-    return {
-        loadedAt: copy.loadedAt,
-        carriers: await Promise.all(employers.map((employer) => find(copy.place, employer))),
-    };
+    const carriers = [];
+    for (let from = 0; from < employers.length; from += AT_ONCE) {
+        carriers.push(...await Promise.all(employers.slice(from, from + AT_ONCE).map((employer) => find(copy.place, employer))));
+    }
+    return { loadedAt: copy.loadedAt, carriers };
 });

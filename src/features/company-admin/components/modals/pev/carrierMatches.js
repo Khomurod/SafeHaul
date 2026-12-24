@@ -3,10 +3,11 @@
  * the tab opens, so the request dialog can show its carrier at once.
  *
  * SafeHaul's own copy of the census is asked first: it answers at once, also while
- * FMCSA refuses. FMCSA itself is asked for the employers the copy does not have,
- * or when the copy gives no answer. Of the copy's own carriers it is asked too, in
- * the background: for their rows of today (`refreshCopied`) and, when none has
- * exactly the employer's name, for others the copy's search cannot find (`more`).
+ * FMCSA refuses. FMCSA itself is asked for the employers the copy does not have, a
+ * USDOT number it lacks among them, or when the copy gives no answer. About the
+ * copy's own carriers it is asked too, in the background: for their rows of today
+ * (`refreshCopied`) and, when none is surely the employer, for others the copy's
+ * search cannot find (`more`).
  *
  * One store lives as long as its tab. It holds answers only: a lookup that failed
  * is not kept, so opening the dialog, or Try again, asks anew. Two askers for the
@@ -18,6 +19,7 @@ import {
     fetchFmcsaCarrierCandidatesForPev,
     fetchFmcsaCarriersByDot,
     isCarrierNamed,
+    normalizeEmployerStateToFmcsaPhyState,
 } from '@shared/services/fmcsaEmployerSocrata';
 import { MAX_EMPLOYERS_PER_REQUEST, carriersFromCopy } from './carriersFromCopy';
 
@@ -52,6 +54,14 @@ export const canLookUp = (query) => Boolean(query.dot) || query.name.length >= M
 
 const keyOf = ({ name, state, dot }) => JSON.stringify([dot, name.toUpperCase(), state.toUpperCase()]);
 
+const hasDot = (row, dot) => usableDot(row?.dot_number) === dot;
+
+/** Whether the row has the employer's name and, when the employer's state is known, its state. */
+function hasNameAndState(row, { name, state }) {
+    const code = normalizeEmployerStateToFmcsaPhyState(state);
+    return isCarrierNamed(row, name) && (!code || row.phy_state === code);
+}
+
 const byDots = (dots, appToken) => fetchFmcsaCarriersByDot(dots, { appToken, select: FMCSA_SELECT_PEV, persistent: true });
 
 /** @param {string} [companyId] whose team is asking; the copy is not asked without it */
@@ -74,7 +84,7 @@ export function createCarrierMatches(companyId) {
     async function askTogether(dots, appToken) {
         const batch = byDots(dots, appToken);
         for (const dot of dots) {
-            const own = batch.then((rows) => rows.filter((row) => usableDot(row?.dot_number) === dot));
+            const own = batch.then((rows) => rows.filter((row) => hasDot(row, dot)));
             own.catch(() => {}); // reported once, through `batch`
             together.set(dot, own);
         }
@@ -89,14 +99,13 @@ export function createCarrierMatches(companyId) {
     /**
      * The copy's rows for each of these employers, asked for in one request, which
      * a dialog opened meanwhile waits for. It never fails: without an answer there
-     * are no rows, and the next asker asks the copy again.
+     * are no rows. It is asked again only once FMCSA has failed too (`askFmcsa`).
      */
     function inCopy(queries) {
         const asked = new Map(queries.map((query) => [keyOf(query), query]).filter(([key]) => !copied.has(key)));
         if (companyId && asked.size > 0) {
             const answer = carriersFromCopy(companyId, [...asked.values()]).catch((error) => {
                 console.warn('[carrierMatches] our copy of the census did not answer', error);
-                for (const key of asked.keys()) copied.delete(key);
                 return [];
             });
             [...asked.keys()].forEach((key, index) => copied.set(key, answer.then((found) => found[index] ?? [])));
@@ -104,46 +113,63 @@ export function createCarrierMatches(companyId) {
         return Promise.all(queries.map((query) => copied.get(keyOf(query)) ?? []));
     }
 
+    /** Whether the copy's rows will do without FMCSA: not when they lack the employer's own USDOT number. */
+    const answersFor = (kept, { dot }) => kept.length > 0 && (!dot || kept.some((row) => hasDot(row, dot)));
+
     async function ask(query, appToken) {
         const [kept] = await inCopy([query]);
-        if (kept.length > 0) return kept;
+        if (answersFor(kept, query)) return kept;
         await started;
         return askFmcsa(query, appToken);
     }
 
-    async function askFmcsa({ name, state, dot }, appToken) {
-        const rows = dot ? await (together.get(dot) ?? byDots([dot], appToken)) : [];
-        if (rows.length > 0 || name.length < MIN_NAME_LENGTH) return rows;
-        return fetchFmcsaCarrierCandidatesForPev(name, { appToken, employerState: state });
+    /**
+     * FMCSA's rows, by USDOT number and then by name; the copy's of a like name when
+     * FMCSA has none. A failure carries those as `error.rows`, to show beside it.
+     */
+    async function askFmcsa(query, appToken) {
+        const { name, state, dot } = query;
+        const kept = (await copied.get(keyOf(query))) ?? [];
+        try {
+            const rows = dot ? await (together.get(dot) ?? byDots([dot], appToken)) : [];
+            if (rows.length > 0) return rows;
+            const named = name.length < MIN_NAME_LENGTH ? []
+                : await fetchFmcsaCarrierCandidatesForPev(name, { appToken, employerState: state });
+            return named.length > 0 ? named : kept;
+        } catch (error) {
+            if (kept.length === 0) copied.delete(keyOf(query));
+            throw Object.assign(new Error(error.message, { cause: error }), { rows: kept });
+        }
     }
 
     /** The kept rows, or null when this employer has not been answered for yet. */
     const known = (query) => answers.get(keyOf(query)) ?? null;
 
-    /** The rows for one employer: kept, already being asked for, or asked for now. */
-    async function find(query, appToken) {
+    /** One lookup at a time for one employer; its answer is kept. */
+    async function once(query, lookUp) {
         const key = keyOf(query);
         if (answers.has(key)) return answers.get(key);
         if (!running.has(key)) {
-            running.set(key, ask(query, appToken)
+            running.set(key, lookUp()
                 .then((rows) => { answers.set(key, rows); return rows; })
                 .finally(() => { running.delete(key); }));
         }
         return running.get(key);
     }
 
+    /** The rows for one employer: kept, already being asked for, or asked for now. */
+    const find = (query, appToken) => once(query, () => ask(query, appToken));
+
     /**
-     * The carriers FMCSA finds beyond the copy's, to list below them. The copy has no
-     * carrier registered since, and finds only names that begin as the employer's does;
-     * FMCSA also finds "J B HUNT TRANSPORT" for "Hunt Transport". None when the copy
-     * had the carrier of that number, or without a number of exactly that name, and
-     * none when FMCSA does not answer.
+     * The carriers FMCSA finds by name beyond the copy's, to list below them: the copy
+     * finds only names that begin as the employer's does, FMCSA also "J B HUNT
+     * TRANSPORT" for "Hunt Transport". None when the copy had a carrier of exactly that
+     * name in the employer's state, and none when FMCSA does not answer.
      */
     async function more(query, appToken) {
         const key = keyOf(query);
         const kept = (await copied.get(key)) ?? [];
-        const isTheOne = (row) => (query.dot ? usableDot(row.dot_number) === query.dot : isCarrierNamed(row, query.name));
-        if (kept.length === 0 || kept.some(isTheOne)) return [];
+        if (query.dot || kept.length === 0 || kept.some((row) => hasNameAndState(row, query))) return [];
         if (!adding.has(key)) {
             const listed = new Set(kept.map((row) => usableDot(row.dot_number)));
             adding.set(key, askFmcsa(query, appToken).then(
@@ -164,16 +190,16 @@ export function createCarrierMatches(companyId) {
     }
 
     /**
-     * Puts FMCSA's rows of now in place of the copy's, in one request: an email may
-     * have changed since the copy was made. A dialog already open keeps what it shows.
+     * Puts FMCSA's rows of now in place of the copy's: an email may have changed
+     * since the copy was made. A dialog already open keeps what it shows.
      */
     async function refreshCopied(appToken) {
-        const dots = [...new Set([...answers.values()].flat().filter((row) => row.copied_at).map((row) => usableDot(row.dot_number)))]
-            .slice(0, MAX_DOTS_PER_LOOKUP);
-        if (dots.length === 0) return;
-        const today = new Map((await byDots(dots, appToken)).map((row) => [usableDot(row.dot_number), row]));
-        for (const [key, rows] of answers) {
-            answers.set(key, rows.map((row) => (row.copied_at && today.get(usableDot(row.dot_number))) || row));
+        const dots = [...new Set([...answers.values()].flat().filter((row) => row.copied_at).map((row) => usableDot(row.dot_number)))];
+        for (let from = 0; from < dots.length; from += MAX_DOTS_PER_LOOKUP) {
+            const today = await byDots(dots.slice(from, from + MAX_DOTS_PER_LOOKUP), appToken);
+            for (const [key, rows] of answers) {
+                answers.set(key, rows.map((row) => (row.copied_at && today.find((live) => hasDot(live, usableDot(row.dot_number)))) || row));
+            }
         }
     }
 
@@ -192,7 +218,7 @@ export function createCarrierMatches(companyId) {
         let batch;
         started = inCopy(asked).then((kept) => {
             kept.forEach((rows, index) => {
-                if (rows.length > 0) answers.set(keyOf(asked[index]), rows);
+                if (answersFor(rows, asked[index])) answers.set(keyOf(asked[index]), rows);
             });
             if (!stillWanted()) return;
             waiting = unanswered.filter((query) => !known(query));
@@ -211,7 +237,7 @@ export function createCarrierMatches(companyId) {
             // The found ones first: they need no further request.
             for (const query of [...found, ...waiting.filter((each) => !found.has(each))]) {
                 if (!stillWanted()) return;
-                await find(query, appToken);
+                await once(query, () => askFmcsa(query, appToken));
             }
             if (!stillWanted()) return;
             await refreshCopied(appToken);
@@ -221,6 +247,10 @@ export function createCarrierMatches(companyId) {
             }
         } catch (error) {
             console.warn('[carrierMatches] FMCSA lookup ahead of the dialog', error);
+            // The copy may be back by the time a dialog asks.
+            for (const query of waiting) {
+                if (!known(query)) copied.delete(keyOf(query));
+            }
         }
     }
 

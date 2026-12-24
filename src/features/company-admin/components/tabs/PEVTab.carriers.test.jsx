@@ -109,19 +109,29 @@ describe('PEVTab and FMCSA\'s census', () => {
         });
 
         it('shows the copy\'s carrier and its day while FMCSA refuses', async () => {
-            globalThis.fetch.mockImplementation(async () => ({ ok: false, status: 429, text: async () => 'Too many requests' }));
-            renderTab({ employers: EMPLOYERS });
-            await waitFor(() => expect(asked()).toHaveLength(1));
-            expect(fnMocks.httpsCallable.mock.calls.map(([, name]) => name)).toEqual(['findFmcsaCarriers']);
-            expect(fnMocks.callable.mock.calls[0][0].employers.map(({ name }) => name)).toEqual(['New Prime Inc', 'KX77 Inc', 'Swift Transportation']);
+            vi.useFakeTimers();
+            try {
+                globalThis.fetch.mockImplementation(async () => ({ ok: false, status: 429, text: async () => 'Too many requests' }));
+                renderTab({ employers: EMPLOYERS });
+                await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+                expect(fnMocks.httpsCallable.mock.calls.map(([, name]) => name)).toEqual(['findFmcsaCarriers']);
+                expect(fnMocks.callable.mock.calls[0][0].employers.map(({ name }) => name)).toEqual(['New Prime Inc', 'KX77 Inc', 'Swift Transportation']);
 
-            initiate(0);
-            const row = screen.getByTestId('fmcsa-row-0');
-            expect(row).toHaveTextContent('Includes an email from FMCSA (as of Dec 24, 2026). Tap to fill it in');
-            fireEvent.click(row);
-            expect(row).toHaveTextContent('Email from FMCSA (as of Dec 24, 2026) filled into the form');
-            expect(screen.getByLabelText('Recipient Email Address')).toHaveValue('hr@prime.test');
-            await act(async () => {});
+                initiate(0);
+                const row = screen.getByTestId('fmcsa-row-0');
+                expect(row).toHaveTextContent('Includes an email from FMCSA (as of Dec 24, 2026). Tap to fill it in');
+                await act(async () => {});
+                fireEvent.click(row);
+                expect(row).toHaveTextContent('Email from FMCSA (as of Dec 24, 2026) filled into the form');
+                expect(screen.getByLabelText('Recipient Email Address')).toHaveValue('hr@prime.test');
+
+                // The one request for today's rows, tried three times: nothing on screen changes with its failure.
+                await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+                expect(asked()).toEqual(Array(3).fill('dot_number in (3706, 9990077, 54283)'));
+                expect(row).toHaveTextContent('Email from FMCSA (as of Dec 24, 2026) filled into the form');
+            } finally {
+                vi.useRealTimers();
+            }
         });
 
         it('shows FMCSA\'s row of today, without a day, once FMCSA has answered', async () => {
@@ -131,7 +141,7 @@ describe('PEVTab and FMCSA\'s census', () => {
             initiate(0);
             expect(screen.getByTestId('fmcsa-row-0')).toHaveTextContent('Includes an email from FMCSA. Tap to fill it in');
             await act(async () => {});
-            expect(asked()).toHaveLength(1);
+            expect(asked()).toEqual(['dot_number in (3706, 9990077, 54283)']);
         });
     });
 
