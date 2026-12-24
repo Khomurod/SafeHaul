@@ -918,14 +918,9 @@ authorization is answered on the Violations step (`consent-mvr`); on Consent
 each other agreement has its own page, then the certification ending with the
 exact 391.21(b)(12) sentence, and the signature. An acceptance counts only at
 the version on screen and binds the submission to it. **An acceptance's IP is
-the one the server saw**, never a field the browser sends. Known gap: 1st-generation
-functions (this submission, application drafts, agreements, guest uploads, CDL
-and report parsing) still read Express's `req.ip`, the first X-Forwarded-For
-entry, which a caller can write, for that IP and their rate limits; each such read
-logs `[clientIpObservation]` (whether `trustedClientIp` agrees, no address) so
-logs can settle the switch. The 2nd generation uses `trustedClientIp` (verified
-live), and so does the 1st-generation referral interest form; the rest of the 1st
-waits for that observation (`docs/code-cleanup/README.md`, Ч1.1). `legacy-1` bodies are a
+the one the server saw**, never a field the browser sends. Every public callable, 1st and 2nd generation, takes that IP and its rate-limit
+key from `trustedClientIp`, never Express's `req.ip`, which a forged
+X-Forwarded-For writes (a test scans for it). `legacy-1` bodies are a
 **frozen forensic record — never edit them**; `clearinghouseConsent` has no
 `legacy-1`, so reconstruction cannot attribute a consent nobody gave.
 **Applications from before the MVR authorization have no acceptance for it**,

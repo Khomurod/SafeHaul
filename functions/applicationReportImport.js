@@ -20,7 +20,7 @@ const { checkRateLimit } = require('./shared/rateLimiter');
 const { assertCompanyAcceptingIntake } = require('./shared/companyTenant');
 const { extractReportSuggestions, KINDS } = require('./ai/tasks/reportExtraction');
 const { failureKind } = require('./ai/router/errors');
-const { observedLegacyIp } = require('./shared/clientIp');
+const { trustedClientIp } = require('./shared/clientIp');
 
 const MAX_PAGES = 5;
 const MAX_IMAGE_CHARS = 4 * 1024 * 1024;
@@ -97,7 +97,7 @@ exports.extractApplicationReport = functions
             throw new functions.https.HttpsError('failed-precondition', 'This carrier has not enabled report import.');
         }
 
-        const clientIp = observedLegacyIp(context.rawRequest, 'report_import') || 'unknown_guest';
+        const clientIp = trustedClientIp(context.rawRequest);
         const allowed = await checkRateLimit(`report_import_${clientIp}`, 6, 60, 'closed');
         if (!allowed) {
             throw new functions.https.HttpsError('resource-exhausted', 'Too many import attempts. Please wait a minute and try again.');

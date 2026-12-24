@@ -37,31 +37,27 @@ describe('forwardedChain', () => {
     });
 });
 
-describe('observedLegacyIp', () => {
-    const { logger } = require('firebase-functions');
-    const { observedLegacyIp } = require('../../shared/clientIp');
-    let info;
-    beforeEach(() => { info = jest.spyOn(logger, 'info').mockImplementation(() => {}); });
-    afterEach(() => { info.mockRestore(); });
-
-    it("returns Express's address unchanged, as the 1st generation used it", () => {
-        expect(observedLegacyIp(xff('6.6.6.6, 203.0.113.9', '6.6.6.6'), 'draft')).toBe('6.6.6.6');
-        expect(observedLegacyIp({ headers: {} }, 'draft')).toBeUndefined();
-        expect(observedLegacyIp(undefined, 'draft')).toBeUndefined();
+describe('the address every public callable reads', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const root = path.join(__dirname, '../..');
+    const runtimeFiles = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        if (['node_modules', 'test', 'lib'].includes(entry.name)) return [];
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) return runtimeFiles(full);
+        return entry.name.endsWith('.js') ? [full] : [];
     });
 
-    it('logs whether the trusted address agrees, and never an address', () => {
-        observedLegacyIp(xff('203.0.113.9', '203.0.113.9'), 'guest_submit');
-        observedLegacyIp(xff('6.6.6.6, 203.0.113.9', '6.6.6.6'), 'guest_submit');
-        expect(info.mock.calls).toEqual([
-            ['[clientIpObservation]', { surface: 'guest_submit', same: true, entries: 1 }],
-            ['[clientIpObservation]', { surface: 'guest_submit', same: false, entries: 2 }],
-        ]);
-        expect(JSON.stringify(info.mock.calls)).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
+    it("never takes Express's req.ip, which a forged X-Forwarded-For writes", () => {
+        const readers = runtimeFiles(root)
+            .filter((file) => /rawRequest(\?\.|\.|\s*&&\s*context\.rawRequest\.)ip\b/.test(fs.readFileSync(file, 'utf8')))
+            .map((file) => path.relative(root, file));
+        expect(readers).toEqual([]);
     });
 
-    it('still answers when logging fails', () => {
-        info.mockImplementation(() => { throw new Error('logging down'); });
-        expect(observedLegacyIp(xff('203.0.113.9', '203.0.113.9'), 'draft')).toBe('203.0.113.9');
+    it('rate-limits a guest draft by the address the front end saw, not one the caller wrote', () => {
+        const { clientIp } = require('../../drafts/identity');
+        const forged = { rawRequest: { headers: { 'x-forwarded-for': '6.6.6.6, 203.0.113.9' }, ip: '6.6.6.6' } };
+        expect(clientIp(forged)).toBe('203.0.113.9');
     });
 });
