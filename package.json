@@ -94,7 +94,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "fake-indexeddb": "^6.2.9",
-    "firebase-tools": "^15.40.0",
+    "firebase-tools": "^16.0.0",
     "globals": "^17.15.0",
     "happy-dom": "^21.0.4",
     "playwright": "^1.59.1",
