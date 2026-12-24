@@ -171,6 +171,11 @@ export const NOT_SOURCE_FORMATS = Object.freeze([
     reason: 'Deploy-time upload exclusions for Cloud Functions — the same shape as '
       + '.gitignore, and shortening it would upload more, not simplify anything.',
   },
+  {
+    extension: '.lock',
+    reason: 'One file, .storybook/storybook.lock: a record that Storybook\'s own command line '
+      + 'writes, asks to have committed and says not to edit by hand.',
+  },
 ]);
 
 /**
