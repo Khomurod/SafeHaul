@@ -60,6 +60,14 @@ const config = {
     defaultName: 'Documentation',
   },
 
+  // The components are plain JavaScript. Storybook 11's default reader takes
+  // props from TypeScript types and leaves 27 of the 45 props tables short or
+  // empty; `react-docgen` reads them from the code. Storybook 12 removes this
+  // switch.
+  features: {
+    docgenServer: false,
+  },
+
   viteFinal: async (viteConfig) => {
     // The application build pins a single `index.html` entry; Storybook
     // supplies its own, so that is dropped rather than inherited. Sourcemaps
