@@ -35,7 +35,7 @@ const { preserveApplicationPdf } = require('./shared/preserveApplicationPdf');
 const { assertCompanyEditsSeen, seenRevisionOf } = require('./shared/companyEdits');
 const { markSubmittedUploads } = require('./shared/guestUploads');
 const { stepLimit, withinStep } = require('./shared/withinStep');
-const { observedLegacyIp } = require('./shared/clientIp');
+const { trustedClientIp } = require('./shared/clientIp');
 const { notifyPreparer, preparerAssignment } = require('./shared/preparedApplicationOwner');
 
 /**
@@ -172,7 +172,7 @@ exports.submitGuestApplication = functions
     .https.onCall(async (data, context) => {
         const answerBy = Date.now() + ANSWER_WITHIN_MS;
         const { checkRateLimit } = require('./shared/rateLimiter');
-        const clientIp = observedLegacyIp(context.rawRequest, 'guest_submit') || 'unknown';
+        const clientIp = trustedClientIp(context.rawRequest);
         const allowed = await checkRateLimit(`guest_submit_${clientIp}`, 5, 60, 'closed');
         if (!allowed) {
             throw new functions.https.HttpsError(

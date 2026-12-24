@@ -22,7 +22,7 @@
 
 const functions = require('firebase-functions/v1');
 const { db } = require('./firebaseAdmin');
-const { observedLegacyIp } = require('./shared/clientIp');
+const { trustedClientIp } = require('./shared/clientIp');
 const {
     CURRENT_AGREEMENT_VERSION,
     resolveAgreementSet,
@@ -101,7 +101,7 @@ exports.getApplicationAgreements = functions
     .runWith({ memory: '256MB', timeoutSeconds: 15 })
     .https.onCall(async (data, context) => {
         const { checkRateLimit } = require('./shared/rateLimiter');
-        const clientIp = observedLegacyIp(context && context.rawRequest, 'agreements') || 'unknown';
+        const clientIp = trustedClientIp(context && context.rawRequest);
         // Read-only public boilerplate, so the ceiling is generous — but an open
         // endpoint still must not be a free amplification target. Fails OPEN so a
         // limiter outage cannot block applicants from reading what they must sign.
