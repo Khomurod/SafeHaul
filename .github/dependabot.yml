@@ -15,6 +15,18 @@
 #   major version always gets its own pull request, because it may need work
 #   (exceljs 3.x is the known one today).
 # - The five GitHub Actions the workflows pin are grouped too.
+#
+# And two for what a pull request of the bot's could never pass on its own:
+#
+# - Storybook's packages accept only each other's version, so they arrive as one
+#   pull request, a major version included.
+# - `ignore` lists what we update by hand, because it needs more than a version:
+#   - Playwright: a new one brings a new Chromium, which redraws the pixel
+#     baselines. Raise `playwright` and `@playwright/test` together, then take
+#     the images from that run (`npm run screenshots:pull`).
+#   - Firebase's next major. Measured on 13.5.1: the first download grows from
+#     284 to 357 kB, over the 290 kB budget, and it asks for Node 24 while CI
+#     and Cloud Functions run 22. Its rules-testing package must match its major.
 version: 2
 updates:
   - package-ecosystem: "npm"
@@ -25,7 +37,16 @@ updates:
     open-pull-requests-limit: 10
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "playwright"
+      - dependency-name: "@playwright/test"
+      - dependency-name: "firebase"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@firebase/rules-unit-testing"
+        update-types: ["version-update:semver-major"]
     groups:
+      storybook:
+        patterns: ["storybook", "@storybook/*"]
       production-minor-and-patch:
         dependency-type: "production"
         update-types: ["minor", "patch"]
