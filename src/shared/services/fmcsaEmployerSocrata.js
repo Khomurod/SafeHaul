@@ -299,6 +299,12 @@ function nameWithoutLegalForm(name) {
 
 const comparableName = (name) => nameWithoutLegalForm(name).toUpperCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+/** Whether the carrier's legal or trade name is this one, whatever its legal form and punctuation. */
+export function isCarrierNamed(row, companyName) {
+  const wanted = comparableName(companyName);
+  return [row?.legal_name, row?.dba_name].some((name) => comparableName(name) === wanted);
+}
+
 /**
  * The verification request's search by name, as the queries to send one after
  * another until one finds a carrier: the whole name in the employer's state, then
@@ -346,8 +352,7 @@ export async function fetchFmcsaCarrierCandidatesForPev(companyName, options = {
   const { appToken, employerState } = options;
   if (!appToken) return [];
   const headers = { Accept: 'application/json', 'X-App-Token': appToken };
-  const wanted = comparableName(companyName);
-  const sameName = (row) => [row?.legal_name, row?.dba_name].some((name) => comparableName(name) === wanted);
+  const sameName = (row) => isCarrierNamed(row, companyName);
 
   let refusal = null;
   for (const url of buildFmcsaPevSearchUrls(companyName, employerState)) {

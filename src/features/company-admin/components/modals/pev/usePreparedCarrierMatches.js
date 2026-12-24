@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { fmcsaLookupToken } from '@shared/services/fmcsaLookupToken';
 import { carrierQueryFor, createCarrierMatches } from './carrierMatches';
 
@@ -11,9 +11,10 @@ const notStarted = (employer) => (employer?.verification?.status ?? 'Not Started
  *
  * @param {Array<object>} employers
  * @param {boolean} enabled false asks nothing (the feature is off for this company)
+ * @param {string} companyId whose record this is
  */
-export function usePreparedCarrierMatches(employers, enabled) {
-    const [matches] = useState(createCarrierMatches);
+export function usePreparedCarrierMatches(employers, enabled, companyId) {
+    const matches = useMemo(() => createCarrierMatches(companyId), [companyId]);
 
     useEffect(() => {
         const appToken = fmcsaLookupToken();

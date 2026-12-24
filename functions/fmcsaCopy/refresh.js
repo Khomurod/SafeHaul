@@ -31,8 +31,8 @@ const { LAYOUT, CopyFiles } = require('./files');
 const { carrierByDot, carriersByName } = require('./lookup');
 const { copyMessage, failureMessage } = require('./messages');
 const { hashOf } = require('./names');
+const { stateRef, usableCopy } = require('./state');
 
-const STATE_PATH = Object.freeze(['system_jobs', 'fmcsaCopy']);
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -56,14 +56,13 @@ const SAMPLE_ONE_IN = 45000;
 const MOST_SAMPLED = 200;
 const LIVE_AT_ONCE = 25;
 
-const stateRef = () => db.collection(STATE_PATH[0]).doc(STATE_PATH[1]);
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /** Whether a new copy is wanted now. */
 function isDue(stored, now) {
     if (Number(stored.leaseUntil) > now || Number(stored.retryAt) > now) return false;
-    const { current } = stored;
-    return !current || current.layout !== LAYOUT || now - Date.parse(current.loadedAt) >= COPY_LASTS_MS;
+    const current = usableCopy(stored);
+    return !current || now - Date.parse(current.loadedAt) >= COPY_LASTS_MS;
 }
 
 /**
@@ -153,7 +152,7 @@ async function tellFailure(code, stored, telegramDeps) {
 /** Downloads, writes and checks a copy, and puts it in use. */
 async function makeCopy(stored, { now, deps }) {
     const startedAt = Date.now();
-    const current = stored.current?.layout === LAYOUT ? stored.current : null;
+    const current = usableCopy(stored);
     const sleep = deps.sleep || wait;
 
     const sample = [];
@@ -252,4 +251,4 @@ exports.refreshFmcsaCopy = onSchedule({
     console.log(`[fmcsaCopy] ${JSON.stringify(attempt)}`);
 });
 
-Object.assign(exports, { STATE_PATH, stateRef, isDue, refreshCopy });
+Object.assign(exports, { stateRef, isDue, refreshCopy });
