@@ -371,6 +371,9 @@ function exportFunctions(wanted) {
   if (wanted('listCompanyApiKeys')) exports.listCompanyApiKeys = require('./companyApi/keyCallables').listCompanyApiKeys;
   if (wanted('revokeCompanyApiKey')) exports.revokeCompanyApiKey = require('./companyApi/keyCallables').revokeCompanyApiKey;
   if (wanted('companyApi')) exports.companyApi = require('./companyApi/http').companyApi;
+
+  // 26. Our own copy of FMCSA's census, for the previous-employer lookup: a new one every three months.
+  if (wanted('refreshFmcsaCopy')) exports.refreshFmcsaCopy = require('./fmcsaCopy/refresh').refreshFmcsaCopy;
 }
 
 exportFunctions((name) => !functionTarget || name === functionTarget);

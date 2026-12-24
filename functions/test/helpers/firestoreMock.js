@@ -90,8 +90,12 @@ function createFirestoreMock(seed = {}, options = {}) {
                 // Real Firestore rejects a nested array. A double that accepted
                 // one let exactly that defect ship.
                 assertStorableValue(data, path);
-                const next = options && options.merge ? clone(docs.get(path) || {}) : {};
-                for (const [key, value] of Object.entries(data)) setPath(next, key, value);
+                // `mergeFields` replaces the top-level fields it names and keeps the rest.
+                const named = options?.mergeFields;
+                const next = named || options?.merge ? clone(docs.get(path) || {}) : {};
+                for (const [key, value] of Object.entries(data)) {
+                    if (!named || named.includes(key)) setPath(next, key, value);
+                }
                 docs.set(path, next);
             },
             // Refuses a document that exists, with production's code, as
